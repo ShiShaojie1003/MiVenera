@@ -226,7 +226,7 @@ $xamlText = @'
               <Image x:Name="AppIcon" Width="30" Height="30"/>
             </Grid>
           </Border>
-          <TextBlock Text="VeneraX" FontWeight="SemiBold" FontSize="16" Foreground="{onSurface}" VerticalAlignment="Center"/>
+          <TextBlock Text="VeneraMi" FontWeight="SemiBold" FontSize="16" Foreground="{onSurface}" VerticalAlignment="Center"/>
         </StackPanel>
         <Button x:Name="CloseButton" HorizontalAlignment="Right" Width="30" Height="30" IsEnabled="False"
                 Background="Transparent" BorderThickness="0" Foreground="{onSurfaceVariant}" FontFamily="Segoe MDL2 Assets" FontSize="11" Content="&#xE8BB;">

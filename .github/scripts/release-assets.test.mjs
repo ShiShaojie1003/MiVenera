@@ -15,32 +15,32 @@ assert.ok(start >= 0 && end > start, 'Release asset validation step must exist')
 const validation = workflow.slice(start, end).replace(/^ {10}/gm, '');
 const bash = process.env.VENERA_BASH || 'bash';
 const packages = [
-  'VeneraX-ios-9.8.7+654.ipa',
-  'VeneraX-9.8.7+654.dmg',
-  'VeneraX-9.8.7.apk',
-  'VeneraX-9.8.7-armeabi-v7a.apk',
-  'VeneraX-9.8.7-arm64-v8a.apk',
-  'VeneraX-9.8.7-x86_64.apk',
-  'VeneraX-9.8.7-windows.zip',
-  'VeneraX-9.8.7-windows-installer.exe',
-  'VeneraX-9.8.7-amd64.deb',
-  'VeneraX-9.8.7-arm64.deb',
-  'VeneraX-9.8.7-654-x86_64.pkg.tar.zst',
-  'VeneraX-9.8.7-x86_64.AppImage',
-  'VeneraX-9.8.7-aarch64.AppImage',
-  'VeneraX-9.8.7+654-harmonyos-unsigned.hap',
+  'VeneraMi-ios-9.8.7+654.ipa',
+  'VeneraMi-9.8.7+654.dmg',
+  'VeneraMi-9.8.7.apk',
+  'VeneraMi-9.8.7-armeabi-v7a.apk',
+  'VeneraMi-9.8.7-arm64-v8a.apk',
+  'VeneraMi-9.8.7-x86_64.apk',
+  'VeneraMi-9.8.7-windows.zip',
+  'VeneraMi-9.8.7-windows-installer.exe',
+  'VeneraMi-9.8.7-amd64.deb',
+  'VeneraMi-9.8.7-arm64.deb',
+  'VeneraMi-9.8.7-654-x86_64.pkg.tar.zst',
+  'VeneraMi-9.8.7-x86_64.AppImage',
+  'VeneraMi-9.8.7-aarch64.AppImage',
+  'VeneraMi-9.8.7+654-harmonyos-unsigned.hap',
 ];
 
 test('manual download links cover exactly the required full packages', () => {
   for (const version of ['9.8.7', '9.8.7-beta.1']) {
-    const body = releaseDownloads('https://github.com/Kyosee/VeneraX', `v${version}`, `${version}+654`);
+    const body = releaseDownloads('https://github.com/ShiShaojie1003/MiVenera', `v${version}`, `${version}+654`);
     const links = [...body.matchAll(/\]\((https:[^)]+)\)/g)].map(match => new URL(match[1]));
     assert.equal(links.length, packages.length);
     assert.deepEqual(
       links.map(url => decodeURIComponent(url.pathname.split('/').at(-1))).sort(),
       packages.map(name => name.replace('9.8.7', version)).sort(),
     );
-    assert.ok(links.every(url => url.pathname.startsWith(`/Kyosee/VeneraX/releases/download/v${version}/`)));
+    assert.ok(links.every(url => url.pathname.startsWith(`/ShiShaojie1003/MiVenera/releases/download/v${version}/`)));
     assert.match(body, /无需手动下载/);
     assert.match(body, /cannot be installed manually/);
   }
@@ -53,12 +53,12 @@ for (const [scope, extensions] of [
 ]) {
   test(`${scope} preview links match its required packages`, () => {
     const tag = scope === 'android-windows-preview' ? 'v9.8.7-beta.1' : 'mobile-9.8.7-beta.1';
-    const body = releaseDownloads('https://github.com/Kyosee/VeneraX', tag, '9.8.7-beta.1+654', scope);
+    const body = releaseDownloads('https://github.com/ShiShaojie1003/MiVenera', tag, '9.8.7-beta.1+654', scope);
     const urls = [...body.matchAll(/\]\((https:[^)]+)\)/g)].map(match => new URL(match[1]));
     const assets = urls.map(url => decodeURIComponent(url.pathname.split('/').at(-1))).sort();
     assert.deepEqual(assets, packages.filter(name => extensions.test(name))
       .map(name => name.replace('9.8.7', '9.8.7-beta.1')).sort());
-    assert.ok(urls.every(url => url.pathname.startsWith(`/Kyosee/VeneraX/releases/download/${tag}/`)));
+    assert.ok(urls.every(url => url.pathname.startsWith(`/ShiShaojie1003/MiVenera/releases/download/${tag}/`)));
   });
 }
 
@@ -89,7 +89,7 @@ for (const scope of ['mobile-windows', 'android-windows-preview']) {
       input: validateScript,
       encoding: 'utf8',
     });
-    for (const file of ['VeneraX-9.8.7-windows-installer.exe', 'VeneraX-9.8.7-windows.zip']) {
+    for (const file of ['VeneraMi-9.8.7-windows-installer.exe', 'VeneraMi-9.8.7-windows.zip']) {
       const result = validate();
       assert.equal(result.status, 1, result.stderr);
       assert.ok(result.stderr.includes(file), result.stderr);
@@ -157,7 +157,7 @@ function validate(t, { missing, empty } = {}) {
       writeFileSync(join(directory, 'release-assets', filename), filename === empty ? '' : 'package');
     }
   }
-  writeFileSync(join(directory, 'release-assets', 'VeneraX-debug-9.8.7-654-x86_64.pkg.tar.zst'), 'debug symbols');
+  writeFileSync(join(directory, 'release-assets', 'VeneraMi-debug-9.8.7-654-x86_64.pkg.tar.zst'), 'debug symbols');
   const validationScript = `set -euo pipefail
 app_version=9.8.7+654
 version=9.8.7
@@ -185,7 +185,7 @@ for (const filename of packages) {
 }
 
 test('rejects an empty release package', (t) => {
-  const result = validate(t, { empty: 'VeneraX-9.8.7.apk' });
+  const result = validate(t, { empty: 'VeneraMi-9.8.7.apk' });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Empty release asset/);
 });

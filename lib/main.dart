@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/native_diagnostics.dart';
 import 'package:venera/foundation/session_guard.dart';
@@ -15,6 +16,7 @@ import 'package:venera/pages/recovery_page.dart';
 import 'package:venera/pages/startup_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/app_slider_theme.dart';
 import 'components/components.dart';
@@ -30,7 +32,8 @@ import 'headless.dart';
 import 'init.dart';
 
 @pragma('vm:entry-point')
-void followUpdatesBackgroundMain(List<String> args) => runFollowUpdatesWorker(args);
+void followUpdatesBackgroundMain(List<String> args) =>
+    runFollowUpdatesWorker(args);
 
 void main(List<String> args) {
   if (args.contains('--headless')) {
@@ -39,76 +42,96 @@ void main(List<String> args) {
   }
   if (runWebViewTitleBarWidget(args)) return;
   overrideIO(() {
-    runZonedGuarded(() async {
-      WidgetsFlutterBinding.ensureInitialized();
-      if (App.isWindows) await prepareWindowsStorage();
-      // A debug run is stopped from the IDE all the time, which is no crash.
-      if (!kDebugMode || const bool.fromEnvironment('SESSION_GUARD')) {
-        await SessionGuard.start(
-          directory: App.isWindows ? Directory(App.dataPath) : null,
-        );
-        final previousHandler = FlutterError.onError;
-        FlutterError.onError = (details) {
-          SessionGuard.recordError(details.exception, framework: true);
-          previousHandler?.call(details);
-        };
-        if (SessionGuard.offerRecovery) await runRecovery();
-      }
-      try {
-        await init();
-      } on PlatformException catch (error) {
-        if (error.code != 'FOLLOW_SCHEDULE_UNAVAILABLE') rethrow;
-        await AppTranslation.init();
-        // This screen must not initialize or read shared application stores.
-        runApp(MaterialApp(
-          theme: ThemeData.light(),
-          darkTheme: ThemeData.dark(),
-          home: Scaffold(body: SafeArea(child: Center(child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('Unable to access app data. Close and reopen VeneraX to retry.'.tl),
-              TextButton(onPressed: SystemNavigator.pop, child: Text('Close'.tl)),
-            ]),
-          )))),
-        ));
-        return;
-      }
-      SessionGuard.step('init');
-      runApp(const MyApp());
-      SessionGuard.appStarted();
-      if (App.isDesktop) {
-        await windowManager.ensureInitialized();
-        AppShortcuts.install();
-        windowManager.waitUntilReadyToShow().then((_) async {
-          await windowManager.setTitleBarStyle(
-            TitleBarStyle.hidden,
-            windowButtonVisibility: App.isMacOS,
+    runZonedGuarded(
+      () async {
+        WidgetsFlutterBinding.ensureInitialized();
+        if (App.isWindows) await prepareWindowsStorage();
+        // A debug run is stopped from the IDE all the time, which is no crash.
+        if (!kDebugMode || const bool.fromEnvironment('SESSION_GUARD')) {
+          await SessionGuard.start(
+            directory: App.isWindows ? Directory(App.dataPath) : null,
           );
-          if (App.isLinux) {
-            await windowManager.setBackgroundColor(Colors.transparent);
-          }
-          await windowManager.setMinimumSize(const Size(500, 600));
-          var placement = await WindowPlacement.loadFromFile();
-          if (App.isLinux) {
-            await windowManager.show();
-            await placement.applyToWindow();
-          } else {
-            await placement.applyToWindow();
-            await windowManager.show();
-          }
+          final previousHandler = FlutterError.onError;
+          FlutterError.onError = (details) {
+            SessionGuard.recordError(details.exception, framework: true);
+            previousHandler?.call(details);
+          };
+          if (SessionGuard.offerRecovery) await runRecovery();
+        }
+        try {
+          await init();
+        } on PlatformException catch (error) {
+          if (error.code != 'FOLLOW_SCHEDULE_UNAVAILABLE') rethrow;
+          await AppTranslation.init();
+          // This screen must not initialize or read shared application stores.
+          runApp(
+            MaterialApp(
+              theme: ThemeData.light(),
+              darkTheme: ThemeData.dark(),
+              home: Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Unable to access app data. Close and reopen VeneraMi to retry.'
+                                .tl,
+                          ),
+                          TextButton(
+                            onPressed: SystemNavigator.pop,
+                            child: Text('Close'.tl),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          return;
+        }
+        SessionGuard.step('init');
+        runApp(const MyApp());
+        SessionGuard.appStarted();
+        if (App.isDesktop) {
+          await windowManager.ensureInitialized();
+          AppShortcuts.install();
+          windowManager.waitUntilReadyToShow().then((_) async {
+            await windowManager.setTitleBarStyle(
+              TitleBarStyle.hidden,
+              windowButtonVisibility: App.isMacOS,
+            );
+            if (App.isLinux) {
+              await windowManager.setBackgroundColor(Colors.transparent);
+            }
+            await windowManager.setMinimumSize(const Size(500, 600));
+            var placement = await WindowPlacement.loadFromFile();
+            if (App.isLinux) {
+              await windowManager.show();
+              await placement.applyToWindow();
+            } else {
+              await placement.applyToWindow();
+              await windowManager.show();
+            }
 
-          WindowPlacement.loop();
-          await TrayController.instance.init();
-          await GlobalHotkeys.sync();
-          // WM_SETICON is per-process; re-apply the stored icon each launch so
-          // the window/taskbar icon follows the user's choice (issue #134).
-          await LauncherIconService.applyForStartup();
-        });
-      }
-    }, (error, stack) {
-      SessionGuard.recordError(error);
-      Log.error("Unhandled Exception", error, stack);
-    });
+            WindowPlacement.loop();
+            await TrayController.instance.init();
+            await GlobalHotkeys.sync();
+            // WM_SETICON is per-process; re-apply the stored icon each launch so
+            // the window/taskbar icon follows the user's choice (issue #134).
+            await LauncherIconService.applyForStartup();
+          });
+        }
+      },
+      (error, stack) {
+        SessionGuard.recordError(error);
+        Log.error("Unhandled Exception", error, stack);
+      },
+    );
   });
 }
 
@@ -143,12 +166,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     };
     if (_ohosThemeMode == mode) return;
     _ohosThemeMode = mode;
-    unawaited(const MethodChannel('venera/method_channel')
-        .invokeMethod<void>('setThemeMode', mode)
-        .catchError((Object error) {
-      if (_ohosThemeMode == mode) _ohosThemeMode = null;
-      Log.warning('Theme', 'Unable to synchronize the startup theme.');
-    }));
+    unawaited(
+      const MethodChannel(
+        'venera/method_channel',
+      ).invokeMethod<void>('setThemeMode', mode).catchError((Object error) {
+        if (_ohosThemeMode == mode) _ohosThemeMode = null;
+        Log.warning('Theme', 'Unable to synchronize the startup theme.');
+      }),
+    );
   }
 
   @override
@@ -223,7 +248,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     }
     final isDark =
         WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-            Brightness.dark;
+        Brightness.dark;
     if ((appdata.settings['readerNightMode'] == true) == isDark) {
       return;
     }
@@ -277,7 +302,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         'Microsoft YaHei',
         'PingFang SC',
         'Arial',
-        'sans-serif'
+        'sans-serif',
       ];
     }
     final colors = SeedColorScheme.fromSeeds(
@@ -319,99 +344,119 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return DynamicColorBuilder(builder: (light, dark) {
-      Color? primary, secondary, tertiary;
-      if (appdata.settings['color'] != 'system' ||
-          light == null ||
-          dark == null) {
-        primary = translateColorSetting();
-      } else {
-        primary = light.primary;
-        secondary = light.secondary;
-        tertiary = light.tertiary;
-      }
-      return MaterialApp(
-        title: "VeneraX",
-        home: const StartupPage(),
-        debugShowCheckedModeBanner: false,
-        theme: getTheme(primary, secondary, tertiary, Brightness.light),
-        navigatorKey: App.rootNavigatorKey,
-        navigatorObservers: [App.rootRouteObserver],
-        darkTheme: getTheme(primary, secondary, tertiary, Brightness.dark),
-        themeMode: switch (appdata.settings['theme_mode']) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system
-        },
-        color: Colors.transparent,
-        localizationsDelegates: [
-          GlobalMaterialLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        locale: () {
-          var lang = appdata.settings['language'];
-          if (lang == 'system') {
-            return null;
-          }
-          return switch (lang) {
-            'zh-CN' => const Locale('zh', 'CN'),
-            'zh-TW' => const Locale('zh', 'TW'),
-            'en-US' => const Locale('en'),
-            _ => null
-          };
-        }(),
-        supportedLocales: const [
-          Locale('zh', 'CN'),
-          Locale('zh', 'TW'),
-          Locale('en'),
-        ],
-        builder: (context, widget) {
-          ErrorWidget.builder = buildAppErrorWidget;
-          if (widget != null) {
-            /// 如果无法检测到状态栏高度设定指定高度
-            /// https://github.com/flutter/flutter/issues/161086
-            var viewPaddingTop = MediaQuery.viewPaddingOf(context).top;
-            var isPaddingCheckError =
-                viewPaddingTop <= 0 || viewPaddingTop > 200;
-
-            if (isPaddingCheckError && Platform.isAndroid) {
-              widget = MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    viewPadding: const EdgeInsets.only(
-                      top: 15,
-                      bottom: 15,
-                    ),
-                    padding: const EdgeInsets.only(
-                      top: 15,
-                      bottom: 15,
-                    ),
-                  ),
-                  child: widget);
+    return DynamicColorBuilder(
+      builder: (light, dark) {
+        Color? primary, secondary, tertiary;
+        if (appdata.settings['color'] != 'system' ||
+            light == null ||
+            dark == null) {
+          primary = translateColorSetting();
+        } else {
+          primary = light.primary;
+          secondary = light.secondary;
+          tertiary = light.tertiary;
+        }
+        return MaterialApp(
+          title: "VeneraMi",
+          home: const StartupPage(),
+          debugShowCheckedModeBanner: false,
+          theme: isMiuixStyle
+              ? MiuixTheme.apply(
+                  getTheme(primary, secondary, tertiary, Brightness.light),
+                )
+              : getTheme(primary, secondary, tertiary, Brightness.light),
+          navigatorKey: App.rootNavigatorKey,
+          navigatorObservers: [App.rootRouteObserver],
+          darkTheme: isMiuixStyle
+              ? MiuixTheme.apply(
+                  getTheme(primary, secondary, tertiary, Brightness.dark),
+                )
+              : getTheme(primary, secondary, tertiary, Brightness.dark),
+          themeMode: switch (appdata.settings['theme_mode']) {
+            'light' => ThemeMode.light,
+            'dark' => ThemeMode.dark,
+            _ => ThemeMode.system,
+          },
+          color: Colors.transparent,
+          localizationsDelegates: [
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          locale: () {
+            var lang = appdata.settings['language'];
+            if (lang == 'system') {
+              return null;
             }
+            return switch (lang) {
+              'zh-CN' => const Locale('zh', 'CN'),
+              'zh-TW' => const Locale('zh', 'TW'),
+              'en-US' => const Locale('en'),
+              _ => null,
+            };
+          }(),
+          supportedLocales: const [
+            Locale('zh', 'CN'),
+            Locale('zh', 'TW'),
+            Locale('en'),
+          ],
+          builder: (context, widget) {
+            ErrorWidget.builder = buildAppErrorWidget;
+            if (widget != null) {
+              /// 如果无法检测到状态栏高度设定指定高度
+              /// https://github.com/flutter/flutter/issues/161086
+              var viewPaddingTop = MediaQuery.viewPaddingOf(context).top;
+              var isPaddingCheckError =
+                  viewPaddingTop <= 0 || viewPaddingTop > 200;
 
-            widget = OverlayWidget(widget);
-            if (App.isDesktop) {
-              widget = Shortcuts(
-                shortcuts: {
-                  LogicalKeySet(LogicalKeyboardKey.escape): VoidCallbackIntent(
-                    App.pop,
+              if (isPaddingCheckError && Platform.isAndroid) {
+                widget = MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    viewPadding: const EdgeInsets.only(top: 15, bottom: 15),
+                    padding: const EdgeInsets.only(top: 15, bottom: 15),
                   ),
-                },
-                child: MouseBackDetector(
-                  onTapDown: App.pop,
-                  child: WindowFrame(widget),
+                  child: widget,
+                );
+              }
+
+              widget = OverlayWidget(widget);
+              if (App.isDesktop) {
+                widget = Shortcuts(
+                  shortcuts: {
+                    LogicalKeySet(LogicalKeyboardKey.escape):
+                        VoidCallbackIntent(App.pop),
+                  },
+                  child: MouseBackDetector(
+                    onTapDown: App.pop,
+                    child: WindowFrame(widget),
+                  ),
+                );
+              }
+              if (isMiuixStyle) {
+                final brightness = Theme.of(context).brightness;
+                widget = miuix.MiuixTheme(
+                  data: miuix.MiuixThemeData(
+                    colors: hyperOsMiuixColors(
+                      seed: Theme.of(context).colorScheme.primary,
+                      dark: brightness == Brightness.dark,
+                    ),
+                    textStyles: miuix.defaultTextStyles(),
+                    brightness: brightness,
+                  ),
+                  child: widget,
+                );
+              }
+              return _SystemUiProvider(
+                Material(
+                  color: App.isLinux ? Colors.transparent : null,
+                  child: widget,
                 ),
               );
             }
-            return _SystemUiProvider(Material(
-              color: App.isLinux ? Colors.transparent : null,
-              child: widget,
-            ));
-          }
-          throw ('widget is null');
-        },
-      );
-    });
+            throw ('widget is null');
+          },
+        );
+      },
+    );
   }
 }
 

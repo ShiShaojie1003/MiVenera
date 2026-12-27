@@ -114,14 +114,14 @@ String? hostRecordDirectory([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
     if (App.isWindows) {
       final base = env['LOCALAPPDATA'];
-      return base == null || base.isEmpty ? null : '$base\\VeneraX';
+      return base == null || base.isEmpty ? null : '$base\\VeneraMi';
     }
     if (App.isLinux) {
       // XDG ignores a relative path.
       final cache = env['XDG_CACHE_HOME'];
-      if (cache != null && cache.startsWith('/')) return '$cache/venerax';
+      if (cache != null && cache.startsWith('/')) return '$cache/venerami';
       final home = env['HOME'];
-      return home == null || home.isEmpty ? null : '$home/.cache/venerax';
+      return home == null || home.isEmpty ? null : '$home/.cache/venerami';
     }
     return null;
   } catch (_) {

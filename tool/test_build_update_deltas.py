@@ -67,9 +67,9 @@ class ReleaseDeltaWorkflowTest(unittest.TestCase):
             return dict(tag_name=tag, draft=draft, prerelease=False,
                         assets=[dict(id=index, name=name) for index, name in assets])
         run.return_value = subprocess.CompletedProcess([], 0, json.dumps([[
-            release('v3.0.3', True, [(1, 'VeneraX-3.0.3.apk'), (2, 'old.patch'),
+            release('v3.0.3', True, [(1, 'VeneraMi-3.0.3.apk'), (2, 'old.patch'),
                                      (3, 'update-manifest.json')]),
-            release('v3.0.2', False, [(4, 'VeneraX-update-3.0.1-to-3.0.2-android-x86_64.patch')])]]))
+            release('v3.0.2', False, [(4, 'VeneraMi-update-3.0.1-to-3.0.2-android-x86_64.patch')])]]))
         self.build({'android': 'full', 'windows': 'full'}, platform='android')
         self.assertFalse(any('-X' in call.args[0] for call in run.call_args_list))
         builder.clean_draft('example/app', 'v3.0.3')
@@ -104,7 +104,7 @@ class ReleaseDeltaWorkflowTest(unittest.TestCase):
         for platform, arch in [('android', 'universal'), ('windows', 'x64')]:
             directory = parts / f'deltas-{platform}'
             directory.mkdir(parents=True)
-            name = f'VeneraX-update-3.0.1-to-3.0.3-{platform}-{arch}.patch'
+            name = f'VeneraMi-update-3.0.1-to-3.0.3-{platform}-{arch}.patch'
             entry = dict(fromVersion='3.0.1', toVersion='3.0.3', platform=platform,
                          architecture=arch, patchAsset=name, patchSize=5)
             entries.append(entry)

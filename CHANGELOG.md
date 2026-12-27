@@ -4,7 +4,17 @@
 
 中文 | [English](CHANGELOG_EN.md)
 
-## [v3.0.6](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.6) - 2026-12-18
+## [v3.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.0) - 2026-12-26
+
+### 新增
+- 新增「系统样式」设置，可在「默认样式」与「Miuix / HyperOS 4 样式」之间切换。
+- Miuix / HyperOS 4 样式带来渐变顶栏、液态玻璃顶栏与悬浮底栏、渐变侧边栏、圆角选中态与悬停反馈；弹窗、菜单、卡片、输入框、按钮、开关等组件采用统一圆角风格，并启用 Miuix 页面转场动画。
+- AI 翻译服务新增「opencodeGO 订阅」类型：选择后自动填入 OpenCode Go 接口地址，自动发送稳定的 `x-opencode-session` 会话标识，并使用 `VeneraX` User-Agent；旧版手动配置的 OpenCode Go 地址仍然兼容。
+- 软件图标更新为书本与对话气泡图案，并同步更新 Android 自适应图标、各密度启动器图标及桌面图标。
+
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.6...v3.1.0
+
+## [v3.0.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.6) - 2026-12-18
 
 ### 新增
 - Windows 可在「设置 → 下载与存储 → 保存位置」开启「便携模式」，将数据保存在程序文件夹中。默认关闭。首次开启时选择「复制现有数据」或「全新开始」，完全退出后重新打开即可生效。（#419）
@@ -23,9 +33,9 @@
 - 修复了 Windows 切换含滑块的页面时可能闪退的问题。（#420）
 - 修复了漫画详情页的预翻译进度变化时，按钮换行导致阅读记录上下跳动的问题。（#417）
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.5...v3.0.6
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.5...v3.0.6
 
-## [v3.0.5](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.5) - 2026-12-12
+## [v3.0.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.5) - 2026-12-12
 
 ### 新增
 - 在「设置 → 关于与帮助 → 版本与更新 → 更新日志」中，可离线查看当前版本的更新内容，点顶部版本号可切换到以往正式版。
@@ -48,9 +58,9 @@
 - 修复手机上漫画标题下方留白过多、卡片信息显示不全的问题。
 - 「设置 → 外观与布局」现在直接显示「布局与导航」，无需再通过搜索查找主页布局等选项。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.4...v3.0.5
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.4...v3.0.5
 
-## [v3.0.4](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.4) - 2026-12-04
+## [v3.0.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.4) - 2026-12-04
 
 ### 新增
 - 阅读器新增图片操作菜单，可收藏或取消收藏图片、保存图片、收藏漫画，以及下载所点图片所属章节；在“阅读设置 → 长按操作”中，默认使用“图片操作”，也可改为“放大图片”或“不启用”；桌面端还可右键打开菜单并复制图片。（#395）
@@ -76,9 +86,9 @@
 - 修复部分下载缺页、图片不完整或封面无效时仍被标记为完成的问题，并改善暂停后继续下载的可靠性。（#402）
 - 修复部分操作完成后误关闭其他弹窗或页面的问题。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.3...v3.0.4
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.3...v3.0.4
 
-## [v3.0.3](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.3) - 2026-11-28
+## [v3.0.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.3) - 2026-11-28
 
 ### 新增
 
@@ -105,9 +115,9 @@
 
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.2...v3.0.3
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.2...v3.0.3
 
-## [v3.0.2](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.2) - 2026-11-24
+## [v3.0.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.2) - 2026-11-24
 
 ### 新增
 
@@ -161,9 +171,9 @@
 
 - 模型库移除了非官方 PP-OCRv4 检测器和中文 / 拉丁字母识别预设。以前下载过的文件仍可在“我的模型 → 旧版模型文件”中查看和删除。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.1...v3.0.2
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.1...v3.0.2
 
-## [v3.0.1](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.1) - 2026-11-20
+## [v3.0.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.1) - 2026-11-20
 
 ### 新增
 
@@ -211,9 +221,9 @@
 
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v3.0.0...v3.0.1
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.0...v3.0.1
 
-## [v3.0.0](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.0) - 2026-11-15
+## [v3.0.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.0) - 2026-11-15
 
 ### 新增
 - 新增鸿蒙（HarmonyOS）版本，提供手机用 ARM64 和模拟器用 x64 两个安装包；安装包未签名，需要自行签名后安装（#296）。
@@ -266,11 +276,11 @@
 ### 移除
 - 本版本未移除功能。
 
-**鸿蒙安装与签名说明**: https://github.com/Kyosee/VeneraX/blob/v3.0.0/doc/harmonyos-testing.md
+**鸿蒙安装与签名说明**: https://github.com/ShiShaojie1003/MiVenera/blob/v3.0.0/doc/harmonyos-testing.md
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.12...v3.0.0
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.12...v3.0.0
 
-## [v2.3.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.12) - 2026-11-08
+## [v2.3.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.12) - 2026-11-08
 
 ### 新增
 - 本地收藏工具栏新增「进入多选模式」按钮，方便批量整理漫画。
@@ -297,9 +307,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.11...v2.3.12
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.11...v2.3.12
 
-## [v2.3.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.11) - 2026-11-07
+## [v2.3.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.11) - 2026-11-07
 
 ### 新增
 - 阅读设置侧栏顶部新增搜索框，支持使用当前显示语言或英文搜索；点击结果即可定位对应设置，折叠分组中的选项也能快速找到。
@@ -317,9 +327,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.10...v2.3.11
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.10...v2.3.11
 
-## [v2.3.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.10) - 2026-11-06
+## [v2.3.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.10) - 2026-11-06
 
 ### 新增
 - 画廊模式也能「拆分双页」：横向的图（通常是两页拼成的一张）会从中间切开，左右两半各占一屏，可选「右半页在前」或「左半页在前」，从右往左阅读的漫画选「右半页在前」。只在每屏显示一张图时生效。
@@ -342,9 +352,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.9...v2.3.10
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.9...v2.3.10
 
-## [v2.3.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.9) - 2026-10-28
+## [v2.3.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.9) - 2026-10-28
 
 ### 新增
 - 本地收藏支持子文件夹：长按或右键文件夹可新建子文件夹、重命名、移动、子文件夹排序和删除；删除文件夹时可选择让子文件夹上移一级，或一并删除。
@@ -373,9 +383,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.8...v2.3.9
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.8...v2.3.9
 
-## [v2.3.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.8) - 2026-10-26
+## [v2.3.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.8) - 2026-10-26
 
 ### 新增
 - 新增墨水屏「翻页时全屏刷新」：翻页后用纯色短暂铺满屏幕，清除残影，颜色、间隔和时长可调，仅画廊模式生效。
@@ -397,9 +407,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.7...v2.3.8
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.7...v2.3.8
 
-## [v2.3.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.7) - 2026-10-24
+## [v2.3.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.7) - 2026-10-24
 
 ### 新增
 - 图片翻译支持繁体中文漫画（含竖排文字），可将源语言选为繁体中文，或交给自动检测识别。
@@ -422,9 +432,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.6...v2.3.7
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.6...v2.3.7
 
-## [v2.3.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.6) - 2026-10-09
+## [v2.3.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.6) - 2026-10-09
 
 ### 新增
 - 本版本未新增功能。
@@ -440,9 +450,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.5...v2.3.6
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.5...v2.3.6
 
-## [v2.3.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.5) - 2026-10-08
+## [v2.3.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.5) - 2026-10-08
 
 ### 新增
 - 支持将 PDF 文件导入为本地漫画。
@@ -471,9 +481,9 @@
 ### 移除
 - 本版本未移除功能。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.4...v2.3.5
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.4...v2.3.5
 
-## [v2.3.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.4) - 2026-09-25
+## [v2.3.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.4) - 2026-09-25
 
 ### 新增
 - 支持为每本漫画自定义章节顺序
@@ -491,9 +501,9 @@
 - 修复部分情况下合集漫画下载失败的问题
 - 修复部分图片无法显示且无错误提示的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.3...v2.3.4
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.3...v2.3.4
 
-## [v2.3.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.3) - 2026-09-19
+## [v2.3.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.3) - 2026-09-19
 
 ### 新增
 - 可编辑的翻译提示词
@@ -514,16 +524,16 @@
 - 修复在合集中使用标签筛选时崩溃的问题
 - 修复本地漫画无法正确恢复阅读位置的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.2...v2.3.3
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.2...v2.3.3
 
-## [v2.3.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.2) - 2026-09-05
+## [v2.3.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.2) - 2026-09-05
 
 ### 修复
 - 修复部分问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.1...v2.3.2
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.1...v2.3.2
 
-## [v2.3.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.1) - 2026-09-05
+## [v2.3.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.1) - 2026-09-05
 
 ### 新增
 - 追更现在支持同时追更多个收藏文件夹，也可以选择全部文件夹（以后新建的文件夹会自动加入）
@@ -540,9 +550,9 @@
 - 修复文件名带查询参数的源脚本无法安装的问题
 - 修复尚未选择任何追更文件夹的设备上追更页面无法打开的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.3.0...v2.3.1
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.0...v2.3.1
 
-## [v2.3.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.0) - 2026-09-03
+## [v2.3.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.0) - 2026-09-03
 
 ### 新增
 - 跳转页面对话框现在会显示最大页数，并自动限制输入在有效范围内
@@ -561,23 +571,23 @@
 - 连续章节分隔符现在使用正确的视口尺寸
 - 屏幕方向改变时连续模式视口能正确更新
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.12...v2.3.0
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.12...v2.3.0
 
-## [v2.2.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.12) - 2026-08-29
+## [v2.2.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.12) - 2026-08-29
 
 ### 修复
 - 修复了网络代理和证书设置对下载不生效的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.11...v2.2.12
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.11...v2.2.12
 
-## [v2.2.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.11) - 2026-08-28
+## [v2.2.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.11) - 2026-08-28
 
 ### 修复
 - 撕咬了一些 BUG
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.10...v2.2.11
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.10...v2.2.11
 
-## [v2.2.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.10) - 2026-08-27
+## [v2.2.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.10) - 2026-08-27
 
 ### 新增
 - 漫画详情页支持按漫画隐藏同名重复章节，章节、下载和预翻译列表将保持一致
@@ -594,9 +604,9 @@
 - 修复连续阅读的图片限宽未正确应用单本漫画设置的问题
 - 修复部分设置值为空时，打开设置页面可能崩溃的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.9...v2.2.10
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.9...v2.2.10
 
-## [v2.2.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.9) - 2026-08-25
+## [v2.2.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.9) - 2026-08-25
 
 ### 新增
 - 阅读统计页支持左滑删除单部漫画的记录
@@ -610,9 +620,9 @@
 - 修复首页处于编辑布局状态时按返回键直接退出应用的问题
 - 修复阅读统计中仍会显示已屏蔽漫画的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.8...v2.2.9
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.8...v2.2.9
 
-## [v2.2.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.8) - 2026-08-20
+## [v2.2.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.8) - 2026-08-20
 
 ### 新增
 - 新增「翻译库」页面，可按「已翻译 / 未翻译」查看漫画的翻译情况
@@ -634,9 +644,9 @@
 ### 移除
 - 移除指向已失效内容的帮助入口
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.7...v2.2.8
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.7...v2.2.8
 
-## [v2.2.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.7) - 2026-08-18
+## [v2.2.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.7) - 2026-08-18
 
 ### 新增
 - 现在可以直接从首页打开阅读统计
@@ -652,9 +662,9 @@
 - 修复初次配置后追更页有时保持旧布局，需切换应用状态才刷新的问题
 - 修复添加多个来源库时部分地址被误判为重复，导致无法继续添加的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.6...v2.2.7
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.6...v2.2.7
 
-## [v2.2.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.6) - 2026-08-18
+## [v2.2.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.6) - 2026-08-18
 
 ### 新增
 - 新增阅读统计页面，可查看今日阅读时长、近 7 天阅读时长、累计阅读时长、近 7 天趋势以及近 30 天阅读过的作品
@@ -672,9 +682,9 @@
 - 修复图片和章节偶尔无限加载的问题
 - 修复连续阅读快速翻页时跳转位置错误或卡住的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.5...v2.2.6
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.5...v2.2.6
 
-## [v2.2.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.5) - 2026-08-17
+## [v2.2.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.5) - 2026-08-17
 
 ### 新增
 - 新增随机抽漫画，不知道看什么时可以从收藏里抽一本
@@ -685,9 +695,9 @@
 - 修复已经翻译好的图片在阅读时不显示译文、还要重新翻译一遍的问题
 - 修复本地漫画偶尔读到空白图片的问题，现在会自动重试，确实读不到时给出明确的失败提示
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.4...v2.2.5
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.4...v2.2.5
 
-## [v2.2.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.4) - 2026-08-16
+## [v2.2.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.4) - 2026-08-16
 
 ### 修复
 - 修复下载队列里排队中的任务封面是空白框，现在等待期间也能看到封面
@@ -695,9 +705,9 @@
 - 修复连续阅读模式下快速连点翻页出现黑屏闪烁、页面跳到错误位置
 - 修复连续阅读模式下章节首尾附近的图片来不及加载
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.3...v2.2.4
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.3...v2.2.4
 
-## [v2.2.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.3) - 2026-08-14
+## [v2.2.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.3) - 2026-08-14
 
 ### 新增
 - AI 翻译新增「谷歌翻译」服务类型，保存后即可开始翻译
@@ -710,9 +720,9 @@
 - 修复备份或同步时个别文件缺失就导致整次导出失败，此后一直无法上传
 - 修复文字消除设置的说明里仍提到已移除的选项
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.2...v2.2.3
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.2...v2.2.3
 
-## [v2.2.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.2) - 2026-08-13
+## [v2.2.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.2) - 2026-08-13
 
 ### 新增
 - 新增内置使用说明，覆盖 AI 翻译、合集与长按等非显性操作，入口在设置 → 关于 → 使用说明
@@ -745,9 +755,9 @@
 - 修复合集编辑页点击详情与预览无反应
 - 修复滑块淡出后仍然接管触摸，在右边缘与页面手势抢拖动
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.1...v2.2.2
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.1...v2.2.2
 
-## [v2.2.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.1) - 2026-08-08
+## [v2.2.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.1) - 2026-08-08
 
 ### 新增
 - 新增漫画合集：把分卷、分部发布的多部漫画合成一部阅读，可跨来源组合
@@ -779,9 +789,9 @@
 - 修复收藏夹排序页反转顺序后拖动位置错乱
 - 修复弹出页最后一行按钮贴在屏幕底边、被系统导航栏挡住
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.2.0...v2.2.1
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.0...v2.2.1
 
-## [v2.2.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.0) - 2026-07-25
+## [v2.2.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.0) - 2026-07-25
 
 ### 新增
 - AI 翻译支持配置多个 LLM 服务商并随时切换
@@ -805,9 +815,9 @@
 - 迁移续传时同名漫画文件夹相互覆盖的问题
 - WebDAV 库标题包含「%」字符时详情页崩溃的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.1.12...v2.2.0
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.12...v2.2.0
 
-## [v2.1.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.12) - 2026-07-23
+## [v2.1.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.12) - 2026-07-23
 
 ### 新增
 - AI 漫画页面翻译：阅读时可将页面文字翻译并直接叠加到图片上，保留原画。按漫画单独开启。
@@ -832,9 +842,9 @@
 - 图片放大后单指移动不再误触发滑动收藏。
 - 阅读器顶栏现在会实时反映翻译中 / 失败状态。
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.1.11...v2.1.12
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.11...v2.1.12
 
-## [v2.1.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.11) - 2026-07-19
+## [v2.1.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.11) - 2026-07-19
 
 ### 新增
 - Windows 支持运行时切换应用图标：切换后即时改变运行中的窗口和任务栏图标（已固定到任务栏及开始菜单的图标仍为内置图标）(#134)
@@ -853,9 +863,9 @@
 - 修复「导出全部」在目标文件夹无法写入时谎报成功的问题，现会给出清晰可操作的提示 (#130)
 - 修复通知提示条上的撤销按钮在深色背景下不易看清的问题 (#136)
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.1.10...v2.1.11
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.10...v2.1.11
 
-## [v2.1.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.10) - 2026-07-15
+## [v2.1.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.10) - 2026-07-15
 
 ### 新增
 - WebDAV 在线漫画库：可直接在线阅读远程目录中的漫画，未单独配置时自动沿用已有的 WebDAV 配置
@@ -875,9 +885,9 @@
 - 修复 WebDAV 漫画库部分图片无法加载的问题
 - 修复关于页描述文本贴边显示的问题 (#119)
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.1.9...v2.1.10
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.9...v2.1.10
 
-## [v2.1.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.9) - 2026-07-13
+## [v2.1.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.9) - 2026-07-13
 
 ### 新增
 - 自定义翻页点击区域：可将屏幕上/下/左/右四条边缘分别设为上一页、下一页或不翻页
@@ -885,16 +895,16 @@
 - 连续模式：新增图片之间的间隙调节
 
 ### 变更
-- 应用更名为 VeneraX，并更换了全新 logo
+- 应用更名为 VeneraMi，并更换了全新 logo
 
 ### 修复
 - 修复无缝章节阅读时，滑动后点击翻页会重新加载页面的问题
 - 修复无缝章节衔接页点击翻页无法跨到下一章的问题
 - 修复连续模式下居中翻页只翻一页的问题
 
-**完整更新日志**: https://github.com/Kyosee/VeneraX/compare/v2.1.8...v2.1.9
+**完整更新日志**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.8...v2.1.9
 
-## [v2.1.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.8) - 2026-07-11
+## [v2.1.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.8) - 2026-07-11
 
 ### 新增
 - WebDAV 同步频率新增三档可选：实时同步、省流量、仅手动
@@ -911,7 +921,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.7...v2.1.8
 
-## [v2.1.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.7) - 2026-07-10
+## [v2.1.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.7) - 2026-07-10
 
 ### 新增
 - 应用锁新增 PIN 码、密码、手势解锁，无生物识别硬件的设备也能加锁保护。
@@ -924,7 +934,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.6...v2.1.7
 
-## [v2.1.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.6) - 2026-07-09
+## [v2.1.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.6) - 2026-07-09
 
 ### 变更
 - 封面图片现在可以通过滑动或点击直接取消收藏
@@ -937,7 +947,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.5...v2.1.6
 
-## [v2.1.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.5) - 2026-07-06
+## [v2.1.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.5) - 2026-07-06
 
 ### 新增
 - WebDAV 备份现在会为每个平台保留最近 3 份，并自动清理更早的备份
@@ -958,7 +968,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.4...v2.1.5
 
-## [v2.1.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.4) - 2026-07-05
+## [v2.1.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.4) - 2026-07-05
 
 ### 新增
 - 漫画详情页新增可拖动滑块，方便快速滑动（部分源在详情页可预览漫画时尤其有用）
@@ -982,7 +992,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.3...v2.1.4
 
-## [v2.1.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.3) - 2026-06-28
+## [v2.1.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.3) - 2026-06-28
 
 ### 新增
 - 设置页支持关键词搜索
@@ -998,7 +1008,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.2...v2.1.3
 
-## [v2.1.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.2) - 2026-06-26
+## [v2.1.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.2) - 2026-06-26
 
 ### 新增
 - 阅读器内支持一键下载当前话或整部漫画
@@ -1031,7 +1041,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.1...v2.1.2
 
-## [v2.1.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.1) - 2026-06-24
+## [v2.1.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.1) - 2026-06-24
 
 ### 新增
 - 搜索结果页支持多选批量收藏，单条结果可左滑快速收藏
@@ -1049,7 +1059,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.1.0...v2.1.1
 
-## [v2.1.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.0) - 2026-06-21
+## [v2.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.0) - 2026-06-21
 
 ### 新增
 - 多来源库：可同时订阅多个目录，并在专属页面统一管理
@@ -1073,7 +1083,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.12...v2.1.0
 
-## [v2.0.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.12) - 2026-06-20
+## [v2.0.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.12) - 2026-06-20
 
 ### 新增
 - iOS 通过 AltStore 安装：以 AltStore 清单形式发布，每次发版自动更新
@@ -1105,7 +1115,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.11...v2.0.12
 
-## [v2.0.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.11) - 2026-06-14
+## [v2.0.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.11) - 2026-06-14
 
 ### 新增
 - 迁移源对话框现在优先显示已关联源，可快速迁移无需搜索
@@ -1134,7 +1144,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.10...v2.0.11
 
-## [v2.0.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.10) - 2026-06-05
+## [v2.0.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.10) - 2026-06-05
 
 ### 新增
 - 阅读背景颜色，独立于 App 主题，支持按单本漫画单独配置（跟随主题 / 白色 / 灰色 / 黑色 / 米黄 / 护眼绿）
@@ -1162,7 +1172,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.9...v2.0.10
 
-## [v2.0.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.9) - 2026-06-02
+## [v2.0.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.9) - 2026-06-02
 
 ### 新增
 - 全新「稍后阅读」功能，支持批量添加
@@ -1196,7 +1206,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.8...v2.0.9
 
-## [v2.0.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.8) - 2026-05-31
+## [v2.0.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.8) - 2026-05-31
 
 ### 新增
 - 应用内更新弹窗现在会显示按语言获取的更新日志（简体中文与英文）。
@@ -1215,7 +1225,7 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.7...v2.0.8
 
-## [v2.0.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.7) - 2026-05-31
+## [v2.0.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.7) - 2026-05-31
 
 ### 新增
 - 图片收藏：新增网格布局，搜索框旁带切换按钮，选择在重启后保留。
@@ -1232,4 +1242,4 @@
 
 **完整更新日志**: https://github.com/Kyosee/venera/compare/v2.0.6...v2.0.7
 
-更早的版本见 [GitHub Releases](https://github.com/Kyosee/VeneraX/releases)。
+更早的版本见 [GitHub Releases](https://github.com/ShiShaojie1003/MiVenera/releases)。

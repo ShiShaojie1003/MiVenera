@@ -110,7 +110,7 @@ def main():
         raise ValueError("Missing version in pubspec.yaml")
     output_dir = release / "appimage"
     output_dir.mkdir(parents=True, exist_ok=True)
-    output = output_dir / f"VeneraX-{version[1]}-{arch}.AppImage"
+    output = output_dir / f"VeneraMi-{version[1]}-{arch}.AppImage"
     system_libdir = Path(subprocess.check_output(
         ["pkg-config", "--variable=libdir", "webkit2gtk-4.1"], text=True,
     ).strip())
@@ -118,7 +118,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="appimage-", dir=release) as work:
         work = Path(work)
-        appdir = work / "VeneraX.AppDir"
+        appdir = work / "VeneraMi.AppDir"
         desktop = stage_appdir(repo, bundle, appdir, system_libdir, system_datadir)
         subprocess.run(["gio-querymodules", str(appdir / "usr/lib/gio/modules")], check=True)
 

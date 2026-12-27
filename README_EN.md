@@ -1,35 +1,37 @@
 <div align="center">
-  <img src="assets/new_logo.png" width="180" alt="VeneraX" />
-  <h1>VeneraX</h1>
+  <img src="assets/app_icon.png" width="180" alt="VeneraMi" />
+  <h1>VeneraMi</h1>
 
 [![Flutter](https://img.shields.io/badge/flutter-3.44.3-blue)](https://flutter.dev/)
 ![AI-Driven](https://img.shields.io/badge/AI--Driven-Claude%20|%20Codex%20|%20DeepSeek-6e47ff)
-[![License](https://img.shields.io/github/license/Kyosee/VeneraX)](https://github.com/Kyosee/VeneraX/blob/master/LICENSE)
-[![Stars](https://img.shields.io/github/stars/Kyosee/VeneraX?style=flat)](https://github.com/Kyosee/VeneraX/stargazers)
-[![Release](https://img.shields.io/github/v/release/Kyosee/VeneraX)](https://github.com/Kyosee/VeneraX/releases)
+[![License](https://img.shields.io/github/license/ShiShaojie1003/MiVenera)](https://github.com/ShiShaojie1003/MiVenera/blob/master/LICENSE)
+[![Stars](https://img.shields.io/github/stars/ShiShaojie1003/MiVenera?style=flat)](https://github.com/ShiShaojie1003/MiVenera/stargazers)
+[![Release](https://img.shields.io/github/v/release/ShiShaojie1003/MiVenera)](https://github.com/ShiShaojie1003/MiVenera/releases)
 
   <p><a href="README.md">中文</a> | English</p>
 </div>
 
-VeneraX is a free, open-source comic reader for multiple platforms, maintained and enhanced from Venera.
+VeneraMi is a free, open-source comic reader for multiple platforms, maintained and enhanced from Venera.
 
 > [!CAUTION]
-> **VeneraX currently has no official website**
+> **VeneraMi currently has no official website**
 >
-> Beware of fake sites. **Only official source:** [Releases](https://github.com/Kyosee/VeneraX/releases)
+> Beware of fake sites. **Only official source:** [Releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 **[Download](#download--installation) · [Features](#new-features--improvements) · [Guide](doc/guide.en.md) · [Changelog](CHANGELOG_EN.md) · [Feedback](#feedback--contributions)**
 
 > **Original Project:** This project is forked from [venera-app/venera](https://github.com/venera-app/venera).
 
 > [!IMPORTANT]
-> **Read the [VeneraX User Agreement and Disclaimer](#venerax-user-agreement-and-disclaimer) before use** for information about the Software’s features, third-party service risks and data processing. This Notice adds no license restrictions beyond the GNU GPLv3; any separate consent to data processing required by law must still be obtained.
+> **Read the [VeneraMi User Agreement and Disclaimer](#venerami-user-agreement-and-disclaimer) before use** for information about the Software’s features, third-party service risks and data processing. This Notice adds no license restrictions beyond the GNU GPLv3; any separate consent to data processing required by law must still be obtained.
 
 ## Download & Installation
 
-**[Download the latest release](https://github.com/Kyosee/VeneraX/releases/latest)** · [All releases](https://github.com/Kyosee/VeneraX/releases)
+**[Download the latest release](https://github.com/ShiShaojie1003/MiVenera/releases/latest)** · [All releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 Choose a package for your operating system and processor architecture, and read the installation notes for that release.
+
+On Android, VeneraMi can be installed and run alongside the original VeneraX. The two use separate app identities, data directories, and reading widgets. VeneraMi is signed with its own key and will not replace the original app.
 
 You need to sign the HarmonyOS package yourself before installing it.\
 [Installation and signing](doc/harmonyos-testing.en.md) · [Source builds and adaptation](doc/harmonyos.en.md)
@@ -37,17 +39,17 @@ You need to sign the HarmonyOS package yourself before installing it.\
 <details>
 <summary><b>Linux AppImage installation</b></summary>
 
-Download `VeneraX-<version>-x86_64.AppImage` (64-bit Intel / AMD) or `VeneraX-<version>-aarch64.AppImage` (ARM64) from [Releases](https://github.com/Kyosee/VeneraX/releases). Make it executable and run it directly:
+Download `VeneraMi-<version>-x86_64.AppImage` (64-bit Intel / AMD) or `VeneraMi-<version>-aarch64.AppImage` (ARM64) from [Releases](https://github.com/ShiShaojie1003/MiVenera/releases). Make it executable and run it directly:
 
 ```bash
-chmod +x VeneraX-<version>-x86_64.AppImage
-./VeneraX-<version>-x86_64.AppImage
+chmod +x VeneraMi-<version>-x86_64.AppImage
+./VeneraMi-<version>-x86_64.AppImage
 ```
 
 Replace the version and architecture in these examples. AppImages bundle GTK, WebKitGTK, ONNX Runtime and tray libraries, and are built on Ubuntu 22.04. They require glibc 2.35 or newer, desktop graphics drivers and X11 / XWayland; older glibc and musl-based systems such as Alpine are not supported. If FUSE is unavailable, extract and run:
 
 ```bash
-./VeneraX-<version>-x86_64.AppImage --appimage-extract
+./VeneraMi-<version>-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun
 ```
 
@@ -95,6 +97,7 @@ To update, download the new AppImage and replace the old file. Application data 
 ### Translation & image quality
 
 - [x] AI page translation while reading (experimental): images and OCR stay on-device, and only recognized text is sent to an LLM you configure; beginner provider templates/model fetching plus advanced custom settings, resource-saving/balanced/fast presets, whole-chapter pre-translation, smart erase and bounded text layout; Traditional Chinese (including vertical text), custom target languages, custom translation API scripts, and a "Translated Comics" section on the home page
+- [x] opencodeGO subscription support for AI translation: fills in the OpenCode Go endpoint automatically, sends a stable `x-opencode-session` header and a `VeneraX` User-Agent, and remains compatible with OpenCode Go URLs configured manually in older versions
 - [x] Simple image-quality enhancement, with a live before/after preview
 
 ### Platform & interface
@@ -111,6 +114,8 @@ To update, download the new AppImage and replace the old file. Application data 
 - [x] Abnormal-exit diagnostics and startup recovery: export redacted diagnostic reports and choose safe mode after repeated startup failures
 - [x] Long-press to reorder the home screen's function modules
 - [x] Redesigned selected pages with improved layouts and interactions
+- [x] New System style setting: choose Default style or Miuix / HyperOS 4 style. Miuix adds gradient and liquid-glass top bars, a floating glass bottom bar, a gradient sidebar with rounded selection and hover feedback, consistently rounded components, and Miuix page transitions
+- [x] New VeneraMi book-and-speech-bubble app icon across the launcher, adaptive Android icon and desktop icons
 
 </details>
 
@@ -140,9 +145,9 @@ If migrating from [venera-app/venera](https://github.com/venera-app/venera), use
 
 ## Feedback & Contributions
 
-Report app bugs and suggest features in [Issues](https://github.com/Kyosee/VeneraX/issues). Include the app version, operating system and device information, and steps to reproduce the problem.
+Report app bugs and suggest features in [Issues](https://github.com/ShiShaojie1003/MiVenera/issues). Include the app version, operating system and device information, and steps to reproduce the problem.
 
-Submit code improvements through [Pull requests](https://github.com/Kyosee/VeneraX/pulls).
+Submit code improvements through [Pull requests](https://github.com/ShiShaojie1003/MiVenera/pulls).
 
 ## Building
 
@@ -223,7 +228,7 @@ If you intend to distribute your builds, you must first edit the two constants a
 
 ```dart
 const kUpdateRepoOwner = 'Kyosee';
-const kUpdateRepoName = 'VeneraX';
+const kUpdateRepoName = 'VeneraMi';
 ```
 
 Change them to your own username and repository name. They determine where the app checks for updates, downloads packages, fetches new release notes and opens the repository and release pages. The offline changelog uses [release notes](release-notes/README.md) bundled with the app.
@@ -242,7 +247,7 @@ Also: the two `Update_AltStore_*` jobs commit an AltStore manifest back to maste
 
 </details>
 
-## VeneraX User Agreement and Disclaimer
+## VeneraMi User Agreement and Disclaimer
 
 Agreement version: 1 · Updated: 2026-11-10
 
@@ -251,7 +256,7 @@ Agreement version: 1 · Updated: 2026-11-10
 
 **Important Information Before Reading**
 
-In this Notice, “the Software” means VeneraX; “the Project” means the open-source project that releases the Software; “the Maintainers” means the individuals or organizations that actually maintain or release the relevant version of the Project; and “Users” means individuals or organizations that install or use the Software. Contributing code, documentation or other work does not, by itself, make a contributor responsible for the entire Project, the actions of other parties or third-party services.
+In this Notice, “the Software” means VeneraMi; “the Project” means the open-source project that releases the Software; “the Maintainers” means the individuals or organizations that actually maintain or release the relevant version of the Project; and “Users” means individuals or organizations that install or use the Software. Contributing code, documentation or other work does not, by itself, make a contributor responsible for the entire Project, the actions of other parties or third-party services.
 
 This Notice provides information about the Software’s features, risks associated with third-party services and related data processing. It does not replace applicable law or the GNU GPLv3 in the repository’s LICENSE file. The rights to run, copy, modify and distribute the Software that Users have under applicable law and the license are not subject to additional restrictions under this Notice. Acknowledging this Notice does not replace any separate consent to personal information processing that is required by law, nor does it exclude or limit any rights or liabilities that the law prohibits from being excluded or limited.
 
@@ -294,7 +299,7 @@ This Notice provides information about the Software’s features, risks associat
 
 **7. Open-Source License, Modified Versions and Distribution**
 
-1. The Project is a modified version of Venera, independently developed and released by the Project’s Maintainers. Derivation does not, by itself, create an agency, partnership or endorsement relationship between VeneraX and the upstream project or its maintainers, nor does it automatically make either party responsible for the other’s modifications, releases or operations. The same principle applies to versions derived from VeneraX. Actual authorization is determined by the applicable license and any other valid authorization.
+1. The Project is a modified version of Venera, independently developed and released by the Project’s Maintainers. Derivation does not, by itself, create an agency, partnership or endorsement relationship between VeneraMi and the upstream project or its maintainers, nor does it automatically make either party responsible for the other’s modifications, releases or operations. The same principle applies to versions derived from VeneraMi. Actual authorization is determined by the applicable license and any other valid authorization.
 2. Modifications, builds or distribution carried out by third parties using the Project’s source code, including forks, private builds and independently signed installation packages, are not automatically releases or maintenance activities of the Project. The Project’s Maintainers do not provide routine review, technical support or quality warranties for third-party versions. Responsibility for modifications, bundled content and service commitments added by third parties does not automatically transfer to the Project’s Maintainers because the Project’s source code is used. The relevant limitations of liability and their exceptions are governed by Section 6.
 3. When releasing modified versions, the applicable copyright, license and no-warranty notices must be retained in accordance with the GNU GPLv3, prominent notices of modifications and relevant dates must be provided, and the corresponding source code provision obligations must be fulfilled. External branding and promotion must not mislead Users into believing that the version is an official release of the Project. Approval or endorsement by the Project must not be claimed without actual authorization. Use of the name and Project identifiers must comply with applicable law and lawful requirements permitted by the license. This Notice does not thereby add distribution restrictions beyond those permitted by the license.
 4. This repository’s Release page is the channel through which the Project publishes its own builds. Official default installation packages do not include comic source extensions, source repository URLs or content source lists. Third-party modified builds that include such configurations do not become official releases merely by using the same name or icon. When obtaining installation packages through other channels, the actual publisher and any modifications should be checked. Redistributing an original package does not confer official agency, partnership or endorsement status or create an additional quality warranty. Distribution permissions and limitations of liability are governed by the GNU GPLv3 and Section 6 of this Notice, respectively.
@@ -310,16 +315,16 @@ This Notice provides information about the Software’s features, risks associat
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=Kyosee%2FVeneraX">
+<a href="https://www.star-history.com/?type=date&repos=Kyosee%2FVeneraMi">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&theme=dark&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
-    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&theme=dark&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
   </picture>
 </a>
 
 ## Acknowledgements
 
-- [Venera](https://github.com/venera-app/venera): The upstream project of VeneraX. Thanks to its developers and contributors.
+- [Venera](https://github.com/venera-app/venera): The upstream project of VeneraMi. Thanks to its developers and contributors.
 - [EhTagTranslation](https://github.com/EhTagTranslation/Database): Chinese translations of comic tags.
-- Thanks to everyone who reports issues, tests, or contributes code to VeneraX.
+- Thanks to everyone who reports issues, tests, or contributes code to VeneraMi.

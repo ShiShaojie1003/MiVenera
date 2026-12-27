@@ -39,7 +39,7 @@ Future<void> runHeadlessMode(List<String> args) async {
     } catch (_) {
       cliPrint({
         'status': 'error',
-        'message': 'Storage is busy or unavailable. Open VeneraX to check portable mode.',
+        'message': 'Storage is busy or unavailable. Open VeneraMi to check portable mode.',
       });
       exit(1);
     }

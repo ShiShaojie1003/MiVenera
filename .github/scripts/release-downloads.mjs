@@ -6,24 +6,24 @@ export function releaseDownloads(repositoryUrl, tag, appVersion, scope = 'all') 
   const base = `${repositoryUrl}/releases/download/${encodeURIComponent(tag)}`;
   const link = (label, name) => `[${label}](${base}/${encodeURIComponent(name)})`;
   const rows = [
-    ['Android', link('通用 APK / Universal', `VeneraX-${version}.apk`), [
-      link('ARM64', `VeneraX-${version}-arm64-v8a.apk`),
-      link('ARMv7', `VeneraX-${version}-armeabi-v7a.apk`),
-      link('x86_64', `VeneraX-${version}-x86_64.apk`),
+    ['Android', link('通用 APK / Universal', `VeneraMi-${version}.apk`), [
+      link('ARM64', `VeneraMi-${version}-arm64-v8a.apk`),
+      link('ARMv7', `VeneraMi-${version}-armeabi-v7a.apk`),
+      link('x86_64', `VeneraMi-${version}-x86_64.apk`),
     ].join(' · ')],
-    ['Windows', link('安装版 / Installer', `VeneraX-${version}-windows-installer.exe`),
-      link('便携版 / Portable ZIP', `VeneraX-${version}-windows.zip`)],
-    ['macOS', link('DMG', `VeneraX-${appVersion}.dmg`), '—'],
-    ['iOS', link('未签名 IPA / Unsigned', `VeneraX-ios-${appVersion}.ipa`), '—'],
+    ['Windows', link('安装版 / Installer', `VeneraMi-${version}-windows-installer.exe`),
+      link('便携版 / Portable ZIP', `VeneraMi-${version}-windows.zip`)],
+    ['macOS', link('DMG', `VeneraMi-${appVersion}.dmg`), '—'],
+    ['iOS', link('未签名 IPA / Unsigned', `VeneraMi-ios-${appVersion}.ipa`), '—'],
     ['Linux', [
-      link('AppImage x86_64', `VeneraX-${version}-x86_64.AppImage`),
-      link('AppImage ARM64', `VeneraX-${version}-aarch64.AppImage`),
+      link('AppImage x86_64', `VeneraMi-${version}-x86_64.AppImage`),
+      link('AppImage ARM64', `VeneraMi-${version}-aarch64.AppImage`),
     ].join(' · '), [
-      link('Debian x86_64', `VeneraX-${version}-amd64.deb`),
-      link('Debian ARM64', `VeneraX-${version}-arm64.deb`),
-      link('Arch x86_64', `VeneraX-${version}-${build}-x86_64.pkg.tar.zst`),
+      link('Debian x86_64', `VeneraMi-${version}-amd64.deb`),
+      link('Debian ARM64', `VeneraMi-${version}-arm64.deb`),
+      link('Arch x86_64', `VeneraMi-${version}-${build}-x86_64.pkg.tar.zst`),
     ].join(' · ')],
-    ['HarmonyOS', link('ARM64 真机 / Unsigned HAP', `VeneraX-${appVersion}-harmonyos-unsigned.hap`), '—'],
+    ['HarmonyOS', link('ARM64 真机 / Unsigned HAP', `VeneraMi-${appVersion}-harmonyos-unsigned.hap`), '—'],
   ];
   if (scope === 'mobile' || scope === 'mobile-windows' || scope === 'android-windows-preview') {
     const androidWindows = scope === 'android-windows-preview';

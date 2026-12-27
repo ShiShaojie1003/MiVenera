@@ -51,7 +51,7 @@ jobs:
 
   tracking:
     needs: triage
-    if: ${{ !cancelled() && needs.triage.result != 'skipped' && github.repository == 'Kyosee/VeneraX' }}
+    if: ${{ !cancelled() && needs.triage.result != 'skipped' && github.repository == 'ShiShaojie1003/MiVenera' }}
     uses: ./.github/workflows/issue-tracking.yml
     with:
       suggestion: ${{ needs.triage.outputs.topic }}

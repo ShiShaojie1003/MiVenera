@@ -46,7 +46,7 @@ function harness(options = {}) {
 
   const native = {
     requestSuspendDelay(reason, callback) {
-      assert.equal(reason, 'VeneraX');
+      assert.equal(reason, 'VeneraMi');
       if (config.transientError) throw new Error('No quota');
       const requestId = 100 + transientRequests.length;
       transientRequests.push({ requestId, callback });
@@ -647,7 +647,7 @@ test('completion uses an independent fixed ordinary notification and preserves o
   const ordinary = h.publishes.filter((request) => request.content.notificationContentType === 0);
   assert.equal(ordinary.length, 1);
   assert.notEqual(ordinary[0].id, h.starts[0].task.notificationId);
-  assert.deepEqual(ordinary[0].content.normal, { title: 'VeneraX', text: 'Finished' });
+  assert.deepEqual(ordinary[0].content.normal, { title: 'VeneraMi', text: 'Finished' });
   assert.equal(ordinary[0].wantAgent.info.wants[0].bundleName, 'com.github.venera.test');
   assert.equal(ordinary[0].wantAgent.info.wants[0].abilityName, 'EntryAbility');
   // A finished comic has left the queue, so the result opens the local library.
@@ -928,7 +928,7 @@ test('without the grant, follow updates publish once per change on their own not
   const note = h.publishes[0];
   assert.equal(note.notificationSlotType, 65535);
   assert.equal(note.content.notificationContentType, 0);
-  assert.deepEqual(note.content.normal, { title: 'VeneraX', text: 'Checking updates: 0/10' });
+  assert.deepEqual(note.content.normal, { title: 'VeneraMi', text: 'Checking updates: 0/10' });
   assert.equal(note.isAlertOnce, true);
   assert.equal(note.wantAgent.info.requestCode, 2);
   startFollowUpdate(h, 'Checking updates: 1/10', 10);
@@ -1019,7 +1019,7 @@ test('follow-update completion ends the grant and leaves a persistent independen
   assert.equal(resultNote.label, 'venera.follow_update.complete');
   assert.equal(resultNote.notificationSlotType, 65535);
   assert.equal(resultNote.content.notificationContentType, 0);
-  assert.deepEqual(resultNote.content.normal, { title: 'VeneraX', text: 'Found 2 updates' });
+  assert.deepEqual(resultNote.content.normal, { title: 'VeneraMi', text: 'Found 2 updates' });
   assert.equal(resultNote.wantAgent.info.requestCode, 2);
   assert.equal(resultNote.wantAgent.info.wants[0].parameters['venera.notification.route'], 'follow_updates');
   assert.deepEqual(h.removedNotifications, []);

@@ -20,7 +20,7 @@ def check_ocr(app_dir):
 
 
 def main():
-    archive, = Path('build/windows').resolve().glob('VeneraX-*-windows.zip')
+    archive, = Path('build/windows').resolve().glob('VeneraMi-*-windows.zip')
     installer = archive.with_name(f'{archive.stem}-installer.exe')
     with tempfile.TemporaryDirectory(prefix='venerax-ocr-') as temporary:
         root = Path(temporary)

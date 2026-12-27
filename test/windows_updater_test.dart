@@ -9,7 +9,7 @@ import '../tool/windows_updater_strings.dart';
 import '../tool/windows_updater_ui.dart';
 
 void main() {
-  test('all updater languages cover stages and use VeneraX branding', () {
+  test('all updater languages cover stages and use VeneraMi branding', () {
     expect(
       windowsUpdaterStrings.keys,
       unorderedEquals(['en', 'zh-Hans', 'zh-Hant']),
@@ -26,10 +26,10 @@ void main() {
         'restarting',
         'restartHint',
       ]) {
-        expect(strings[key], contains('VeneraX'));
+        expect(strings[key], contains('VeneraMi'));
       }
       expect(
-        strings.values.any((text) => RegExp(r'Venera(?!X)').hasMatch(text)),
+        strings.values.any((text) => RegExp(r'Venera(?!Mi)').hasMatch(text)),
         isFalse,
       );
     }

@@ -79,6 +79,7 @@ class _SettingsSearchEntry {
         'Theme Color' ||
         'Language' ||
         'Holiday effects' => 'Appearance',
+        'System style' => 'System style',
         _ => 'Layout and navigation',
       };
     }
@@ -549,6 +550,11 @@ final _settingsSearchIndex = <_SettingsSearchEntry>[
   _SettingsSearchEntry("Theme Mode", 0, keywords: ["dark", "light"]),
   _SettingsSearchEntry("Theme Color", 0, keywords: ["accent", "color"]),
   _SettingsSearchEntry(
+    "System style",
+    0,
+    keywords: ["Miuix", "HyperOS", "theme", "appearance"],
+  ),
+  _SettingsSearchEntry(
     "Holiday effects",
     0,
     keywords: ["Merry Christmas", "Happy New Year", "New Year's Day"],
@@ -717,8 +723,16 @@ final _settingsSearchIndex = <_SettingsSearchEntry>[
     'Crashes & unexpected exits',
     7,
     keywords: [
-      'crash logs', 'detailed diagnostics', 'ANR', 'OOM',
-      '闪退', '閃退', '崩溃日志', '崩潰日誌', '详细诊断', '詳細診斷',
+      'crash logs',
+      'detailed diagnostics',
+      'ANR',
+      'OOM',
+      '闪退',
+      '閃退',
+      '崩溃日志',
+      '崩潰日誌',
+      '详细诊断',
+      '詳細診斷',
     ],
   ),
   _SettingsSearchEntry(

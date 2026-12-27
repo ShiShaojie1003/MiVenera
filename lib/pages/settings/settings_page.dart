@@ -26,6 +26,7 @@ import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/home_layout.dart';
 import 'package:venera/foundation/image_enhance_shader.dart';
 import 'package:venera/foundation/image_translation/llm_translator.dart';
+import 'package:venera/foundation/image_translation/opencode_go.dart';
 import 'package:venera/foundation/image_translation/script_translator.dart';
 import 'package:venera/foundation/image_translation/pre_translation_tasks.dart';
 import 'package:venera/foundation/image_translation/translation_acceleration.dart';
@@ -48,6 +49,7 @@ import 'package:venera/foundation/shortcuts.dart';
 import 'package:venera/foundation/tray.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/app_update_download.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/pages/app_lock_setup.dart';
 import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/pages/crash_history_page.dart';
@@ -246,9 +248,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget buildSearchField() => Padding(
     padding: EdgeInsets.fromLTRB(
-      enableTwoViews ? 12 : 20,
-      4,
-      enableTwoViews ? 12 : 20,
+      enableTwoViews ? 12 : (isMiuixStyle ? 16 : 20),
+      isMiuixStyle && !enableTwoViews ? 8 : 4,
+      enableTwoViews ? 12 : (isMiuixStyle ? 16 : 20),
       0,
     ),
     child: TextField(
@@ -260,17 +262,26 @@ class _SettingsPageState extends State<SettingsPage> {
         hintText: 'Search settings'.tl,
         prefixIcon: const Icon(Icons.search, size: 20),
         filled: true,
-        fillColor: colors.surfaceContainerHighest,
+        fillColor: isMiuixStyle && !enableTwoViews
+            ? colors.surfaceContainerLow
+            : colors.surfaceContainerHighest,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(
+            isMiuixStyle ? (enableTwoViews ? 16 : 22) : 10,
+          ),
           borderSide: enableTwoViews
               ? BorderSide(color: colors.outlineVariant)
-              : BorderSide.none,
+              : (isMiuixStyle
+                    ? BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: 0.45),
+                        width: 0.7,
+                      )
+                    : BorderSide.none),
         ),
         suffixIcon: _searchQuery.isEmpty
             ? null
@@ -287,39 +298,66 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
-  Widget buildLeft() => Material(
-    color: colors.surfaceContainerLow,
-    child: SafeArea(
+  Widget buildLeft() {
+    final content = SafeArea(
       bottom: false,
       child: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              enableTwoViews ? 8 : 0,
-              16,
-              enableTwoViews ? 8 : 0,
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Back'.tl,
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: context.pop,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Settings'.tl,
-                    style: TextStyle(
-                      fontSize: enableTwoViews ? 22 : 24,
-                      fontWeight: FontWeight.w600,
+          if (isMiuixStyle && !enableTwoViews)
+            SizedBox(
+              height: 52,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned(
+                    left: 4,
+                    child: IconButton(
+                      tooltip: 'Back'.tl,
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                      iconSize: 20,
+                      onPressed: context.pop,
                     ),
                   ),
-                ),
-              ],
+                  Text(
+                    'Settings'.tl,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                enableTwoViews ? 8 : 0,
+                16,
+                enableTwoViews ? 8 : 0,
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back'.tl,
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: context.pop,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Settings'.tl,
+                      style: TextStyle(
+                        fontSize: enableTwoViews ? 22 : 24,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           buildSearchField(),
           Expanded(
             child: !enableTwoViews && _searchQuery.trim().isNotEmpty
@@ -332,82 +370,216 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ),
-    ),
-  );
+    );
+    if (!isMiuixStyle) {
+      return Material(color: colors.surfaceContainerLow, child: content);
+    }
+    // HyperOS uses a flat canvas so the grouped cards carry the hierarchy.
+    return ColoredBox(color: colors.surface, child: content);
+  }
 
-  Widget buildCategories() => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      enableTwoViews ? 12 : 20,
-      0,
-      enableTwoViews ? 12 : 20,
-      24,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (title, ids) in _settingsClusters) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              !enableTwoViews && title == _settingsClusters.first.$1 ? 8 : 20,
-              8,
-              9,
+  Widget buildCategories() {
+    if (isMiuixStyle && !enableTwoViews) {
+      return _buildMiuixCategories();
+    }
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        enableTwoViews ? 12 : 20,
+        0,
+        enableTwoViews ? 12 : 20,
+        24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (title, ids) in _settingsClusters) ...[
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                !enableTwoViews && title == _settingsClusters.first.$1 ? 8 : 20,
+                8,
+                9,
+              ),
+              child: Text(
+                title.tl,
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
             ),
+            Material(
+              color: enableTwoViews ? Colors.transparent : colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (var i = 0; i < ids.length; i++) ...[
+                    if (!enableTwoViews && i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        indent: 48,
+                        color: colors.outlineVariant,
+                      ),
+                    _categoryTile(ids[i]),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 28, 8, 8),
             child: Text(
-              title.tl,
+              'Venera ${App.version}',
               style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Grouped large-radius cards modelled after HyperOS / Miuix settings.
+  ///
+  /// Each cluster sits on the flat canvas as one continuous rounded card with
+  /// no dividers. Rows keep both title and supporting description, and the
+  /// whole list remains a single scroll view for small screens and large text.
+  Widget _buildMiuixCategories() {
+    final cardColor = colors.surfaceContainerLow;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+      children: [
+        for (
+          var clusterIndex = 0;
+          clusterIndex < _settingsClusters.length;
+          clusterIndex++
+        ) ...[
+          Padding(
+            padding: EdgeInsets.fromLTRB(8, clusterIndex == 0 ? 2 : 22, 8, 8),
+            child: Text(
+              _settingsClusters[clusterIndex].$1.tl,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurfaceVariant.withValues(alpha: 0.82),
+                letterSpacing: 0.1,
+              ),
+            ),
+          ),
           Material(
-            color: enableTwoViews ? Colors.transparent : colors.surface,
-            borderRadius: BorderRadius.circular(12),
+            color: cardColor,
             clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
             child: Column(
               children: [
-                for (var i = 0; i < ids.length; i++) ...[
-                  if (!enableTwoViews && i > 0)
-                    Divider(
-                      height: 1,
-                      thickness: 0.6,
-                      indent: 48,
-                      color: colors.outlineVariant,
-                    ),
-                  _categoryTile(ids[i]),
-                ],
+                for (final id in _settingsClusters[clusterIndex].$2)
+                  _buildMiuixCategoryRow(id),
               ],
             ),
           ),
         ],
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 28, 8, 8),
+          padding: const EdgeInsets.fromLTRB(8, 26, 8, 8),
           child: Text(
             'Venera ${App.version}',
-            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 12,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.75),
+            ),
           ),
         ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _buildMiuixCategoryRow(int id) {
+    return Semantics(
+      button: true,
+      label: _settingsCategories[id].tl,
+      child: InkWell(
+        key: ValueKey('settings-category-$id'),
+        onTap: () => _openSettingsCategory(id),
+        borderRadius: BorderRadius.circular(18),
+        hoverColor: colors.onSurface.withValues(alpha: 0.05),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 11, 12, 11),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _settingsCategories[id].tl,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.22,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _settingsDescriptions[id].tl,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.28,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.62),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _categoryTile(int id) {
     final selected =
         enableTwoViews && id == (currentPage == 6 ? 7 : currentPage);
+    final miuix = isMiuixStyle;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: enableTwoViews ? 2 : 0),
       child: ListTile(
         key: ValueKey('settings-category-$id'),
         dense: enableTwoViews,
         minTileHeight: enableTwoViews ? 44 : 68,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(miuix ? 14 : 9),
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         selected: selected,
-        selectedTileColor: colors.primaryContainer.withValues(alpha: 0.45),
+        selectedColor: miuix ? colors.primary : null,
+        selectedTileColor: colors.primaryContainer.withValues(
+          alpha: miuix ? 0.72 : 0.45,
+        ),
+        hoverColor: miuix ? colors.primary.withValues(alpha: 0.08) : null,
         leading: Icon(_settingsCategoryIcons[id], size: 21),
         minLeadingWidth: 21,
         horizontalTitleGap: 11,
         title: Text(
           _settingsCategories[id].tl,
-          style: const TextStyle(fontSize: 14),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected && miuix ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
         subtitle: enableTwoViews
             ? null

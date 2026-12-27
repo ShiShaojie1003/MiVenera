@@ -136,6 +136,115 @@ class _AppSettingsState extends State<AppSettings> {
     );
   }
 
+  Widget _systemStyles() {
+    final colors = context.colorScheme;
+    const styles = [AppSystemStyle.defaultStyle, AppSystemStyle.miuix];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final style in styles) ...[
+                if (style != styles.first) const SizedBox(width: 10),
+                Expanded(child: _buildSystemStyleCard(style)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Miuix style brings HyperOS components, flat grouped cards, a floating liquid glass navigation capsule and Miuix page transitions.'
+              .tl,
+          style: TextStyle(
+            fontSize: 11.5,
+            height: 1.4,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSystemStyleCard(AppSystemStyle style) {
+    final colors = context.colorScheme;
+    final selected = currentSystemStyle == style;
+    return Semantics(
+      selected: selected,
+      label: style.label.tl,
+      child: OutlinedButton(
+        key: ValueKey('system-style-${style.value}'),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.all(10),
+          minimumSize: const Size(0, 0),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: colors.onSurface,
+          backgroundColor: selected
+              ? colors.primaryContainer.withValues(alpha: 0.4)
+              : colors.surfaceContainerLow,
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 1.6 : 1,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: () {
+          if (selected) return;
+          setState(() => appdata.settings[kSystemStyleKey] = style.value);
+          appdata.saveData();
+          App.forceRebuild();
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                width: double.infinity,
+                height: 88,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: style == AppSystemStyle.miuix
+                      ? const _MiuixStylePreview()
+                      : const _DefaultStylePreview(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      style.label.tl,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 14,
+                    color: colors.primary,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final section =
@@ -247,6 +356,13 @@ class _AppSettingsState extends State<AppSettings> {
                       },
                     ),
                 ],
+              ),
+              _SettingsSection(
+                title: 'System style',
+                subtitle: 'Choose the default look or Miuix / HyperOS 4',
+                icon: Icons.auto_awesome,
+                common: true,
+                children: [_systemStyles()],
               ),
             ],
     );
@@ -1458,11 +1574,14 @@ class _WebdavSyncOptionsState extends State<_WebdavSyncOptions> {
   };
 
   String _syncModeDescription(WebdavSyncMode mode) => switch (mode) {
-    WebdavSyncMode.realtime => "Upload after 15 seconds idle, or within 30 seconds while reading".tl,
+    WebdavSyncMode.realtime =>
+      "Upload after 15 seconds idle, or within 30 seconds while reading".tl,
     WebdavSyncMode.dataSaver =>
       App.isOhos
-          ? "Batch changes; upload on app resume or every 30 minutes while the app is active".tl
-          : "Batch changes; upload on app switch / resume, at most every 30 minutes".tl,
+          ? "Batch changes; upload on app resume or every 30 minutes while the app is active"
+                .tl
+          : "Batch changes; upload on app switch / resume, at most every 30 minutes"
+                .tl,
     WebdavSyncMode.manual => "Upload only when triggered manually".tl,
   };
 
@@ -1736,6 +1855,328 @@ class _SkipSyncPageState extends State<_SkipSyncPage> {
                 child: Text("Clear".tl),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DefaultStylePreview extends StatelessWidget {
+  const _DefaultStylePreview();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFFF4F5F8),
+      child: Column(
+        children: [
+          Container(
+            height: 18,
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3A3F47),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const Spacer(),
+                const Icon(Icons.search, size: 9, color: Color(0xFF6B7280)),
+                const SizedBox(width: 3),
+                const Icon(Icons.more_horiz, size: 9, color: Color(0xFF6B7280)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(7, 7, 7, 6),
+              child: Row(
+                children: const [
+                  Expanded(
+                    child: _PreviewTile(
+                      color: Colors.white,
+                      line: Color(0xFFD5DCE7),
+                    ),
+                  ),
+                  SizedBox(width: 5),
+                  Expanded(
+                    child: _PreviewTile(
+                      color: Color(0xFFEDF1F6),
+                      line: Color(0xFFC4CEDD),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            height: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(color: Color(0xFFE2E6EC), width: 0.8),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: const [
+                Icon(Icons.home_outlined, size: 10, color: Color(0xFF4C6FFF)),
+                Icon(
+                  Icons.explore_outlined,
+                  size: 10,
+                  color: Color(0xFF9AA1AC),
+                ),
+                Icon(Icons.favorite_border, size: 10, color: Color(0xFF9AA1AC)),
+                Icon(Icons.person_outline, size: 10, color: Color(0xFF9AA1AC)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewTile extends StatelessWidget {
+  const _PreviewTile({required this.color, required this.line});
+
+  final Color color;
+  final Color line;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double widthFactor) => FractionallySizedBox(
+      widthFactor: widthFactor,
+      alignment: Alignment.centerLeft,
+      child: Container(
+        height: 3,
+        decoration: BoxDecoration(
+          color: line,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: const Color(0x14000000), width: 0.6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          bar(0.55),
+          const SizedBox(height: 4),
+          bar(0.9),
+          const SizedBox(height: 3),
+          bar(0.7),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiuixStylePreview extends StatelessWidget {
+  const _MiuixStylePreview();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE7F0FF), Color(0xFFF3EDFF), Color(0xFFFCFCFF)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 7, 7, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1B1D22),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: const Color(0xD9FFFFFF),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 0.6),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x142B3E64),
+                            blurRadius: 4,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: Row(
+                    children: const [
+                      Expanded(
+                        child: _MiuixPreviewTile(
+                          top: Color(0xFFFDFDFF),
+                          bottom: Color(0xFFEFF4FF),
+                          tint: Color(0xFFB7CBF5),
+                        ),
+                      ),
+                      SizedBox(width: 5),
+                      Expanded(
+                        child: _MiuixPreviewTile(
+                          top: Color(0xFFFDFBFF),
+                          bottom: Color(0xFFF3EDFF),
+                          tint: Color(0xFFD4C2F4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 9,
+            right: 9,
+            bottom: 5,
+            child: Container(
+              height: 21,
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xD9FFFFFF),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: Colors.white, width: 0.9),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x292A3F6E),
+                    blurRadius: 7,
+                    offset: Offset(0, 2),
+                    spreadRadius: -2,
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 15,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD6E4FF),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.home_rounded,
+                        size: 9,
+                        color: Color(0xFF2E63D9),
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Icon(
+                      Icons.explore_outlined,
+                      size: 9,
+                      color: Color(0xFF77808F),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Icon(
+                      Icons.favorite_border,
+                      size: 9,
+                      color: Color(0xFF77808F),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Icon(
+                      Icons.person_outline,
+                      size: 9,
+                      color: Color(0xFF77808F),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiuixPreviewTile extends StatelessWidget {
+  const _MiuixPreviewTile({
+    required this.top,
+    required this.bottom,
+    required this.tint,
+  });
+
+  final Color top;
+  final Color bottom;
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double widthFactor) => FractionallySizedBox(
+      widthFactor: widthFactor,
+      alignment: Alignment.centerLeft,
+      child: Container(
+        height: 3,
+        decoration: BoxDecoration(
+          color: tint,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, bottom],
+        ),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: Colors.white, width: 0.9),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x142A3F6E),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+            spreadRadius: -2,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          bar(0.55),
+          const SizedBox(height: 4),
+          bar(0.9),
+          const SizedBox(height: 3),
+          bar(0.7),
         ],
       ),
     );

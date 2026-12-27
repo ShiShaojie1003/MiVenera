@@ -94,18 +94,41 @@ class SideBarRoute<T> extends PopupRoute<T> {
 
     final sideBarWidth = math.min(width, MediaQuery.sizeOf(context).width);
 
+    final scheme = Theme.of(context).colorScheme;
+    final dark = context.brightness == ui.Brightness.dark;
+    final miuix = isMiuixStyle;
+    final panelRadius = showSideBar
+        ? BorderRadius.horizontal(left: Radius.circular(miuix ? 28 : 16))
+        : null;
+    // Miuix / HyperOS: one flat grouped surface, matching the settings cards,
+    // instead of a primary-tinted gradient. The hairline edge separates the
+    // panel from the black / off-white canvas on both themes.
+    final miuixBorder = showSideBar
+        ? Border.all(
+            color: scheme.outline.withValues(alpha: dark ? 0.55 : 0.45),
+            width: 0.8,
+          )
+        : null;
     body = Container(
       decoration: BoxDecoration(
-        borderRadius: showSideBar
-            ? const BorderRadius.horizontal(left: Radius.circular(16))
-            : null,
-        color: Theme.of(context).colorScheme.surfaceTint,
-        boxShadow: context.brightness == ui.Brightness.dark
+        borderRadius: panelRadius,
+        color: miuix ? scheme.surfaceContainerLow : scheme.surfaceTint,
+        border: miuix ? miuixBorder : null,
+        boxShadow: miuix
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.40 : 0.12),
+                  blurRadius: 24,
+                  spreadRadius: -8,
+                  offset: const Offset(-6, 0),
+                ),
+              ]
+            : dark
             ? [
                 BoxShadow(
                   color: Colors.white.withAlpha(50),
                   blurRadius: 10,
-                  offset: Offset(0, 2),
+                  offset: const Offset(0, 2),
                 ),
               ]
             : null,
@@ -115,6 +138,9 @@ class SideBarRoute<T> extends PopupRoute<T> {
       height: MediaQuery.sizeOf(context).height,
       child: GestureDetector(
         child: Material(
+          // Let the Miuix panel surface above show through instead of the
+          // Material canvas color covering it.
+          color: miuix ? Colors.transparent : null,
           child: ClipRect(
             clipBehavior: Clip.antiAlias,
             child: Container(
@@ -123,7 +149,9 @@ class SideBarRoute<T> extends PopupRoute<T> {
                 0,
                 MediaQuery.paddingOf(context).right,
                 MediaQuery.viewInsetsOf(context).bottom +
-                    (addBottomPadding ? MediaQuery.paddingOf(context).bottom : 0),
+                    (addBottomPadding
+                        ? MediaQuery.paddingOf(context).bottom
+                        : 0),
               ),
               color: useSurfaceTintColor
                   ? Theme.of(context).colorScheme.surfaceTint.withAlpha(20)

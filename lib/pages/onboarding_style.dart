@@ -92,7 +92,7 @@ class OnboardingBrand extends StatelessWidget {
       SizedBox(width: large ? 10 : 7),
       Flexible(
         child: Text(
-          'VeneraX',
+          'VeneraMi',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(

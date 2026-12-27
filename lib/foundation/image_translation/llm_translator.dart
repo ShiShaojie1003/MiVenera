@@ -3,8 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:uuid/uuid.dart';
+import 'package:venera/foundation/app.dart' show App;
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/image_translation/glossary_selection.dart';
+import 'package:venera/foundation/image_translation/opencode_go.dart';
 import 'package:venera/foundation/image_translation/public_translator.dart';
 import 'package:venera/foundation/image_translation/script_translator.dart';
 import 'package:venera/foundation/image_translation/rate_limiter.dart';
@@ -30,6 +32,10 @@ class LlmTranslationResult {
 enum LlmProviderKind {
   /// A user-supplied OpenAI-compatible chat endpoint. Needs URL + model.
   openai('openai'),
+
+  /// OpenCode Go subscription. Uses the OpenAI-compatible API plus the
+  /// session and client-identification headers required by OpenCode Go.
+  opencodeGo('opencode_go'),
 
   /// The built-in Google Translate endpoint.
   publicFree('public'),
@@ -65,6 +71,8 @@ class LlmProvider {
     required this.model,
     this.kind = LlmProviderKind.openai,
     this.script = '',
+    this.advancedEnabled = false,
+    this.headers = const {},
   });
 
   final String id;
@@ -76,8 +84,20 @@ class LlmProvider {
   // Stored separately by LlmProviderStore; never included in synced metadata.
   final String script;
 
+  /// Opt-in extra HTTP headers sent to this provider's model requests.
+  ///
+  /// Off by default. Header values may contain credentials, so this setting
+  /// travels with the provider list just like the API key does and is only
+  /// applied when the user enabled the advanced panel.
+  final bool advancedEnabled;
+  final Map<String, String> headers;
+
   bool get isPublicFree => kind == LlmProviderKind.publicFree;
   bool get isCustomScript => kind == LlmProviderKind.customScript;
+  bool get isOpencodeGo =>
+      kind == LlmProviderKind.opencodeGo ||
+      // Older configs saved OpenCode Go as a plain OpenAI-compatible entry.
+      (kind == LlmProviderKind.openai && OpenCodeGoUrls.isOpenCodeGoUrl(url));
 
   LlmProvider copyWith({
     String? name,
@@ -86,6 +106,8 @@ class LlmProvider {
     String? model,
     LlmProviderKind? kind,
     String? script,
+    bool? advancedEnabled,
+    Map<String, String>? headers,
   }) {
     return LlmProvider(
       id: id,
@@ -95,6 +117,8 @@ class LlmProvider {
       model: model ?? this.model,
       kind: kind ?? this.kind,
       script: script ?? this.script,
+      advancedEnabled: advancedEnabled ?? this.advancedEnabled,
+      headers: headers ?? this.headers,
     );
   }
 
@@ -105,13 +129,20 @@ class LlmProvider {
     'key': key,
     'model': model,
     'kind': kind.token,
+    if (advancedEnabled) 'advancedEnabled': true,
+    if (advancedEnabled && headers.isNotEmpty) 'headers': headers,
   };
 
   static LlmProvider? fromJson(dynamic json) {
     if (json is! Map) return null;
     var id = json['id'];
     if (id is! String || id.isEmpty) return null;
-    final kind = LlmProviderKind.fromToken(json['kind']);
+    var kind = LlmProviderKind.fromToken(json['kind']);
+    final savedUrl = (json['url'] as String?)?.trim() ?? '';
+    if (kind == LlmProviderKind.openai &&
+        OpenCodeGoUrls.isOpenCodeGoUrl(savedUrl)) {
+      kind = LlmProviderKind.opencodeGo;
+    }
     var name = (json['name'] as String?)?.trim() ?? '';
     if (kind == LlmProviderKind.publicFree) {
       // Older versions saved the localized label when the name was left blank.
@@ -122,15 +153,43 @@ class LlmProvider {
         _ => name,
       };
     }
+    final advancedEnabled = json['advancedEnabled'] == true;
+    final headers = <String, String>{};
+    if (advancedEnabled && json['headers'] is Map) {
+      for (final entry in (json['headers'] as Map).entries) {
+        final name = entry.key;
+        final value = entry.value;
+        if (name is String &&
+            value is String &&
+            isValidHeaderName(name) &&
+            isValidHeaderValue(value)) {
+          headers[name] = value.trim();
+        }
+      }
+    }
     return LlmProvider(
       id: id,
       name: name,
-      url: (json['url'] as String?)?.trim() ?? '',
+      url: savedUrl,
       key: (json['key'] as String?)?.trim() ?? '',
       model: (json['model'] as String?)?.trim() ?? '',
       kind: kind,
+      advancedEnabled: advancedEnabled,
+      headers: advancedEnabled ? headers : const {},
     );
   }
+
+  static final _headerNamePattern = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
+
+  /// RFC 9110 field-name characters only: no whitespace, colon or newlines.
+  static bool isValidHeaderName(String name) =>
+      name.isNotEmpty &&
+      name.length <= 256 &&
+      _headerNamePattern.hasMatch(name);
+
+  /// Field values cannot contain CR/LF (header injection) or NUL.
+  static bool isValidHeaderValue(String value) =>
+      value.length <= 8192 && !RegExp(r'[\r\n\x00]').hasMatch(value);
 }
 
 /// Reads and writes the user's list of LLM providers and which one is active.
@@ -358,6 +417,24 @@ abstract class LlmTranslator {
 
   static String get _model => (LlmProviderStore.active?.model ?? '').trim();
 
+  /// Opt-in extra headers configured on the active provider. The list is only
+  /// honored when advanced settings are enabled; normal requests stay exactly
+  /// as before.
+  static Map<String, String> get _customHeaders {
+    final provider = LlmProviderStore.active;
+    if (provider == null ||
+        !provider.advancedEnabled ||
+        provider.headers.isEmpty) {
+      return const {};
+    }
+    return {
+      for (final entry in provider.headers.entries)
+        if (LlmProvider.isValidHeaderName(entry.key) &&
+            LlmProvider.isValidHeaderValue(entry.value))
+          entry.key: entry.value,
+    };
+  }
+
   /// Whether the active provider can translate right now. An OpenAI-compatible
   /// provider needs a URL and model.
   /// A key is optional on purpose: local gateways (ollama, lm-studio, one-api
@@ -380,33 +457,11 @@ abstract class LlmTranslator {
   /// before the user has picked a model.
   static bool get baseUrlConfigured => _rawUrl.isNotEmpty;
 
-  /// Accepts either a base URL ("https://host/v1") or a full chat-completions
-  /// URL; normalizes to the latter.
-  static String get _endpoint {
-    var url = _rawUrl;
-    while (url.endsWith('/')) {
-      url = url.substring(0, url.length - 1);
-    }
-    if (url.endsWith('/chat/completions')) {
-      return url;
-    }
-    return '$url/chat/completions';
-  }
-
   /// Strips trailing slashes and a trailing '/chat/completions' from [rawUrl]
   /// so sibling endpoints (e.g. '/models') can be derived from any accepted
   /// URL shape. Shared by the active-provider getter and the ad-hoc fetch used
   /// while editing a not-yet-active provider.
-  static String baseUrlOf(String rawUrl) {
-    var url = rawUrl.trim();
-    while (url.endsWith('/')) {
-      url = url.substring(0, url.length - 1);
-    }
-    if (url.endsWith('/chat/completions')) {
-      url = url.substring(0, url.length - '/chat/completions'.length);
-    }
-    return url;
-  }
+  static String baseUrlOf(String rawUrl) => OpenCodeGoUrls.baseUrlOf(rawUrl);
 
   static bool isValidBaseUrl(String rawUrl) {
     var uri = Uri.tryParse(rawUrl.trim());
@@ -422,32 +477,94 @@ abstract class LlmTranslator {
   /// [url]/[key] default to the active provider's, but the provider-editing UI
   /// passes the values being edited so the model list matches the provider the
   /// user is configuring, not whichever one is currently active.
-  static Future<List<String>> fetchModels({String? url, String? key}) async {
+  static Future<List<String>> fetchModels({
+    String? url,
+    String? key,
+    Map<String, String> headers = const {},
+    bool opencodeGo = false,
+    Dio? client,
+  }) async {
     var rawUrl = (url ?? _rawUrl).trim();
     var apiKey = (key ?? _apiKey).trim();
     if (rawUrl.isEmpty) {
-      throw Exception('LLM API URL not configured');
+      throw const LlmTranslationException('LLM API URL not configured');
     }
-    var baseUrl = baseUrlOf(rawUrl);
+    final modelsUrl = OpenCodeGoUrls.modelsUrlOf(rawUrl);
+    final useOpenCodeHeaders =
+        opencodeGo || OpenCodeGoUrls.isOpenCodeGoUrl(rawUrl);
+    final requestHeaders = useOpenCodeHeaders
+        ? OpenCodeGoHeaders.build(
+            apiKey: apiKey,
+            appVersion: App.version,
+            customHeaders: headers,
+          )
+        : OpenCodeGoHeaders.merge(
+            defaults: {
+              'Content-Type': OpenCodeGoHeaders.contentTypeJson,
+              if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
+            },
+            customHeaders: headers,
+          );
     const probeTimeout = Duration(seconds: 30);
-    var dio = AppDio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: probeTimeout,
-        headers: {if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey'},
-        validateStatus: (status) => status != null && status < 500,
-      ),
-      probeTimeout,
-    );
-    try {
-      var response = await dio.get('$baseUrl/models');
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Endpoint returned ${response.statusCode}: '
-          '${_briefBody(response.data)}',
+    final ownsClient = client == null;
+    var dio =
+        client ??
+        AppDio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: probeTimeout,
+          ),
+          probeTimeout,
         );
+    try {
+      Log.info(
+        'Image Translation',
+        'OpenCode Go model list request: GET '
+            '${OpenCodeGoUrls.redact(modelsUrl)}',
+      );
+      var response = await dio.get<dynamic>(
+        modelsUrl,
+        options: Options(
+          headers: requestHeaders,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          extra: const {'maskDataInLog': true},
+        ),
+      );
+      var status = response.statusCode ?? 0;
+      Log.info(
+        'Image Translation',
+        'OpenCode Go model list response: HTTP $status '
+            'url=${OpenCodeGoUrls.redact(modelsUrl)}',
+      );
+      if (status < 200 || status >= 300) {
+        final serverSummary = OpenCodeGoErrorFormatter.fromBody(
+          response.data,
+          statusCode: status,
+          apiKey: apiKey,
+        );
+        final error = LlmTranslationException(
+          'OpenCode Go HTTP $status:\n$serverSummary\n'
+          '(model list, url: ${OpenCodeGoUrls.redact(modelsUrl)}, '
+          'stage: model-list)',
+          statusCode: status,
+        );
+        Log.warning(
+          'Image Translation',
+          'OpenCode Go model list failed: ${error.message}',
+        );
+        throw error;
       }
       var data = response.data;
+      if (data is String) {
+        try {
+          data = jsonDecode(data);
+        } catch (_) {
+          throw const LlmTranslationException(
+            'OpenCode Go returned an invalid model list',
+          );
+        }
+      }
       // OpenAI shape: {data: [{id: ...}, ...]}. Some gateways return a bare
       // list or {models:[...]} (ollama); tolerate all three.
       List<dynamic>? list;
@@ -459,7 +576,9 @@ abstract class LlmTranslator {
         list = data;
       }
       if (list == null) {
-        throw Exception('Unexpected /models response');
+        throw const LlmTranslationException(
+          'OpenCode Go returned an invalid model list',
+        );
       }
       var ids = <String>[];
       for (var item in list) {
@@ -470,10 +589,29 @@ abstract class LlmTranslator {
           ids.add(item);
         }
       }
+      if (ids.isEmpty) {
+        throw const OpenCodeGoEmptyReplyException(
+          'OpenCode Go returned no available models',
+        );
+      }
       ids.sort();
       return ids;
+    } on DioException catch (e) {
+      final detail = OpenCodeGoErrorFormatter.sanitize(
+        e.message ?? e.type.name,
+        apiKey: apiKey,
+      );
+      final error = LlmTranslationException(
+        'OpenCode Go model list request failed: $detail\n'
+        '(url: ${OpenCodeGoUrls.redact(modelsUrl)}, stage: model-list)',
+      );
+      Log.warning(
+        'Image Translation',
+        'OpenCode Go model list failed: ${error.message}',
+      );
+      throw error;
     } finally {
-      dio.close();
+      if (ownsClient) dio.close();
     }
   }
 
@@ -490,6 +628,7 @@ abstract class LlmTranslator {
     String targetLang, {
     Map<String, String> glossary = const {},
     String sourceLang = 'auto',
+    String? sessionKey,
     Dio? client,
   }) async {
     if (texts.isEmpty) {
@@ -523,18 +662,30 @@ abstract class LlmTranslator {
         for (var i = 0; i < texts.length; i++) {'id': i, 'text': texts[i]},
       ],
     });
+    final endpoint = OpenCodeGoUrls.chatCompletionsUrlOf(_rawUrl);
+    final redactedEndpoint = OpenCodeGoUrls.redact(endpoint);
+    final requestHeaders = (provider?.isOpencodeGo ?? false)
+        ? OpenCodeGoHeaders.build(
+            apiKey: _apiKey,
+            appVersion: App.version,
+            sessionId: OpenCodeGoSessionManager.sessionIdFor(sessionKey),
+            customHeaders: _customHeaders,
+          )
+        : OpenCodeGoHeaders.merge(
+            defaults: {
+              'Content-Type': OpenCodeGoHeaders.contentTypeJson,
+              if (_apiKey.isNotEmpty) 'Authorization': 'Bearer $_apiKey',
+            },
+            customHeaders: _customHeaders,
+          );
 
+    final ownsDio = client == null;
     var dio =
         client ??
         AppDio(
           BaseOptions(
             connectTimeout: const Duration(seconds: 20),
             receiveTimeout: requestTimeout,
-            headers: {
-              'Content-Type': 'application/json',
-              if (_apiKey.isNotEmpty) 'Authorization': 'Bearer $_apiKey',
-            },
-            validateStatus: (status) => status != null && status < 500,
           ),
           // Hard transport-level bound. Without it a stalled endpoint holds the
           // request open forever; because the request is made while holding a slot
@@ -559,24 +710,55 @@ abstract class LlmTranslator {
       // wins, and the page is reported failed so a later retry pass can redo it.
       var giveUpAt = DateTime.now().add(totalRetryBudget);
       Object? lastError;
+      int? lastStatusCode;
       // Counted separately from [attempt]: a 200 whose body is unusable is
       // charged for at full token price, so it gets [maxContentAttempts], not
       // the transport allowance.
       var contentAttempts = 0;
+      // OpenCode Go accepts OpenAI-style streaming. If a 2xx response contains
+      // no usable completion, retry once with `stream: false`; after switching
+      // we never fall back a second time in this call.
+      var useStream = true;
+      String stageOf(bool stream) => stream ? 'stream' : 'non-stream-fallback';
+      void logDiagnostics(
+        bool stream,
+        LlmStreamDiagnostics diagnostics,
+        String result,
+      ) {
+        Log.info(
+          'Image Translation',
+          'OpenCode Go completion diagnostics: model=$_model '
+              'url=$redactedEndpoint stage=${stageOf(stream)} '
+              'result=$result dataEvents=${diagnostics.dataEvents} '
+              'malformedEvents=${diagnostics.malformedEvents} '
+              'emptyChoiceEvents=${diagnostics.emptyChoiceEvents} '
+              'receivedContent=${diagnostics.receivedContent}',
+        );
+      }
+
       for (var attempt = 0; attempt < maxAttempts; attempt++) {
         HttpErrorClass? cls;
         Duration? retryAfter;
         var contentFailure = false;
+        lastStatusCode = null;
+        final stage = stageOf(useStream);
         try {
           var response = await dio.post<ResponseBody>(
-            _endpoint,
-            options: Options(responseType: ResponseType.stream),
+            endpoint,
+            options: Options(
+              responseType: ResponseType.stream,
+              headers: requestHeaders,
+              // Non-2xx bodies are read below to produce one concise, useful
+              // error instead of letting the network layer throw first.
+              validateStatus: (_) => true,
+              extra: const {'maskDataInLog': true},
+            ),
             data: {
               'model': _model,
               // No sampling params: some endpoints only accept their model's
               // fixed values (e.g. "only 1 is allowed") and reject the request
               // outright; the server-side default works everywhere.
-              'stream': true,
+              'stream': useStream,
               'messages': [
                 {'role': 'system', 'content': systemPrompt},
                 {'role': 'user', 'content': payload},
@@ -584,55 +766,157 @@ abstract class LlmTranslator {
             },
           );
           var status = response.statusCode ?? 0;
-          var body = response.data!;
-          if (status == 200) {
+          lastStatusCode = status;
+          Log.info(
+            'Image Translation',
+            'OpenCode Go request: POST $redactedEndpoint '
+                'model=$_model stage=$stage status=$status',
+          );
+          var body = response.data;
+          if (status >= 200 && status < 300) {
             // The endpoint answered and is billing; anything wrong from here on
             // (including a cut-off body) costs tokens, so it is a content
             // failure, not a free transport retry.
             contentFailure = true;
-            var content = await readCompletion(
-              body.stream,
-              isEventStream: (response.headers.value('content-type') ?? '')
-                  .contains('event-stream'),
-              maxContentChars: maxReplyChars(payload.length),
-            );
-            if (content.isEmpty) {
-              throw Exception('LLM response has no content');
+            if (body == null) {
+              throw const OpenCodeGoEmptyReplyException(
+                'OpenCode Go returned an empty response body',
+              );
             }
-            _aimd.onSuccess(bucket);
-            return _parse(content, texts.length);
+            final diagnostics = LlmStreamDiagnostics();
+            String content;
+            try {
+              content = await readCompletion(
+                body.stream,
+                isEventStream: (response.headers.value('content-type') ?? '')
+                    .contains('event-stream'),
+                maxContentChars: maxReplyChars(payload.length),
+                diagnostics: diagnostics,
+                apiKey: _apiKey,
+              );
+            } catch (_) {
+              logDiagnostics(useStream, diagnostics, 'unusable');
+              rethrow;
+            }
+            if (content.trim().isEmpty) {
+              logDiagnostics(useStream, diagnostics, 'empty');
+              throw const OpenCodeGoEmptyReplyException(
+                'OpenCode Go returned an empty streamed completion',
+              );
+            }
+            try {
+              final parsed = _parse(content, texts.length);
+              logDiagnostics(useStream, diagnostics, 'ok');
+              _aimd.onSuccess(bucket);
+              return parsed;
+            } catch (_) {
+              logDiagnostics(useStream, diagnostics, 'invalid-format');
+              rethrow;
+            }
           }
-          var errorBody = await _readSmallBody(body.stream);
-          lastError = Exception(
-            'LLM endpoint returned $status: ${_briefBody(errorBody)}',
+          var errorBody = body == null ? '' : await _readSmallBody(body.stream);
+          final serverSummary = OpenCodeGoErrorFormatter.fromBody(
+            errorBody,
+            statusCode: status,
+            apiKey: _apiKey,
+          );
+          lastError = LlmTranslationException(
+            'OpenCode Go HTTP $status:\n$serverSummary\n'
+            '(model: $_model, url: $redactedEndpoint, stage: $stage)',
+            statusCode: status,
+          );
+          Log.warning(
+            'Image Translation',
+            'OpenCode Go request failed: ${(lastError as LlmTranslationException).message}',
           );
           cls = classifyStatus(status);
           retryAfter = parseRetryAfter(response.headers.value('retry-after'));
         } on DioException catch (e) {
-          lastError = e;
           var status = e.response?.statusCode;
+          lastStatusCode = status;
+          final detail = OpenCodeGoErrorFormatter.sanitize(
+            e.message ?? e.type.name,
+            apiKey: _apiKey,
+          );
+          lastError = LlmTranslationException(
+            'OpenCode Go request failed: $detail\n'
+            '(model: $_model, url: $redactedEndpoint, stage: $stage'
+            '${status == null ? '' : ', HTTP $status'})',
+            statusCode: status,
+          );
           cls = status != null
               ? classifyStatus(status)
               : HttpErrorClass.transient;
           retryAfter = parseRetryAfter(
             e.response?.headers.value('retry-after'),
           );
-          Log.warning('Image Translation', 'LLM request failed: $e');
+          Log.warning(
+            'Image Translation',
+            'OpenCode Go request failed: ${(lastError as LlmTranslationException).message}',
+          );
+        } on OpenCodeGoStreamErrorException catch (e) {
+          // An explicit server error object is not an empty completion: show
+          // it instead of spending a second request on stream=false.
+          final message = OpenCodeGoErrorFormatter.sanitize(
+            e.message,
+            apiKey: _apiKey,
+          );
+          lastError = LlmTranslationException(
+            message,
+            statusCode: lastStatusCode,
+          );
+          cls = HttpErrorClass.fatal;
+          Log.warning(
+            'Image Translation',
+            'OpenCode Go server error: $message '
+                '(model: $_model, url: $redactedEndpoint, stage: $stage)',
+          );
+        } on LlmTranslationException catch (e) {
+          lastError = LlmTranslationException(
+            OpenCodeGoErrorFormatter.sanitize(e.message, apiKey: _apiKey),
+            statusCode: e.statusCode,
+          );
+          cls = HttpErrorClass.transient;
+          Log.warning(
+            'Image Translation',
+            'OpenCode Go completion unusable: ${(lastError as LlmTranslationException).message} '
+                '(model: $_model, url: $redactedEndpoint, stage: $stage)',
+          );
         } catch (e) {
           // Parse/other unexpected error: allow a couple of retries.
-          lastError = e;
+          lastError = LlmTranslationException(
+            OpenCodeGoErrorFormatter.sanitize(e.toString(), apiKey: _apiKey),
+            statusCode: lastStatusCode,
+          );
           cls = HttpErrorClass.transient;
-          Log.warning('Image Translation', 'LLM request failed: $e');
+          Log.warning(
+            'Image Translation',
+            'OpenCode Go completion unusable: ${(lastError as LlmTranslationException).message} '
+                '(model: $_model, url: $redactedEndpoint, stage: $stage)',
+          );
         }
         // Decide retry vs fail OUTSIDE the try, so a fast-fail doesn't get
         // swallowed by the catch above.
         if (cls == HttpErrorClass.clientError || cls == HttpErrorClass.fatal) {
           break; // bad model/auth: retrying won't help
         }
-        if (contentFailure && ++contentAttempts >= maxContentAttempts) {
-          // The model keeps replying with something unusable. Further tries
-          // would re-send the whole prompt for the same outcome.
-          break;
+        if (contentFailure) {
+          contentAttempts++;
+          if (useStream) {
+            useStream = false;
+            Log.info(
+              'Image Translation',
+              'OpenCode Go 2xx response had no usable completion; '
+                  'retrying once with stream=false '
+                  '(model: $_model, url: $redactedEndpoint)',
+            );
+            continue;
+          }
+          if (contentAttempts >= maxContentAttempts) {
+            // The non-stream fallback was already used. Further tries would
+            // re-send the whole prompt for the same unusable result.
+            break;
+          }
         }
         if (cls == HttpErrorClass.rateLimited) {
           _aimd.onRateLimited(bucket);
@@ -644,8 +928,33 @@ abstract class LlmTranslator {
         }
         await Future.delayed(wait);
       }
-      throw Exception('LLM translation failed: $lastError');
+      final error = lastError;
+      if (error is LlmTranslationException) {
+        var message = OpenCodeGoErrorFormatter.sanitize(
+          error.message,
+          apiKey: _apiKey,
+        );
+        final status = error.statusCode ?? lastStatusCode;
+        if (status != null &&
+            status >= 200 &&
+            status < 300 &&
+            !message.contains('HTTP $status')) {
+          message = 'OpenCode Go HTTP $status:\n$message';
+        }
+        if (!message.contains('(model: $_model, url: $redactedEndpoint,')) {
+          message =
+              '$message\n(model: $_model, url: $redactedEndpoint, '
+              'stage: ${stageOf(useStream)})';
+        }
+        throw LlmTranslationException(message, statusCode: status);
+      }
+      throw LlmTranslationException(
+        'OpenCode Go translation failed: $error\n'
+        '(model: $_model, url: $redactedEndpoint, '
+        'stage: ${stageOf(useStream)})',
+      );
     } finally {
+      if (ownsDio) dio.close();
       _gate.release(bucket);
     }
   }
@@ -700,68 +1009,208 @@ abstract class LlmTranslator {
     required bool isEventStream,
     required int maxContentChars,
     Duration idleTimeout = streamIdleTimeout,
+    LlmStreamDiagnostics? diagnostics,
+    String apiKey = '',
   }) async {
-    var lines = bytes
-        .timeout(idleTimeout, onTimeout: (sink) {
-          sink.addError(Exception('LLM stream stalled for $idleTimeout'));
-          sink.close();
-        })
+    final lines = bytes
+        .timeout(
+          idleTimeout,
+          onTimeout: (sink) {
+            sink.addError(Exception('LLM stream stalled for $idleTimeout'));
+            sink.close();
+          },
+        )
         .cast<List<int>>()
-        .transform(utf8.decoder);
-    if (!isEventStream) {
-      var raw = StringBuffer();
-      await for (var chunk in lines) {
-        raw.write(chunk);
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    // The actual body decides how to parse: some compatible endpoints ignore
+    // `stream: true` and return one JSON object, while others send SSE without
+    // an event-stream content type. Waiting for the first non-blank line keeps
+    // both paths working and also lets [isEventStream] stay as a hint only.
+    var modeKnown = false;
+    var isSse = false;
+    final raw = StringBuffer();
+    StringBuffer? out;
+    await for (var line in lines) {
+      if (!modeKnown) {
+        final trimmed = line.replaceFirst('\uFEFF', '').trimLeft();
+        if (trimmed.isEmpty) continue;
+        modeKnown = true;
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+          raw.write(trimmed);
+        } else {
+          isSse = true;
+          out = StringBuffer();
+          if (_appendSseLine(
+            line,
+            out,
+            maxContentChars,
+            diagnostics,
+            apiKey: apiKey,
+          )) {
+            return _checkedCompletion(out, diagnostics, streamed: true);
+          }
+        }
+        continue;
+      }
+      if (isSse) {
+        if (_appendSseLine(
+          line,
+          out!,
+          maxContentChars,
+          diagnostics,
+          apiKey: apiKey,
+        )) {
+          return _checkedCompletion(out, diagnostics, streamed: true);
+        }
+      } else {
+        raw.write('\n');
+        raw.write(line);
         if (raw.length > maxContentChars * 2 + 65536) {
-          throw Exception('LLM response too long');
+          throw const LlmTranslationException('LLM response too long');
         }
       }
-      var text = raw.toString();
-      // Some endpoints stream SSE without the matching content type.
-      if (text.trimLeft().startsWith('data:')) {
-        return _collectSse(LineSplitter.split(text), maxContentChars);
-      }
-      var data = jsonDecode(text);
-      if (data is! Map) return '';
-      var content = data['choices']?[0]?['message']?['content'];
-      return content is String ? content : '';
     }
-    var out = StringBuffer();
-    await for (var line in lines.transform(const LineSplitter())) {
-      if (_appendSseLine(line, out, maxContentChars)) break;
+    if (!modeKnown) {
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned an empty response body',
+      );
     }
-    return out.toString();
+    if (isSse) {
+      return _checkedCompletion(out!, diagnostics, streamed: true);
+    }
+    final text = raw.toString().trim();
+    Object? data;
+    try {
+      data = jsonDecode(text);
+    } on FormatException {
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned invalid JSON',
+      );
+    }
+    return _extractCompletion(data, diagnostics: diagnostics, apiKey: apiKey);
   }
 
-  static String _collectSse(Iterable<String> lines, int maxContentChars) {
-    var out = StringBuffer();
-    for (var line in lines) {
-      if (_appendSseLine(line, out, maxContentChars)) break;
+  static String _checkedCompletion(
+    StringBuffer out,
+    LlmStreamDiagnostics? diagnostics, {
+    required bool streamed,
+  }) {
+    final text = out.toString();
+    if (text.trim().isEmpty) {
+      throw OpenCodeGoEmptyReplyException(
+        streamed
+            ? 'OpenCode Go returned an empty streamed completion'
+            : 'OpenCode Go returned an empty response body',
+      );
     }
-    return out.toString();
+    diagnostics?.receivedContent = true;
+    return text;
+  }
+
+  static String _extractCompletion(
+    Object? data, {
+    LlmStreamDiagnostics? diagnostics,
+    String apiKey = '',
+  }) {
+    if (data is! Map) {
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned a non-object JSON response',
+      );
+    }
+    final error = data['error'];
+    if (error != null) {
+      final summary = OpenCodeGoErrorFormatter.fromJson(
+        data,
+        fallback: 'OpenCode Go reported a server error',
+        apiKey: apiKey,
+      );
+      throw OpenCodeGoStreamErrorException(
+        'OpenCode Go server error: $summary',
+      );
+    }
+    final choices = data['choices'];
+    if (choices is! List || choices.isEmpty) {
+      diagnostics?.emptyChoiceEvents++;
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned an empty choices array',
+      );
+    }
+    final first = choices.first;
+    if (first is! Map) {
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned an invalid choice object',
+      );
+    }
+    final message = first['message'];
+    if (message is! Map) {
+      throw const OpenCodeGoEmptyReplyException(
+        'OpenCode Go returned no message object',
+      );
+    }
+    final content = message['content'];
+    if (content is String && content.trim().isNotEmpty) {
+      return content;
+    }
+    throw const OpenCodeGoEmptyReplyException(
+      'OpenCode Go returned an empty message content',
+    );
   }
 
   /// Returns true at the end-of-stream marker.
-  static bool _appendSseLine(String line, StringBuffer out, int maxChars) {
-    line = line.trim();
-    if (!line.startsWith('data:')) return false;
-    var data = line.substring(5).trim();
+  static bool _appendSseLine(
+    String line,
+    StringBuffer out,
+    int maxChars,
+    LlmStreamDiagnostics? diagnostics, {
+    String apiKey = '',
+  }) {
+    final trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return false;
+    final data = trimmed.substring(5).trim();
+    if (data.isEmpty) return false;
+    diagnostics?.dataEvents++;
     if (data == '[DONE]') return true;
     Object? json;
     try {
       json = jsonDecode(data);
     } catch (_) {
+      diagnostics?.malformedEvents++;
       return false;
     }
-    if (json is! Map) return false;
-    if (json['error'] != null) {
-      throw Exception('LLM stream error: ${_briefBody(json)}');
+    if (json is! Map) {
+      diagnostics?.malformedEvents++;
+      return false;
     }
-    var delta = json['choices']?[0]?['delta']?['content'];
-    if (delta is String) {
-      out.write(delta);
+    if (json['error'] != null) {
+      final summary = OpenCodeGoErrorFormatter.fromJson(
+        json,
+        fallback: 'OpenCode Go reported a stream error',
+        apiKey: apiKey,
+      );
+      throw OpenCodeGoStreamErrorException(
+        'OpenCode Go stream error: $summary',
+      );
+    }
+    final choices = json['choices'];
+    if (choices is! List || choices.isEmpty || choices[0] is! Map) {
+      diagnostics?.emptyChoiceEvents++;
+      return false;
+    }
+    final choice = choices[0] as Map;
+    final delta = choice['delta'];
+    if (delta is! Map) {
+      diagnostics?.emptyChoiceEvents++;
+      return false;
+    }
+    final content = delta['content'];
+    if (content is String && content.isNotEmpty) {
+      out.write(content);
+      diagnostics?.receivedContent = true;
       if (out.length > maxChars) {
-        throw Exception('LLM reply exceeded $maxChars characters');
+        throw LlmTranslationException(
+          'LLM reply exceeded $maxChars characters',
+        );
       }
     }
     return false;
@@ -875,10 +1324,5 @@ abstract class LlmTranslator {
       return jsonDecode(content.substring(arrStart, arrEnd + 1));
     }
     throw Exception('LLM response has no JSON payload');
-  }
-
-  static String _briefBody(Object? body) {
-    var text = body.toString();
-    return text.length > 200 ? text.substring(0, 200) : text;
   }
 }

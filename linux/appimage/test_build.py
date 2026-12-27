@@ -15,7 +15,7 @@ class AppImageTest(unittest.TestCase):
             repo, bundle, appdir = root / "repo", root / "bundle", root / "AppDir"
             libdir, datadir = root / "usr/lib/test-linux-gnu", root / "usr/share"
             files = {
-                repo / "debian/gui/venera.desktop": "[Desktop Entry]\nName=VeneraX\n",
+                repo / "debian/gui/venera.desktop": "[Desktop Entry]\nName=VeneraMi\n",
                 repo / "LICENSE": "license",
                 bundle / "venera": "executable",
                 bundle / "data/icudtl.dat": "icu",

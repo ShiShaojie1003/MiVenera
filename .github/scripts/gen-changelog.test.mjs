@@ -32,9 +32,9 @@ test('lists versions under their own headings, with the older-versions link last
   const lines = out.split('\n');
   assert.ok(lines[0].startsWith('<!--'));
   assert.equal(lines[2], '# Changelog');
-  const newer = out.indexOf('## [v2.0.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.10) - 2026-06-05');
+  const newer = out.indexOf('## [v2.0.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.10) - 2026-06-05');
   const older = out.indexOf('## [v2.0.9]');
   assert.ok(newer > 0 && older > newer);
-  assert.ok(out.trimEnd().endsWith('[GitHub Releases](https://github.com/Kyosee/VeneraX/releases).'));
+  assert.ok(out.trimEnd().endsWith('[GitHub Releases](https://github.com/ShiShaojie1003/MiVenera/releases).'));
   assert.ok(out.endsWith('\n') && !out.endsWith('\n\n'));
 });

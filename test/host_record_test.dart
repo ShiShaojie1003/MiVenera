@@ -148,7 +148,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     expect(
       hostRecordDirectory({'LOCALAPPDATA': r'C:\Users\a\AppData\Local'}),
-      r'C:\Users\a\AppData\Local\VeneraX',
+      r'C:\Users\a\AppData\Local\VeneraMi',
     );
     expect(hostRecordDirectory({'LOCALAPPDATA': ''}), isNull);
     expect(hostRecordDirectory({}), isNull);
@@ -156,14 +156,14 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     expect(
       hostRecordDirectory({'XDG_CACHE_HOME': '/x/cache', 'HOME': '/home/a'}),
-      '/x/cache/venerax',
+      '/x/cache/venerami',
     );
     // XDG ignores a relative path.
     expect(
       hostRecordDirectory({'XDG_CACHE_HOME': 'cache', 'HOME': '/home/a'}),
-      '/home/a/.cache/venerax',
+      '/home/a/.cache/venerami',
     );
-    expect(hostRecordDirectory({'HOME': '/home/a'}), '/home/a/.cache/venerax');
+    expect(hostRecordDirectory({'HOME': '/home/a'}), '/home/a/.cache/venerami');
     expect(hostRecordDirectory({'HOME': ''}), isNull);
     expect(hostRecordDirectory({}), isNull);
 

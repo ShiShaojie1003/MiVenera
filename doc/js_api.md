@@ -376,7 +376,7 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
 }
 ```
 
-### Chapter-based follow updates (VeneraX)
+### Chapter-based follow updates (VeneraMi)
 
 Users choose the update detection method for each source in the app's Comic
 Source list, by expanding its card. The default is **By update time**; users can

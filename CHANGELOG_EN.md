@@ -4,10 +4,20 @@
 
 [中文](CHANGELOG.md) | English
 
-## [v3.0.6](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.6) - 2026-12-18
+## [v3.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.0) - 2026-12-26
 
 ### Added
-- On Windows, turn on “Portable mode” in Settings → Downloads & storage → Storage locations to keep your data in the app folder. It’s off by default. Choose “Copy existing data” or “Start fresh” the first time, then fully quit and reopen VeneraX. (#419)
+- New System style setting to switch between Default style and Miuix / HyperOS 4 style.
+- Miuix / HyperOS 4 style adds gradient and liquid-glass top bars, a floating glass bottom bar, a gradient sidebar with rounded selection and hover feedback, consistently rounded dialogs, menus, cards, inputs, buttons and switches, plus Miuix page transitions.
+- AI translation now supports the opencodeGO subscription type: it fills in the OpenCode Go endpoint automatically, sends a stable `x-opencode-session` header and a `VeneraX` User-Agent, and stays compatible with OpenCode Go URLs configured manually in older versions.
+- New book-and-speech-bubble app icon, including a matching Android adaptive icon and updated launcher and desktop icons.
+
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.6...v3.1.0
+
+## [v3.0.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.6) - 2026-12-18
+
+### Added
+- On Windows, turn on “Portable mode” in Settings → Downloads & storage → Storage locations to keep your data in the app folder. It’s off by default. Choose “Copy existing data” or “Start fresh” the first time, then fully quit and reopen VeneraMi. (#419)
 - Select multiple titles in Local comics and choose More → Add to collection to add them to a new or existing collection. Titles already in the collection are skipped. (#421)
 - Settings → AI Translation → More settings → Advanced translation settings → Local OCR acceleration defaults to “Automatic”. It uses acceleration only when text detection is faster on your device and the results match. You can also choose “CPU only” or another available mode and see which modes were used last time.
 - Under Local OCR acceleration, Windows x64 users can download DirectML or CUDA, and Linux x64 users can download CUDA. Select an available mode after installation.
@@ -23,9 +33,9 @@
 - Fixed a possible crash when switching between pages with sliders on Windows. (#420)
 - Fixed buttons wrapping and shifting the reading history on the comic details page as pre-translation progress changed. (#417)
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.5...v3.0.6
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.5...v3.0.6
 
-## [v3.0.5](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.5) - 2026-12-12
+## [v3.0.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.5) - 2026-12-12
 
 ### Added
 - Open Settings → About & help → Version and updates → Changelog to read notes for your installed version offline. Select the version at the top to browse earlier stable releases.
@@ -48,9 +58,9 @@
 - Fixed excess space below comic titles on phones that left less room for other comic details.
 - Settings → Appearance & layout now shows Layout and navigation directly, so you can find Home Page Layout and related options without searching.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.4...v3.0.5
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.4...v3.0.5
 
-## [v3.0.4](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.4) - 2026-12-04
+## [v3.0.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.4) - 2026-12-04
 
 ### Added
 - The reader's new image menu lets you collect or uncollect an image, save it, favorite the comic, or download its chapter. Under Reading settings → Long press action, Image actions is the default; you can also choose Zoom image or Not enable. Desktop users can right-click to open the menu and copy the image. (#395)
@@ -76,9 +86,9 @@
 - Fixed some downloads being marked complete despite missing pages, incomplete images, or invalid covers, and improved reliability when resuming paused downloads. (#402)
 - Fixed some completed actions accidentally closing another dialog or page.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.3...v3.0.4
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.3...v3.0.4
 
-## [v3.0.3](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.3) - 2026-11-28
+## [v3.0.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.3) - 2026-11-28
 
 ### Added
 
@@ -105,9 +115,9 @@
 
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.2...v3.0.3
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.2...v3.0.3
 
-## [v3.0.2](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.2) - 2026-11-24
+## [v3.0.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.2) - 2026-11-24
 
 ### Added
 
@@ -161,9 +171,9 @@
 
 - Removed the unofficial PP-OCRv4 detector and Chinese / Latin recognition preset from the model library. Previously downloaded files can still be viewed or deleted under My models → Legacy model files.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.1...v3.0.2
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.1...v3.0.2
 
-## [v3.0.1](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.1) - 2026-11-20
+## [v3.0.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.1) - 2026-11-20
 
 ### Added
 
@@ -211,9 +221,9 @@
 
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v3.0.0...v3.0.1
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v3.0.0...v3.0.1
 
-## [v3.0.0](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.0) - 2026-11-15
+## [v3.0.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.0) - 2026-11-15
 
 ### Added
 - Added a HarmonyOS version with two packages: ARM64 for phones and x64 for the emulator. The packages are unsigned, so you need to sign them yourself before installing (#296).
@@ -266,11 +276,11 @@
 ### Removed
 - No features were removed in this release.
 
-**HarmonyOS installation and signing**: https://github.com/Kyosee/VeneraX/blob/v3.0.0/doc/harmonyos-testing.en.md
+**HarmonyOS installation and signing**: https://github.com/ShiShaojie1003/MiVenera/blob/v3.0.0/doc/harmonyos-testing.en.md
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.12...v3.0.0
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.12...v3.0.0
 
-## [v2.3.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.12) - 2026-11-08
+## [v2.3.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.12) - 2026-11-08
 
 ### Added
 - Added a Multi-Select button to the local favorites toolbar for organizing comics in bulk.
@@ -297,9 +307,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.11...v2.3.12
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.11...v2.3.12
 
-## [v2.3.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.11) - 2026-11-07
+## [v2.3.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.11) - 2026-11-07
 
 ### Added
 - The reading settings sidebar now has a search box at the top. Search in your display language or English, then select a result to jump to the setting, including options inside collapsed groups.
@@ -317,9 +327,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.10...v2.3.11
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.10...v2.3.11
 
-## [v2.3.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.10) - 2026-11-06
+## [v2.3.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.10) - 2026-11-06
 
 ### Added
 - "Split wide pages" now works in gallery modes too: a landscape page (usually two pages scanned as one) is cut down the middle and each half gets a screen of its own. Choose "Right half first" or "Left half first"; pick "Right half first" for comics read right to left. It applies only with one image per screen.
@@ -342,9 +352,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.9...v2.3.10
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.9...v2.3.10
 
-## [v2.3.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.9) - 2026-10-28
+## [v2.3.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.9) - 2026-10-28
 
 ### Added
 - Local favorites can now have subfolders. Long-press or right-click a folder to create a subfolder, rename, move, sort its subfolders or delete it; when you delete a folder, you can move its subfolders up a level or delete them too.
@@ -373,9 +383,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.8...v2.3.9
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.8...v2.3.9
 
-## [v2.3.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.8) - 2026-10-26
+## [v2.3.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.8) - 2026-10-26
 
 ### Added
 - Added a full refresh on page turn for e-ink screens: after a page turn the screen briefly flashes a solid color to clear ghosting. Color, interval and duration are adjustable. Gallery modes only.
@@ -397,9 +407,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.7...v2.3.8
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.7...v2.3.8
 
-## [v2.3.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.7) - 2026-10-24
+## [v2.3.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.7) - 2026-10-24
 
 ### Added
 - Image translation can now translate Traditional Chinese comics, including vertical text; choose Traditional Chinese as the source language or let auto-detect pick it.
@@ -422,9 +432,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.6...v2.3.7
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.6...v2.3.7
 
-## [v2.3.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.6) - 2026-10-09
+## [v2.3.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.6) - 2026-10-09
 
 ### Added
 - No new features were added in this release.
@@ -440,9 +450,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.5...v2.3.6
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.5...v2.3.6
 
-## [v2.3.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.5) - 2026-10-08
+## [v2.3.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.5) - 2026-10-08
 
 ### Added
 - Import PDF files as local comics.
@@ -471,9 +481,9 @@
 ### Removed
 - No features were removed in this release.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.4...v2.3.5
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.4...v2.3.5
 
-## [v2.3.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.4) - 2026-09-25
+## [v2.3.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.4) - 2026-09-25
 
 ### Added
 - Customize the chapter order of each comic
@@ -491,9 +501,9 @@
 - Fix downloads of collection comics failing in some cases
 - Fix some images failing to display without a proper error
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.3...v2.3.4
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.3...v2.3.4
 
-## [v2.3.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.3) - 2026-09-19
+## [v2.3.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.3) - 2026-09-19
 
 ### Added
 - Editable translation prompt
@@ -514,16 +524,16 @@
 - Tag chips in search no longer crash when viewing collections
 - Local comics now correctly resume from last reading position
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.2...v2.3.3
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.2...v2.3.3
 
-## [v2.3.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.2) - 2026-09-05
+## [v2.3.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.2) - 2026-09-05
 
 ### Fixed
 - Fixed a few issues
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.1...v2.3.2
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.1...v2.3.2
 
-## [v2.3.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.1) - 2026-09-05
+## [v2.3.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.1) - 2026-09-05
 
 ### Added
 - Follow Updates can now follow several favorite folders at once, or every folder including ones you add later
@@ -540,9 +550,9 @@
 - Fixed installing a source script whose file name carries a query, which previously failed to install
 - Fixed the Follow Updates page not opening on a device where no folder is followed yet
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.3.0...v2.3.1
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.3.0...v2.3.1
 
-## [v2.3.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.3.0) - 2026-09-03
+## [v2.3.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.3.0) - 2026-09-03
 
 ### Added
 - Page jump dialog now shows maximum page count and automatically clamps input to valid range
@@ -561,23 +571,23 @@
 - Continuous chapter separator now uses correct viewport size
 - Continuous mode viewport properly updates when screen orientation changes
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.12...v2.3.0
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.12...v2.3.0
 
-## [v2.2.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.12) - 2026-08-29
+## [v2.2.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.12) - 2026-08-29
 
 ### Fixed
 - Fix proxy and certificate settings not applying to downloads
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.11...v2.2.12
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.11...v2.2.12
 
-## [v2.2.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.11) - 2026-08-28
+## [v2.2.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.11) - 2026-08-28
 
 ### Fixed
 - Chewed through a few bugs
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.10...v2.2.11
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.10...v2.2.11
 
-## [v2.2.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.10) - 2026-08-27
+## [v2.2.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.10) - 2026-08-27
 
 ### Added
 - Comic details now lets you hide duplicate chapters for each comic, keeping chapter, download, and pre-translation lists consistent
@@ -594,9 +604,9 @@
 - Fixed per-comic image width limits not being applied correctly in continuous reading
 - Fixed Settings sometimes crashing when a saved setting value was empty
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.9...v2.2.10
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.9...v2.2.10
 
-## [v2.2.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.9) - 2026-08-25
+## [v2.2.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.9) - 2026-08-25
 
 ### Added
 - Reading Statistics now supports swiping a comic left to delete its record
@@ -610,9 +620,9 @@
 - Fixed pressing back while editing the home layout leaving the app instead of exiting edit mode
 - Fixed Reading Statistics still listing blocked comics
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.8...v2.2.9
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.8...v2.2.9
 
-## [v2.2.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.8) - 2026-08-20
+## [v2.2.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.8) - 2026-08-20
 
 ### Added
 - New Translation Library page that lists comics by translated / not translated
@@ -634,9 +644,9 @@
 ### Removed
 - Removed a help entry that pointed to content no longer available
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.7...v2.2.8
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.7...v2.2.8
 
-## [v2.2.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.7) - 2026-08-18
+## [v2.2.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.7) - 2026-08-18
 
 ### Added
 - Reading statistics can now be opened directly from the Home page
@@ -652,9 +662,9 @@
 - Fixed Follow Updates sometimes retaining an outdated layout after initial setup until the app state changed
 - Fixed additional source libraries sometimes being treated as duplicates and refusing to add
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.6...v2.2.7
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.6...v2.2.7
 
-## [v2.2.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.6) - 2026-08-18
+## [v2.2.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.6) - 2026-08-18
 
 ### Added
 - Added a reading statistics page showing today's reading time, the last seven days, total reading time, a seven-day trend, and comics read in the last 30 days
@@ -672,9 +682,9 @@
 - Fixed images and chapters occasionally getting stuck loading indefinitely
 - Fixed rapid page turns in continuous reading jumping to incorrect positions or becoming stuck
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.5...v2.2.6
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.5...v2.2.6
 
-## [v2.2.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.5) - 2026-08-17
+## [v2.2.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.5) - 2026-08-17
 
 ### Added
 - Added a random comic draw to pick something from your favorites when you cannot decide what to read
@@ -685,9 +695,9 @@
 - Fixed already translated images not showing their translation in the reader and being translated all over again
 - Fixed local comics occasionally loading a blank image; the file is now retried, and a clear error is shown when it truly cannot be read
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.4...v2.2.5
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.4...v2.2.5
 
-## [v2.2.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.4) - 2026-08-16
+## [v2.2.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.4) - 2026-08-16
 
 ### Fixed
 - Fixed queued download tasks showing an empty cover box; every item in the queue now shows its cover while it waits
@@ -695,9 +705,9 @@
 - Fixed black flashes and the page jumping to the wrong position when tapping quickly to turn pages in continuous reading mode
 - Fixed pages near the start or end of a chapter not being ready in time in continuous reading mode
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.3...v2.2.4
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.3...v2.2.4
 
-## [v2.2.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.3) - 2026-08-14
+## [v2.2.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.3) - 2026-08-14
 
 ### Added
 - AI translation now offers Google Translate as a service type
@@ -710,9 +720,9 @@
 - Fixed a backup or sync run failing entirely because a single file was missing, leaving the device unable to upload from then on
 - Fixed the text-removal setting still describing an option that no longer exists
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.2...v2.2.3
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.2...v2.2.3
 
-## [v2.2.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.2) - 2026-08-13
+## [v2.2.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.2) - 2026-08-13
 
 ### Added
 - A built-in guide covering AI translation, collections and hidden gestures, from Settings → About → Guide
@@ -745,9 +755,9 @@
 - Details and preview taps doing nothing on the collection edit page
 - Scrollbar still capturing touches after fading out, fighting the page's own edge gesture
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.1...v2.2.2
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.1...v2.2.2
 
-## [v2.2.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.1) - 2026-08-08
+## [v2.2.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.1) - 2026-08-08
 
 ### Added
 - Comic collections: combine comics released as separate volumes or parts into one, across sources
@@ -779,9 +789,9 @@
 - Drag positions being wrong after reversing the order on the favorites sorting page
 - Bottom row of buttons in popup pages sitting under the system navigation bar
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.2.0...v2.2.1
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.2.0...v2.2.1
 
-## [v2.2.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.2.0) - 2026-07-25
+## [v2.2.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.2.0) - 2026-07-25
 
 ### Added
 - AI translation now lets you configure multiple LLM providers and switch between them
@@ -805,9 +815,9 @@
 - Same-name comic folders overwriting each other when resuming a migration
 - Detail page crashing for WebDAV library titles that contain a "%" character
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.1.12...v2.2.0
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.12...v2.2.0
 
-## [v2.1.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.12) - 2026-07-23
+## [v2.1.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.12) - 2026-07-23
 
 ### Added
 - AI comic-page translation: while reading, page text can be translated and overlaid directly on the image, keeping the original artwork. Turned on per comic.
@@ -832,9 +842,9 @@
 - Moving with one finger after zooming into an image no longer accidentally triggers swipe-to-favorite.
 - The reader top bar now reflects translating / failed status in real time.
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.1.11...v2.1.12
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.11...v2.1.12
 
-## [v2.1.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.11) - 2026-07-19
+## [v2.1.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.11) - 2026-07-19
 
 ### Added
 - Windows can now switch the app icon at runtime: the choice changes the window and taskbar icon while the app is running (the pinned and Start menu icon stays the built-in one) (#134)
@@ -853,9 +863,9 @@
 - Fixed "Export All" falsely reporting success when the target folder could not be written, now with a clear, actionable prompt (#130)
 - Fixed the undo button on the notification bar being hard to read on dark backgrounds (#136)
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.1.10...v2.1.11
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.10...v2.1.11
 
-## [v2.1.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.10) - 2026-07-15
+## [v2.1.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.10) - 2026-07-15
 
 ### Added
 - WebDAV online comic library: read comics directly from a remote directory online; reuses your existing WebDAV settings automatically when not configured separately
@@ -875,9 +885,9 @@
 - Fixed some images failing to load in the WebDAV comic library
 - Fixed the About page description text touching the screen edges (#119)
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.1.9...v2.1.10
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.9...v2.1.10
 
-## [v2.1.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.9) - 2026-07-13
+## [v2.1.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.9) - 2026-07-13
 
 ### Added
 - Customizable tap zones: set each screen edge (top / bottom / left / right) to previous page, next page, or none
@@ -885,16 +895,16 @@
 - Continuous mode: adjustable spacing between images
 
 ### Changed
-- The app has been renamed to VeneraX with a new logo
+- The app has been renamed to VeneraMi with a new logo
 
 ### Fixed
 - Seamless chapter reading: fixed tap-to-turn reloading the page after scrolling
 - Seamless chapter reading: fixed tap-to-turn not crossing into the next chapter on the join page
 - Fixed center-on-turn only turning a single page in continuous mode
 
-**Full Changelog**: https://github.com/Kyosee/VeneraX/compare/v2.1.8...v2.1.9
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/compare/v2.1.8...v2.1.9
 
-## [v2.1.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.8) - 2026-07-11
+## [v2.1.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.8) - 2026-07-11
 
 ### Added
 - WebDAV sync frequency now offers three modes: real-time, data-saving, and manual-only
@@ -911,7 +921,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.7...v2.1.8
 
-## [v2.1.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.7) - 2026-07-10
+## [v2.1.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.7) - 2026-07-10
 
 ### Added
 - App lock now supports PIN, password, and pattern unlock, so devices without biometric hardware can still protect the app.
@@ -924,7 +934,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.6...v2.1.7
 
-## [v2.1.6](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.6) - 2026-07-09
+## [v2.1.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.6) - 2026-07-09
 
 ### Changed
 - Cover images can now be un-favorited directly by swiping or tapping
@@ -937,7 +947,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.5...v2.1.6
 
-## [v2.1.5](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.5) - 2026-07-06
+## [v2.1.5](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.5) - 2026-07-06
 
 ### Added
 - WebDAV backups now keep the 3 most recent per platform and automatically clean up older ones
@@ -958,7 +968,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.4...v2.1.5
 
-## [v2.1.4](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.4) - 2026-07-05
+## [v2.1.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.4) - 2026-07-05
 
 ### Added
 - Draggable scrollbar on the comic detail page for quick navigation (useful when a source shows a full preview there)
@@ -982,7 +992,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.3...v2.1.4
 
-## [v2.1.3](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.3) - 2026-06-28
+## [v2.1.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.3) - 2026-06-28
 
 ### Added
 - Settings page now supports keyword search
@@ -998,7 +1008,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.2...v2.1.3
 
-## [v2.1.2](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.2) - 2026-06-26
+## [v2.1.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.2) - 2026-06-26
 
 ### Added
 - Download the current chapter or the whole comic with one tap from inside the reader
@@ -1031,7 +1041,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.1...v2.1.2
 
-## [v2.1.1](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.1) - 2026-06-24
+## [v2.1.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.1) - 2026-06-24
 
 ### Added
 - Search results now support multi-select batch favoriting, and you can swipe a single result to favorite it quickly
@@ -1049,7 +1059,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.1.0...v2.1.1
 
-## [v2.1.0](https://github.com/Kyosee/VeneraX/releases/tag/v2.1.0) - 2026-06-21
+## [v2.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.1.0) - 2026-06-21
 
 ### Added
 - Multiple source libraries: subscribe to several catalogs at once and manage them on a dedicated page
@@ -1073,7 +1083,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.12...v2.1.0
 
-## [v2.0.12](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.12) - 2026-06-20
+## [v2.0.12](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.12) - 2026-06-20
 
 ### Added
 - iOS install via AltStore: the app is published as an AltStore source that auto-updates on every release
@@ -1105,7 +1115,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.11...v2.0.12
 
-## [v2.0.11](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.11) - 2026-06-14
+## [v2.0.11](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.11) - 2026-06-14
 
 ### Added
 - Source migration dialog now shows linked sources at the top for quick migration without search
@@ -1134,7 +1144,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.10...v2.0.11
 
-## [v2.0.10](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.10) - 2026-06-05
+## [v2.0.10](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.10) - 2026-06-05
 
 ### Added
 - Reading background color, independent of the app theme, with per-comic override (Follow theme / White / Gray / Black / Sepia / Eye-care green)
@@ -1162,7 +1172,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.9...v2.0.10
 
-## [v2.0.9](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.9) - 2026-06-02
+## [v2.0.9](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.9) - 2026-06-02
 
 ### Added
 - New "Read Later" feature with batch add support
@@ -1196,7 +1206,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.8...v2.0.9
 
-## [v2.0.8](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.8) - 2026-05-31
+## [v2.0.8](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.8) - 2026-05-31
 
 ### Added
 - In-app update dialog now shows a localized changelog fetched from the release notes (Chinese and English).
@@ -1215,7 +1225,7 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.7...v2.0.8
 
-## [v2.0.7](https://github.com/Kyosee/VeneraX/releases/tag/v2.0.7) - 2026-05-31
+## [v2.0.7](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v2.0.7) - 2026-05-31
 
 ### Added
 - Image favorites: new grid layout with a toggle button next to search. Choice persists across restarts.
@@ -1232,4 +1242,4 @@
 
 **Full Changelog**: https://github.com/Kyosee/venera/compare/v2.0.6...v2.0.7
 
-Older versions are listed on [GitHub Releases](https://github.com/Kyosee/VeneraX/releases).
+Older versions are listed on [GitHub Releases](https://github.com/ShiShaojie1003/MiVenera/releases).

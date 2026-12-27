@@ -541,7 +541,7 @@ test('a successful completion notification returns true and routes to follow upd
   await flush();
   assert.deepEqual(replied, success(true));
   assert.equal(h.state.publishes.length, 1);
-  assert.deepEqual(h.state.publishes[0].content.normal, { title: 'VeneraX', text: 'Follow Updates · 2 updates' });
+  assert.deepEqual(h.state.publishes[0].content.normal, { title: 'VeneraMi', text: 'Follow Updates · 2 updates' });
   assert.deepEqual(h.state.intents[0].wants, [{
     bundleName: 'com.github.venera.test', abilityName: 'EntryAbility',
     parameters: { 'venera.notification.route': 'follow_updates' },

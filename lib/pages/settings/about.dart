@@ -6,7 +6,7 @@
 /// would compare against upstream releases and offer the upstream build as its
 /// own update.
 const kUpdateRepoOwner = 'Kyosee';
-const kUpdateRepoName = 'VeneraX';
+const kUpdateRepoName = 'VeneraMi';
 
 class AboutSettings extends StatefulWidget {
   const AboutSettings({super.key, this.section});
@@ -53,7 +53,7 @@ class _AboutSettingsState extends State<AboutSettings> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'VeneraX · ${App.version}',
+                  'VeneraMi · ${App.version}',
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,
@@ -61,7 +61,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  "VeneraX is a free and open-source, multi-platform comic reader forked from Venera and maintained with enhancements over the original."
+                  "VeneraMi is a free and open-source, multi-platform comic reader forked from Venera and maintained with enhancements over the original."
                       .tl,
                   style: TextStyle(
                     fontSize: 12,

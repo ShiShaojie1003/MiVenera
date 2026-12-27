@@ -93,7 +93,7 @@ class UpdateDelta {
               'x86_64',
             ].contains(arch) ||
             item['fullAsset'] !=
-                'VeneraX-$targetVersion${arch == 'universal' ? '' : '-$arch'}.apk') {
+                'VeneraMi-$targetVersion${arch == 'universal' ? '' : '-$arch'}.apk') {
           continue;
         }
       } else if (item['platform'] != 'windows') {

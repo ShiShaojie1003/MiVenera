@@ -1,35 +1,37 @@
 <div align="center">
-  <img src="assets/new_logo.png" width="180" alt="VeneraX" />
-  <h1>VeneraX</h1>
+  <img src="assets/app_icon.png" width="180" alt="VeneraMi" />
+  <h1>VeneraMi</h1>
 
 [![Flutter](https://img.shields.io/badge/flutter-3.44.3-blue)](https://flutter.dev/)
 ![AI-Driven](https://img.shields.io/badge/AI--Driven-Claude%20|%20Codex%20|%20DeepSeek-6e47ff)
-[![License](https://img.shields.io/github/license/Kyosee/VeneraX)](https://github.com/Kyosee/VeneraX/blob/master/LICENSE)
-[![Stars](https://img.shields.io/github/stars/Kyosee/VeneraX?style=flat)](https://github.com/Kyosee/VeneraX/stargazers)
-[![Release](https://img.shields.io/github/v/release/Kyosee/VeneraX)](https://github.com/Kyosee/VeneraX/releases)
+[![License](https://img.shields.io/github/license/ShiShaojie1003/MiVenera)](https://github.com/ShiShaojie1003/MiVenera/blob/master/LICENSE)
+[![Stars](https://img.shields.io/github/stars/ShiShaojie1003/MiVenera?style=flat)](https://github.com/ShiShaojie1003/MiVenera/stargazers)
+[![Release](https://img.shields.io/github/v/release/ShiShaojie1003/MiVenera)](https://github.com/ShiShaojie1003/MiVenera/releases)
 
   <p>中文 | <a href="README_EN.md">English</a></p>
 </div>
 
-VeneraX 是一款免费开源的多平台漫画阅读应用，基于 Venera 持续维护与增强。
+VeneraMi 是一款免费开源的多平台漫画阅读应用，基于 Venera 持续维护与增强。
 
 > [!CAUTION]
-> **VeneraX 暂无任何官方网站**
+> **VeneraMi 暂无任何官方网站**
 >
-> 请勿从不明渠道下载。**唯一官方下载渠道**：[Releases](https://github.com/Kyosee/VeneraX/releases)
+> 请勿从不明渠道下载。**唯一官方下载渠道**：[Releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 **[下载](#下载与安装) · [功能](#新功能优化) · [使用说明](doc/guide.zh.md) · [更新日志](CHANGELOG.md) · [反馈](#反馈与贡献)**
 
 > **原始项目：** 本项目 fork 自 [venera-app/venera](https://github.com/venera-app/venera)。
 
 > [!IMPORTANT]
-> **使用前请阅读[《VeneraX 用户协议与免责声明》](#venerax-用户协议与免责声明)**，了解软件功能、第三方服务风险及数据处理情况。本说明不增加 GNU GPLv3 之外的许可限制；依法需要另行取得的数据处理同意仍须单独办理。
+> **使用前请阅读[《VeneraMi 用户协议与免责声明》](#venerami-用户协议与免责声明)**，了解软件功能、第三方服务风险及数据处理情况。本说明不增加 GNU GPLv3 之外的许可限制；依法需要另行取得的数据处理同意仍须单独办理。
 
 ## 下载与安装
 
-**[下载最新版本](https://github.com/Kyosee/VeneraX/releases/latest)** · [全部版本](https://github.com/Kyosee/VeneraX/releases)
+**[下载最新版本](https://github.com/ShiShaojie1003/MiVenera/releases/latest)** · [全部版本](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 请按系统和处理器架构选择安装包，并查看对应版本的安装说明。
+
+Android 版可与原版 VeneraX 同时安装、并行运行；两者使用独立的应用标识、数据目录和阅读组件。VeneraMi 使用独立签名密钥，不会覆盖原版。
 
 鸿蒙版（HarmonyOS）需自行签名后安装。\
 [安装与签名说明](doc/harmonyos-testing.md) · [从源码构建与适配](doc/harmonyos.md)
@@ -37,17 +39,17 @@ VeneraX 是一款免费开源的多平台漫画阅读应用，基于 Venera 持�
 <details>
 <summary><b>Linux AppImage 安装说明</b></summary>
 
-在 [Releases](https://github.com/Kyosee/VeneraX/releases) 下载 `VeneraX-<版本>-x86_64.AppImage`（Intel / AMD 64 位）或 `VeneraX-<版本>-aarch64.AppImage`（ARM64）。赋予执行权限后直接运行，无需安装 deb 包：
+在 [Releases](https://github.com/ShiShaojie1003/MiVenera/releases) 下载 `VeneraMi-<版本>-x86_64.AppImage`（Intel / AMD 64 位）或 `VeneraMi-<版本>-aarch64.AppImage`（ARM64）。赋予执行权限后直接运行，无需安装 deb 包：
 
 ```bash
-chmod +x VeneraX-<版本>-x86_64.AppImage
-./VeneraX-<版本>-x86_64.AppImage
+chmod +x VeneraMi-<版本>-x86_64.AppImage
+./VeneraMi-<版本>-x86_64.AppImage
 ```
 
 请替换示例中的版本号和架构。AppImage 包含 GTK、WebKitGTK、ONNX Runtime 及托盘运行库，基于 Ubuntu 22.04 构建；需要 glibc 2.35 或更新版本、桌面图形驱动及 X11／XWayland，不支持旧版 glibc 或 Alpine 等 musl 系统。系统缺少 FUSE 时可解包运行：
 
 ```bash
-./VeneraX-<版本>-x86_64.AppImage --appimage-extract
+./VeneraMi-<版本>-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun
 ```
 
@@ -95,6 +97,7 @@ chmod +x VeneraX-<版本>-x86_64.AppImage
 ### 翻译与画质
 
 - [x] 阅读时 AI 翻译（实验性）：图片与 OCR 均在本机处理，仅将识别文字发送到用户自行配置的 LLM；服务商支持新手模板/模型拉取与高级自定义，提供省资源、均衡、快速档位，支持整章预翻译、智能消字与受限区域嵌字；支持繁体中文（含竖排）、自定义目标语言与自定义翻译接口脚本，主页可查看已翻译漫画
+- [x] AI 翻译服务支持 opencodeGO 订阅：自动填入 OpenCode Go 接口地址，自动附加稳定的 `x-opencode-session` 会话标识与 `VeneraX` User-Agent，并兼容旧版手动配置的 OpenCode Go 地址
 - [x] 简易画质增强功能，支持原图与增强效果实时对比预览
 
 ### 平台与交互
@@ -111,6 +114,8 @@ chmod +x VeneraX-<版本>-x86_64.AppImage
 - [x] 异常诊断与启动恢复：支持导出脱敏诊断报告，连续启动异常时提供安全模式
 - [x] 支持主界面长按自定义功能区排序
 - [x] 部分页面重新设计，优化界面布局与交互体验
+- [x] 新增“系统样式”：可选默认样式或 Miuix / HyperOS 4 样式。Miuix 样式包含渐变顶栏、液态玻璃顶栏与悬浮底栏、渐变侧边栏、圆角选中态与悬停反馈、统一的圆角组件以及 Miuix 页面转场动画
+- [x] 使用全新的 VeneraMi 书本对话气泡图标，同步更新 Android 自适应图标、桌面与启动器图标
 
 </details>
 
@@ -140,9 +145,9 @@ chmod +x VeneraX-<版本>-x86_64.AppImage
 
 ## 反馈与贡献
 
-应用问题与功能建议请提交至 [Issues](https://github.com/Kyosee/VeneraX/issues)。报告问题时，请附上应用版本、系统与设备信息，以及复现步骤。
+应用问题与功能建议请提交至 [Issues](https://github.com/ShiShaojie1003/MiVenera/issues)。报告问题时，请附上应用版本、系统与设备信息，以及复现步骤。
 
-代码改进可通过 [Pull requests](https://github.com/Kyosee/VeneraX/pulls) 提交。
+代码改进可通过 [Pull requests](https://github.com/ShiShaojie1003/MiVenera/pulls) 提交。
 
 ## 构建
 
@@ -223,7 +228,7 @@ keyPassword=你的 key 密码
 
 ```dart
 const kUpdateRepoOwner = 'Kyosee';
-const kUpdateRepoName = 'VeneraX';
+const kUpdateRepoName = 'VeneraMi';
 ```
 
 改成自己的用户名和仓库名。检查更新、下载更新包、获取新版本说明，以及关于页的仓库和发布页链接都由这两个常量决定。离线更新日志使用随应用打包的[版本说明](release-notes/README.md)。
@@ -242,7 +247,7 @@ const kUpdateRepoName = 'VeneraX';
 
 </details>
 
-## VeneraX 用户协议与免责声明
+## VeneraMi 用户协议与免责声明
 
 协议版本：1 · 更新日期：2026-11-10
 
@@ -251,7 +256,7 @@ const kUpdateRepoName = 'VeneraX';
 
 **阅读前的重要说明**
 
-本说明所称“本软件”，指 VeneraX；“本项目”，指发布本软件的开源项目；“维护者”，指实际承担本项目相应版本维护或发布工作的个人或组织；“用户”，指安装或使用本软件的个人或组织。贡献者不因提交代码、文档或其他贡献而当然对整个项目、其他主体的行为或第三方服务承担责任。
+本说明所称“本软件”，指 VeneraMi；“本项目”，指发布本软件的开源项目；“维护者”，指实际承担本项目相应版本维护或发布工作的个人或组织；“用户”，指安装或使用本软件的个人或组织。贡献者不因提交代码、文档或其他贡献而当然对整个项目、其他主体的行为或第三方服务承担责任。
 
 本说明用于告知软件功能、第三方服务风险及相关数据处理情况，不替代适用法律或仓库 LICENSE 文件中的 GNU GPLv3。用户依法及依许可证享有的运行、复制、修改和分发权利，不因本说明受到额外限制。对本说明的确认不替代依法需要另行取得的个人信息处理同意，亦不排除或限制法律规定不得排除或限制的权利与责任。
 
@@ -294,7 +299,7 @@ const kUpdateRepoName = 'VeneraX';
 
 **七、开源许可、修改版本与分发**
 
-1. 本项目是 Venera 的修改版本，由本项目维护者独立开发与发布。派生关系不当然形成 VeneraX 与上游项目及其维护者之间的代理、合作或背书关系，也不使一方当然对另一方的修改、发布或运营行为承担责任。相同原则适用于基于 VeneraX 派生的版本；实际授权以适用许可证及其他有效授权为准。
+1. 本项目是 Venera 的修改版本，由本项目维护者独立开发与发布。派生关系不当然形成 VeneraMi 与上游项目及其维护者之间的代理、合作或背书关系，也不使一方当然对另一方的修改、发布或运营行为承担责任。相同原则适用于基于 VeneraMi 派生的版本；实际授权以适用许可证及其他有效授权为准。
 2. 第三方基于本项目源码实施的修改、构建或分发行为，包括提供 fork、私有构建及自行签名安装包，不当然属于本项目的发布或维护行为。本项目维护者不提供对第三方版本的常规审核、技术支持或质量担保；第三方自行加入的修改、捆绑内容及其服务承诺，不因使用本项目源码而当然转由本项目维护者负责。相关责任限制及其例外依第六节处理。
 3. 发布修改版本时，应依 GNU GPLv3 保留适用的版权、许可及无担保声明，提供显著的修改说明和相关日期，并履行相应源代码提供义务。对外标识和宣传不得使用户误认为该版本由本项目官方发布；未经实际授权，不得声称获得本项目认可或背书。名称及项目标识的使用应遵守适用法律和许可证允许的合法要求，本说明不据此增加超出许可证允许范围的分发限制。
 4. 本仓库 Release 页面是本项目自行发布构建产物的渠道。官方默认安装包不预置漫画源扩展、来源库地址或内容源清单；附带这些配置的第三方修改构建，不因使用相同名称或图标而成为官方发布版本。通过其他渠道取得安装包时，应核对实际发布者及修改情况。原包转发不等于获得官方代理、合作或背书身份，也不产生额外质量保证；分发许可及责任限制分别依 GNU GPLv3 和本说明第六节处理。
@@ -310,16 +315,16 @@ const kUpdateRepoName = 'VeneraX';
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=Kyosee%2FVeneraX">
+<a href="https://www.star-history.com/?type=date&repos=Kyosee%2FVeneraMi">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&theme=dark&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Kyosee/VeneraX&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&theme=dark&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=ShiShaojie1003/MiVenera&type=date&legend=top-left&sealed_token=t_CyvEveWN9HuG5CZb1KoUGGLxlcTA0a5341bBCAAV63Hh34aiVyEOvU9gpq1q9Wvcw48bzlVHPdlWQ5s-tz-bn9iq8_TBG0oU-Zk7CFAb_Pf7SqzE9J0eEazga6bCemssv2kIYq-9xlbymcG6S000iehp3Zs_TRV73aoOaEMv7pZP-qrRwaP6a7vuB1" />
  </picture>
 </a>
 
 ## 致谢
 
-- [Venera](https://github.com/venera-app/venera)：VeneraX 的上游项目，感谢其开发者与贡献者。
+- [Venera](https://github.com/venera-app/venera)：VeneraMi 的上游项目，感谢其开发者与贡献者。
 - [EhTagTranslation](https://github.com/EhTagTranslation/Database)：漫画标签中文翻译数据。
-- 感谢为 VeneraX 提交 Issue、参与测试及贡献代码的用户。
+- 感谢为 VeneraMi 提交 Issue、参与测试及贡献代码的用户。

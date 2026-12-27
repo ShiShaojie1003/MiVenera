@@ -167,7 +167,7 @@ abstract final class DiagnosticsReport {
   }) {
     final redactor = Redactor(names: names, secrets: secrets);
     final buffer = StringBuffer()
-      ..writeln('VeneraX diagnostics')
+      ..writeln('VeneraMi diagnostics')
       ..writeln('App version: ${run?.version ?? appVersion}')
       ..writeln('Platform: $platform');
     if (device != null) buffer.writeln('Device: $device');

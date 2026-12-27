@@ -104,7 +104,7 @@ def generate(current, previous, output, version, min_saving=0.2, policy=None):
         raise ValueError('Invalid release version')
     output.mkdir(parents=True, exist_ok=True)
     # A rerun with a full-only policy must not upload earlier delta outputs.
-    for patch in output.glob(f'VeneraX-*-to-{version}-*.patch'):
+    for patch in output.glob(f'VeneraMi-*-to-{version}-*.patch'):
         patch.unlink()
     records = []
     for old_version, old_dir in previous[:2]:
@@ -118,14 +118,14 @@ def generate(current, previous, output, version, min_saving=0.2, policy=None):
             if policy.get(platform, 'auto') == 'full':
                 continue
             suffix = '-windows.zip' if windows else ('.apk' if architecture == 'universal' else f'-{architecture}.apk')
-            old = old_dir / f'VeneraX-{old_version}{suffix}'
-            new = current / f'VeneraX-{version}{suffix}'
+            old = old_dir / f'VeneraMi-{old_version}{suffix}'
+            new = current / f'VeneraMi-{version}{suffix}'
             if not old.is_file() or not new.is_file():
                 continue
             if max(old.stat().st_size, new.stat().st_size) > MAX_FILE:
                 continue
             arch = 'x64' if windows else architecture
-            name = f'VeneraX-update-{old_version}-to-{version}-{platform}-{arch}.patch'
+            name = f'VeneraMi-update-{old_version}-to-{version}-{platform}-{arch}.patch'
             with tempfile.TemporaryDirectory(prefix='venera-delta-') as temporary:
                 patch = Path(temporary) / name
                 if windows:

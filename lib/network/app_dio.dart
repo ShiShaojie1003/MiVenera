@@ -12,9 +12,30 @@ import 'cookie_jar.dart';
 
 export 'package:dio/dio.dart';
 
+String _safeUriForLog(Uri uri) {
+  if (!uri.hasScheme) return uri.path;
+  return Uri(
+    scheme: uri.scheme,
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+    path: uri.path,
+  ).toString();
+}
+
 class MyLogInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
+    if (err.requestOptions.extra["maskDataInLog"] == true) {
+      final status = err.response?.statusCode;
+      Log.error(
+        "Network",
+        "${err.requestOptions.method} "
+            "${_safeUriForLog(err.requestOptions.uri)} failed "
+            "(${err.type.name}${status == null ? '' : ', HTTP $status'})",
+      );
+      handler.next(err);
+      return;
+    }
     Log.error(
       "Network",
       "${err.requestOptions.method} ${err.requestOptions.path}\n$err\n${err.response?.data.toString()}",
@@ -89,6 +110,15 @@ class MyLogInterceptor extends Interceptor {
       handler.next(response);
       return;
     }
+    if (response.requestOptions.extra["maskDataInLog"] == true) {
+      Log.addLog(
+        isFailure ? LogLevel.error : LogLevel.info,
+        "Network",
+        "Response ${_safeUriForLog(response.realUri)} ${response.statusCode}",
+      );
+      handler.next(response);
+      return;
+    }
     var headers = response.headers.map.map(
       (key, value) => MapEntry(
         key.toLowerCase(),
@@ -129,6 +159,7 @@ class MyLogInterceptor extends Interceptor {
         "authorization",
         "cookie",
         "proxy-authorization",
+        "x-opencode-session",
       };
       var extraMaskedHeaders = options.extra["maskHeadersInLog"];
       var headersForLog = options.headers.map((key, value) {
@@ -139,7 +170,8 @@ class MyLogInterceptor extends Interceptor {
       });
       Log.info(
         "Network",
-        "${options.method} ${options.uri}\n"
+        "${options.method} "
+            "${options.extra["maskDataInLog"] == true ? _safeUriForLog(options.uri) : options.uri}\n"
             "headers:\n$headersForLog\n"
             "data:\n${options.extra["maskDataInLog"] == true ? dataMask : options.data}",
       );

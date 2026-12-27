@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   sync:
-    if: github.repository == 'Kyosee/VeneraX' && !github.event.issue.pull_request
+    if: github.repository == 'ShiShaojie1003/MiVenera' && !github.event.issue.pull_request
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

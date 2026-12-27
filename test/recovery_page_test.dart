@@ -100,7 +100,7 @@ void main() {
     prepared.complete();
     await tester.pumpAndSettle();
     expect(find.byType(DiagnosticsPage), findsOne);
-    expect(find.textContaining('VeneraX diagnostics'), findsOne);
+    expect(find.textContaining('VeneraMi diagnostics'), findsOne);
     expect(choices, isEmpty);
   });
 }

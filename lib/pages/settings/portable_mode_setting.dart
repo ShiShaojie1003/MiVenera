@@ -26,9 +26,9 @@ class _PortableModeSettingState extends State<PortableModeSetting> {
       PortableMode.copy =>
         'Cancel the pending copy and keep using system data?',
       PortableMode.enabled =>
-        'After restart, VeneraX will use system data. Your portable data will stay in UserData. Changes are not merged.',
+        'After restart, VeneraMi will use system data. Your portable data will stay in UserData. Changes are not merged.',
       PortableMode.disabled =>
-        'After restart, VeneraX will use the existing portable data. Your system data will stay in place. Changes are not merged.',
+        'After restart, VeneraMi will use the existing portable data. Your system data will stay in place. Changes are not merged.',
     };
     final next = await showDialog<PortableMode>(
       context: context,
@@ -45,7 +45,7 @@ class _PortableModeSettingState extends State<PortableModeSetting> {
               if (current != PortableMode.copy) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Quit VeneraX completely, including the system tray, then reopen it.'
+                  'Quit VeneraMi completely, including the system tray, then reopen it.'
                       .tl,
                 ),
               ],
@@ -102,7 +102,7 @@ class _PortableModeSettingState extends State<PortableModeSetting> {
         'Cannot access the portable folder. Check UserData and its permissions.',
       PortableMode.copy => 'Restart to confirm copying data to UserData.',
       _ when on != widget.storage.active =>
-        'Quit VeneraX completely, including the system tray, then reopen it.',
+        'Quit VeneraMi completely, including the system tray, then reopen it.',
       _ when on => widget.storage.root.path,
       _ => 'Keep data, models and cache in UserData beside the app.',
     };

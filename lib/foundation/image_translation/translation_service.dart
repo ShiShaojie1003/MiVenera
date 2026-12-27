@@ -695,6 +695,7 @@ class ImageTranslationService with ChangeNotifier {
           targetLang: config.targetLang,
           dialogueOnly: config.dialogueOnly,
           glossary: _glossaryForTranslation(comicKey, config),
+          sessionKey: 'comic:$comicKey',
         );
         if (!analysis.regions.any((region) => region.text.trim().isNotEmpty)) {
           return false;
@@ -770,6 +771,7 @@ class ImageTranslationService with ChangeNotifier {
         dialogueOnly: config.dialogueOnly,
         previous: _otherScopeRegions(config, cacheKey, legacyCacheKey),
         glossary: _glossaryForTranslation(comicKey, config),
+        sessionKey: 'comic:$comicKey',
       );
       _updateLanguageLock(comicKey, analysis.languageVotes, config);
       await _mergeGlossary(comicKey, analysis.newGlossary, config);
@@ -953,6 +955,7 @@ class ImageTranslationService with ChangeNotifier {
               config.targetLang,
               glossary: _glossaryForTranslation(comicKey, config),
               sourceLang: _effectiveSourceFor(comicKey, config),
+              sessionKey: 'comic:$comicKey',
             );
             await _mergeGlossary(comicKey, result.glossary, config);
             translated = result.texts;

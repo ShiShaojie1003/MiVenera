@@ -16,7 +16,7 @@ The bot never locks or deletes Issues.
 
 ## 长期追踪 / Tracking issues
 
-[漫画翻译排版与嵌字 #412](https://github.com/Kyosee/VeneraX/issues/412) 使用 GitHub 原生子 Issue。
+[漫画翻译排版与嵌字 #412](https://github.com/ShiShaojie1003/MiVenera/issues/412) 使用 GitHub 原生子 Issue。
 初审处理新建、编辑、重新打开及作者补充时，复用同一次模型请求的主题建议，并用本地规则核对。
 即使模型不可用，明确的排版、消字和 OCR 漏字反馈也能自动归类。接口报错、模型下载和导出问题不属于此主题。
 未命中时，维护者可以在 GitHub 手动添加子 Issue。移除父子关系会阻止自动加回，已有的其他父级会保留。
@@ -30,7 +30,7 @@ The bot never locks or deletes Issues.
 **Tracking Issue Sync**。默认 `dry_run=true` 只预览待关联编号和当前清单差异，取消勾选后才写入。
 补查不会向模型发送历史内容。追踪流程不更改原帖正文或开关状态。
 
-[Translation layout and lettering #412](https://github.com/Kyosee/VeneraX/issues/412) uses native GitHub sub-issues.
+[Translation layout and lettering #412](https://github.com/ShiShaojie1003/MiVenera/issues/412) uses native GitHub sub-issues.
 On creation, edits, reopening and author follow-ups, local rules check a topic suggestion from the existing triage request.
 Clear layout, erasure and missed OCR reports can also match without AI. API failures, model downloads and exports are out of scope.
 Maintainers can add missed reports manually. Removing a parent prevents automatic relinking. Other parents are preserved.

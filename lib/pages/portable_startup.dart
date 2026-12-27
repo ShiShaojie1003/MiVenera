@@ -190,7 +190,7 @@ class _PortableStartupPageState extends State<PortableStartupPage> {
       null =>
         'Copy data from this computer to the app folder? This includes sign-ins and API keys. Only continue if you trust this location. The original data will be kept.',
       PortableFailure.busy =>
-        'Data is in use. Quit other copies of VeneraX, including the system tray, and retry.',
+        'Data is in use. Quit other copies of VeneraMi, including the system tray, and retry.',
       PortableFailure.unsafeDirectory =>
         'The portable folder is incomplete, linked or overlaps another data folder. Check UserData before retrying.',
       PortableFailure.invalidSettings =>
@@ -219,7 +219,7 @@ class _PortableStartupPageState extends State<PortableStartupPage> {
                   if (current != null || finished) ...[
                     Text(
                       (finished
-                              ? 'Opening VeneraX…'
+                              ? 'Opening VeneraMi…'
                               : current!.verifying
                               ? 'Verifying copied data…'
                               : 'Copying data…')

@@ -1,8 +1,8 @@
-# VeneraX 鸿蒙开发
+# VeneraMi 鸿蒙开发
 
 中文 | [English](harmonyos.en.md)
 
-本手册记录 VeneraX 鸿蒙版的云端构建、签名、探针和设备验证。正式构建使用 GitHub 托管 Ubuntu；Windows 示例保留用于说明现有工具调用。只想安装已发布的包，请看 [安装与签名说明](harmonyos-testing.md)。
+本手册记录 VeneraMi 鸿蒙版的云端构建、签名、探针和设备验证。正式构建使用 GitHub 托管 Ubuntu；Windows 示例保留用于说明现有工具调用。只想安装已发布的包，请看 [安装与签名说明](harmonyos-testing.md)。
 
 当前为实验性适配：完整应用可构建为 x64 和 ARM64 HAP，运行记录来自官方 x64 手机模拟器。ARM64 真机签名安装与运行、持久目录授权、认证成功及原生 PDF 渲染仍需设备验证。本页保留既有验证记录，文档更新不代表重新完成了运行测试。
 
@@ -79,13 +79,13 @@ rustup target list --installed --toolchain 1.95
 ### 1. 使用独立项目目录
 
 ```powershell
-git clone https://github.com/Kyosee/VeneraX.git D:/dev/project/venera-harmonyos
+git clone https://github.com/ShiShaojie1003/MiVenera.git D:/dev/project/venera-harmonyos
 Set-Location D:/dev/project/venera-harmonyos
 ```
 
 已有独立 checkout 时直接进入它。后续命令都在项目根目录执行。两套 Flutter SDK 都会写入 `.dart_tool/package_config.json`、包依赖图和生成的插件文件，因此标准 Flutter 与 OH Flutter 需要不同的项目目录，不能只切换可执行文件。
 
-VeneraX 已包含 `ohos/` 工程，无需对本项目重新运行 `flutter create`。不要从标准 checkout 复制 `.dart_tool`、`build` 或生成的插件配置。
+VeneraMi 已包含 `ohos/` 工程，无需对本项目重新运行 `flutter create`。不要从标准 checkout 复制 `.dart_tool`、`build` 或生成的插件配置。
 
 ### 2. 构建完整应用
 
@@ -179,7 +179,7 @@ $hap = 'build/ohos/hap/entry-default-unsigned.hap'
 
 手动运行 `Build ALL` 并选择 `platform=harmonyos` 会构建并验证一个未签名的 ARM64 真机 HAP。发布和定时预热均只处理鸿蒙 ARM64。工具包按版本缓存，ONNX 和 rhttp 分别缓存。
 
-ONNX 缓存过期时，工作流从 [VeneraX 维护的依赖仓库](https://github.com/Kyosee/flutter_onnxruntime/releases) 下载鸿蒙 ARM64 预编译包，核对 SHA-256，再把库和许可证打进 HAP。只有 SDK、ABI、ONNX 构建脚本或补丁和已发布包不匹配时才从源码编译。更新依赖后，将新包的标签、构建输入和摘要写入 [预编译包配置](../tool/ohos/onnxruntime-prebuilt.json)。
+ONNX 缓存过期时，工作流从 [VeneraMi 维护的依赖仓库](https://github.com/Kyosee/flutter_onnxruntime/releases) 下载鸿蒙 ARM64 预编译包，核对 SHA-256，再把库和许可证打进 HAP。只有 SDK、ABI、ONNX 构建脚本或补丁和已发布包不匹配时才从源码编译。更新依赖后，将新包的标签、构建输入和摘要写入 [预编译包配置](../tool/ohos/onnxruntime-prebuilt.json)。
 
 `master` 每周一、四北京时间 10:37 自动恢复缓存并补齐缺项。需要提前预热时，在 `master` 手动运行 `platform=native-cache` 即可。它也会准备 Android、Windows、Linux 和 Apple 使用的预编译 ONNX 包。查看鸿蒙任务中的 `Restore ONNX Runtime` 和 `Restore rhttp` 可确认命中，对应的编译步骤会显示 `Skipped`。
 

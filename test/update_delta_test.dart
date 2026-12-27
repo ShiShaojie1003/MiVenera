@@ -84,7 +84,7 @@ void main() {
       architecture: 'x64',
       fromVersion: '1.0.0',
       toVersion: '1.0.1',
-      fullAsset: 'VeneraX-1.0.1-windows.zip',
+      fullAsset: 'VeneraMi-1.0.1-windows.zip',
       patchAsset: 'update.patch',
       patchSize: patch.lengthSync(),
       patchSha256: patchHash ?? hash(patch.readAsBytesSync()),
@@ -118,7 +118,7 @@ void main() {
       architecture: 'arm64-v8a',
       fromVersion: '1.0.0',
       toVersion: '1.0.1',
-      fullAsset: 'VeneraX-1.0.1-arm64-v8a.apk',
+      fullAsset: 'VeneraMi-1.0.1-arm64-v8a.apk',
       patchAsset: 'update.patch',
       patchSize: patch.lengthSync(),
       patchSha256: hash(patch.readAsBytesSync()),
@@ -519,7 +519,7 @@ void main() {
         'architecture': 'arm64-v8a',
         'fromVersion': '1.0.0',
         'toVersion': '1.0.1',
-        'fullAsset': 'VeneraX-1.0.1-arm64-v8a.apk',
+        'fullAsset': 'VeneraMi-1.0.1-arm64-v8a.apk',
         'patchAsset': 'update.patch',
         'patchSize': 100,
         'patchSha256': '1' * 64,
@@ -555,8 +555,8 @@ void main() {
           'platform': platform,
           'architecture': platform == 'android' ? 'arm64-v8a' : 'x64',
           'fullAsset': platform == 'android'
-              ? 'VeneraX-1.0.1-arm64-v8a.apk'
-              : 'VeneraX-1.0.1-windows.zip',
+              ? 'VeneraMi-1.0.1-arm64-v8a.apk'
+              : 'VeneraMi-1.0.1-windows.zip',
         };
         expect(
           UpdateDelta.parse(manifest(platformEntry), '1.0.1'),
@@ -583,22 +583,22 @@ void main() {
 
   test('Android asset selection follows the device ABI preference order', () {
     const names = [
-      'VeneraX-1.0.1.apk',
-      'VeneraX-1.0.1-armeabi-v7a.apk',
-      'VeneraX-1.0.1-x86_64.apk',
-      'VeneraX-1.0.1-arm64-v8a.apk',
+      'VeneraMi-1.0.1.apk',
+      'VeneraMi-1.0.1-armeabi-v7a.apk',
+      'VeneraMi-1.0.1-x86_64.apk',
+      'VeneraMi-1.0.1-arm64-v8a.apk',
     ];
     expect(
       selectAndroidUpdateAssetName(names, ['arm64-v8a', 'armeabi-v7a']),
-      'VeneraX-1.0.1-arm64-v8a.apk',
+      'VeneraMi-1.0.1-arm64-v8a.apk',
     );
     expect(
       selectAndroidUpdateAssetName(names, ['armeabi-v7a', 'arm64-v8a']),
-      'VeneraX-1.0.1-armeabi-v7a.apk',
+      'VeneraMi-1.0.1-armeabi-v7a.apk',
     );
     expect(
       selectAndroidUpdateAssetName(names, ['riscv64', 'x86_64']),
-      'VeneraX-1.0.1-x86_64.apk',
+      'VeneraMi-1.0.1-x86_64.apk',
     );
   });
 
@@ -627,7 +627,7 @@ void main() {
       expect(matches(platform: 'windows'), isFalse);
       expect(matches(arch: 'x86_64'), isFalse);
       expect(matches(arch: 'universal'), isFalse);
-      expect(matches(name: 'VeneraX-1.0.1.apk'), isFalse);
+      expect(matches(name: 'VeneraMi-1.0.1.apk'), isFalse);
       expect(matches(digest: 'sha256:${'0' * 64}'), isFalse);
       expect(matches(digest: ''), isFalse);
       expect(matches(size: delta.patchSize), isFalse);
@@ -639,33 +639,33 @@ void main() {
     'Android asset selection falls back to a compatible universal package',
     () {
       const names = [
-        'VeneraX-1.0.1.apk',
-        'VeneraX-1.0.1-arm64-v8a.apk',
-        'VeneraX-1.0.1-universal.apk',
+        'VeneraMi-1.0.1.apk',
+        'VeneraMi-1.0.1-arm64-v8a.apk',
+        'VeneraMi-1.0.1-universal.apk',
       ];
       expect(
         selectAndroidUpdateAssetName(names, ['x86_64']),
-        'VeneraX-1.0.1-universal.apk',
+        'VeneraMi-1.0.1-universal.apk',
       );
       expect(
         selectAndroidUpdateAssetName(names.take(2).toList(), ['x86_64']),
-        'VeneraX-1.0.1.apk',
+        'VeneraMi-1.0.1.apk',
       );
       expect(
         selectAndroidUpdateAssetName(names.take(2).toList(), []),
-        'VeneraX-1.0.1.apk',
+        'VeneraMi-1.0.1.apk',
       );
     },
   );
 
   test('Android asset selection returns null when no release APK matches', () {
     expect(
-      selectAndroidUpdateAssetName(['VeneraX-1.0.1-arm64-v8a.apk'], ['x86_64']),
+      selectAndroidUpdateAssetName(['VeneraMi-1.0.1-arm64-v8a.apk'], ['x86_64']),
       isNull,
     );
     expect(
       selectAndroidUpdateAssetName(
-        ['update-manifest.json', 'update.patch', 'VeneraX-1.0.1-windows.zip'],
+        ['update-manifest.json', 'update.patch', 'VeneraMi-1.0.1-windows.zip'],
         ['arm64-v8a'],
       ),
       isNull,
@@ -677,17 +677,17 @@ void main() {
     expect(
       selectAndroidUpdateAssetName(
         [
-          'VeneraX-1.0.1-DEBUG-arm64-v8a.apk',
-          'VeneraX-1.0.1-debug-universal.apk',
-          'VeneraX-1.0.1.apk',
+          'VeneraMi-1.0.1-DEBUG-arm64-v8a.apk',
+          'VeneraMi-1.0.1-debug-universal.apk',
+          'VeneraMi-1.0.1.apk',
         ],
         ['arm64-v8a'],
       ),
-      'VeneraX-1.0.1.apk',
+      'VeneraMi-1.0.1.apk',
     );
     expect(
       selectAndroidUpdateAssetName(
-        ['VeneraX-1.0.1-debug-arm64-v8a.apk', 'VeneraX-1.0.1-debug.apk'],
+        ['VeneraMi-1.0.1-debug-arm64-v8a.apk', 'VeneraMi-1.0.1-debug.apk'],
         ['arm64-v8a'],
       ),
       isNull,

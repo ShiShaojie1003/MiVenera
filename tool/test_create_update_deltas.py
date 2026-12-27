@@ -27,11 +27,11 @@ class DeltaGenerationTest(unittest.TestCase):
     def test_apk_round_trip_and_manifest(self):
         old = b'unchanged data' * 10000
         new = old[:1000] + b'new feature' + old[1000:]
-        (self.old / 'VeneraX-1.0.0-arm64-v8a.apk').write_bytes(old)
-        (self.new / 'VeneraX-1.0.1-arm64-v8a.apk').write_bytes(new)
+        (self.old / 'VeneraMi-1.0.0-arm64-v8a.apk').write_bytes(old)
+        (self.new / 'VeneraMi-1.0.1-arm64-v8a.apk').write_bytes(new)
         manifest = self.generate()
         entry = manifest['deltas'][0]
-        self.assertEqual(entry['patchAsset'], 'VeneraX-update-1.0.0-to-1.0.1-android-arm64-v8a.patch')
+        self.assertEqual(entry['patchAsset'], 'VeneraMi-update-1.0.0-to-1.0.1-android-arm64-v8a.patch')
         patch = (self.out / entry['patchAsset']).read_bytes()
         self.assertEqual(bsdiff4.patch(old, patch), new)
         self.assertEqual(entry['oldSha256'], deltas.digest(old))
@@ -44,25 +44,25 @@ class DeltaGenerationTest(unittest.TestCase):
         self.assertEqual(self.generate(previous='1.0.0-beta.1')['deltas'], [])
 
     def test_large_patch_is_not_published(self):
-        (self.old / 'VeneraX-1.0.0.apk').write_bytes(b'a')
-        (self.new / 'VeneraX-1.0.1.apk').write_bytes(b'b')
+        (self.old / 'VeneraMi-1.0.0.apk').write_bytes(b'a')
+        (self.new / 'VeneraMi-1.0.1.apk').write_bytes(b'b')
         self.assertEqual(self.generate()['deltas'], [])
 
     def test_only_two_previous_versions_receive_direct_patches(self):
-        (self.new / 'VeneraX-1.0.3.apk').write_bytes(b'x' * 10000 + b'new')
+        (self.new / 'VeneraMi-1.0.3.apk').write_bytes(b'x' * 10000 + b'new')
         previous = []
         for version in ['1.0.2', '1.0.1', '1.0.0']:
             directory = self.root / version
             directory.mkdir()
-            (directory / f'VeneraX-{version}.apk').write_bytes(b'x' * 10000 + version.encode())
+            (directory / f'VeneraMi-{version}.apk').write_bytes(b'x' * 10000 + version.encode())
             previous.append((version, directory))
         manifest = deltas.generate(self.new, previous, self.out, '1.0.3')
         self.assertEqual([entry['fromVersion'] for entry in manifest['deltas']], ['1.0.2', '1.0.1'])
         self.assertTrue(all(entry['toVersion'] == '1.0.3' for entry in manifest['deltas']))
 
     def test_release_policy_can_force_full_updates_per_platform(self):
-        (self.old / 'VeneraX-1.0.0.apk').write_bytes(b'a' * 10000)
-        (self.new / 'VeneraX-1.0.1.apk').write_bytes(b'a' * 9999 + b'b')
+        (self.old / 'VeneraMi-1.0.0.apk').write_bytes(b'a' * 10000)
+        (self.new / 'VeneraMi-1.0.1.apk').write_bytes(b'a' * 9999 + b'b')
         def generate(policy):
             return deltas.generate(self.new, [('1.0.0', self.old)], self.out, '1.0.1', policy=policy)
         self.assertEqual(generate({'android': 'full'})['deltas'], [])
@@ -81,7 +81,7 @@ class DeltaGenerationTest(unittest.TestCase):
                'added.dll': b'new plugin'}
         del new['removed.dll']
         for version, files, directory in [('1.0.0', old, self.old), ('1.0.1', new, self.new)]:
-            with zipfile.ZipFile(directory / f'VeneraX-{version}-windows.zip', 'w') as archive:
+            with zipfile.ZipFile(directory / f'VeneraMi-{version}-windows.zip', 'w') as archive:
                 for name, data in files.items():
                     archive.writestr(name, data)
         entry = self.generate()['deltas'][0]

@@ -2,7 +2,7 @@ name: venera
 description: "A comic app."
 publish_to: 'none'
 
-version: 3.0.6+272
+version: 3.1.2+276
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -70,6 +70,7 @@ dependencies:
       url: https://github.com/Kyosee/flutter_saf
       ref: 4dc2b6e871ced2780f9756491ae60063e9b18ca3
   dynamic_color: ^1.8.1
+  flutter_miuix: ^1.4.0
   shimmer_animation: ^2.1.0
   flutter_memory_info: ^0.0.3
   syntax_highlight: ^0.4.0
@@ -114,10 +115,10 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 flutter_launcher_icons:
-  image_path: "assets/new_logo.png"
+  image_path: "assets/app_icon.png"
   android: "ic_launcher"
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/new_logo.png"
+  adaptive_icon_background: "#FDFDFD"
+  adaptive_icon_foreground: "assets/app_icon_foreground.png"
   ios: true
   remove_alpha_ios: true
   windows:
@@ -134,6 +135,7 @@ flutter:
     - assets/init.js
     - assets/avif/
     - assets/app_icon.png
+    - assets/app_icon_foreground.png
     - assets/app_icon.ico
     - assets/tags.json
     - assets/tags_tw.json
@@ -184,7 +186,7 @@ flutter_to_arch:
   icon: debian/gui/venera.png
   categories: Utility
   keywords: Flutter;comic;images;
-  url: https://github.com/Kyosee/VeneraX
+  url: https://github.com/ShiShaojie1003/MiVenera
   depends:
     - gtk3
     - webkit2gtk-4.1

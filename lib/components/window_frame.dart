@@ -176,7 +176,7 @@ class _WindowFrameState extends State<WindowFrame> {
                         Expanded(
                           child: DragToMoveArea(
                             child: Text(
-                              'VeneraX',
+                              'VeneraMi',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: (useDarkTheme ||

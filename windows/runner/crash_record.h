@@ -3,7 +3,7 @@
 
 // Leaves a record of how the process ended in the cases the app itself cannot
 // write one: a native crash is over before any log line gets out. Records go
-// to %LOCALAPPDATA%\VeneraX, where the next launch reads them.
+// to %LOCALAPPDATA%\VeneraMi, where the next launch reads them.
 
 // Installs the exception filter and starts the thread that writes records.
 // Does nothing where that directory cannot be had.

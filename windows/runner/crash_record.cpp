@@ -256,7 +256,7 @@ void InstallCrashRecorder() {
     return;
   }
   wchar_t directory[kPathCapacity];
-  if (!JoinPath(directory, base, L"\\VeneraX") ||
+  if (!JoinPath(directory, base, L"\\VeneraMi") ||
       !JoinPath(g_crash_path, directory, L"\\native_crash.txt") ||
       !JoinPath(g_ended_path, directory, L"\\session_ended")) {
     return;

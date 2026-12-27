@@ -32,7 +32,7 @@ enum LauncherIconPreset {
   /// Monogram "Vx" gradient lettermark on a white field.
   mono('mono'),
 
-  /// Illustrated "VeneraX" artwork on a night-sky field.
+  /// Illustrated "VeneraMi" artwork on a night-sky field.
   illust('illust');
 
   const LauncherIconPreset(this.id);

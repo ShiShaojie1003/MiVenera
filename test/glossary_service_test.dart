@@ -69,6 +69,7 @@ class _Pipeline extends Fake implements PageTranslationPipeline {
     Map<String, String> glossary = const {},
     bool dialogueOnly = false,
     List<TranslatedRegion> previous = const [],
+    String? sessionKey,
   }) async {
     sent = Map.of(glossary);
     return PageAnalysis(

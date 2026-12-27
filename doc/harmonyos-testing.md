@@ -1,13 +1,13 @@
-# VeneraX 鸿蒙版安装与签名
+# VeneraMi 鸿蒙版安装与签名
 
 <a id="english"></a>
 
 中文 | [English](harmonyos-testing.en.md)
 
 > [!CAUTION]
-> **VeneraX 暂无任何官方网站**
+> **VeneraMi 暂无任何官方网站**
 >
-> 请勿从不明渠道下载。**唯一官方下载渠道**：[Releases](https://github.com/Kyosee/VeneraX/releases)
+> 请勿从不明渠道下载。**唯一官方下载渠道**：[Releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 从 `3.0.2-beta.2` 起，鸿蒙发布版只提供一个面向 ARM64 手机、平板的未签名 HAP，真机安装前需自行签名。
 
@@ -20,7 +20,7 @@
 
 ## 下载与架构选择
 
-在 [发布页](https://github.com/Kyosee/VeneraX/releases) 选择需要的版本，下载以 `-harmonyos-unsigned.hap` 结尾的文件。包内原生库适用于 ARM64 真机。[v3.0.0](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.0) 等旧版曾另外提供 x64 模拟器 HAP。
+在 [发布页](https://github.com/ShiShaojie1003/MiVenera/releases) 选择需要的版本，下载以 `-harmonyos-unsigned.hap` 结尾的文件。包内原生库适用于 ARM64 真机。[v3.0.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.0) 等旧版曾另外提供 x64 模拟器 HAP。
 
 安装前先备份。覆盖安装需要兼容的签名，卸载已有应用可能会丢失数据。
 
@@ -36,7 +36,7 @@
 $hdc = 'D:/Program Files/Huawei/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe'
 & $hdc list targets
 $device = 'REPLACE_WITH_DEVICE_ADDRESS'
-$signedHap = 'D:/Downloads/VeneraX-signed.hap'
+$signedHap = 'D:/Downloads/VeneraMi-signed.hap'
 & $hdc -t $device shell uname -m
 & $hdc -t $device install $signedHap
 & $hdc -t $device shell aa start -a EntryAbility -b com.github.kyosee.venera
@@ -59,7 +59,7 @@ $signedHap = 'D:/Downloads/VeneraX-signed.hap'
 | 网络与 WebView | 适配期间验证 Cookie、代理、证书拒绝和存储隔离，并修复导航时人为补发来源网址的问题；具体网站登录仍需实测 |
 | 发布构建检查 | 发布流水线检查 ARM64 HAP 的版本、发布模式、架构及必需原生库。签名安装和运行仍需真机验证 |
 | 待设备验证 | PDF 导入渲染、PIN/生物认证成功、持久目录授权、真实扫码、具体网站登录及在线翻译服务 |
-| 已知模拟器限制 | x64 模拟器不支持官方 PDF Kit；目录选择器缺少完成按钮；模拟器宿主曾自行退出，尚未证明由 VeneraX 引起 |
+| 已知模拟器限制 | x64 模拟器不支持官方 PDF Kit；目录选择器缺少完成按钮；模拟器宿主曾自行退出，尚未证明由 VeneraMi 引起 |
 
 ## 反馈问题
 

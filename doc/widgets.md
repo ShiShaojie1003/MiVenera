@@ -1,6 +1,6 @@
 # 桌面卡片 / Home-screen widgets
 
-先打开一次 VeneraX，再从系统的小组件或服务卡片列表中选择 VeneraX。
+先打开一次 VeneraMi，再从系统的小组件或服务卡片列表中选择 VeneraMi。
 
 | 卡片 | 显示内容 | 点击标题 |
 |---|---|---|
@@ -11,16 +11,16 @@
 
 点击漫画继续阅读；本机已有的内容优先离线打开。删除、隐藏或屏蔽后的失效入口会返回相应列表。开启应用锁后，所有卡片只显示打开应用的入口。
 
-- Android：长按桌面空白处 → 小组件 → VeneraX。每类提供封面和列表两种样式，列表可调整尺寸，最多显示六本。
-- HarmonyOS：从桌面 VeneraX 图标的服务卡片入口选择卡片。2×2 显示一本，2×4 显示两本，4×4 最多显示四本。
-- iPhone/iPad：编辑主屏幕 → 添加小组件 → VeneraX。支持小、中、大尺寸。
-- macOS：编辑小组件 → VeneraX。支持桌面和通知中心的小、中、大尺寸。Apple 两端的小组件需要主应用与扩展具有匹配的签名和共享权限，侧载包是否支持取决于实际签名方式；详见 [Apple 配置说明](widgets-apple.md)。
+- Android：长按桌面空白处 → 小组件 → VeneraMi。每类提供封面和列表两种样式，列表可调整尺寸，最多显示六本。
+- HarmonyOS：从桌面 VeneraMi 图标的服务卡片入口选择卡片。2×2 显示一本，2×4 显示两本，4×4 最多显示四本。
+- iPhone/iPad：编辑主屏幕 → 添加小组件 → VeneraMi。支持小、中、大尺寸。
+- macOS：编辑小组件 → VeneraMi。支持桌面和通知中心的小、中、大尺寸。Apple 两端的小组件需要主应用与扩展具有匹配的签名和共享权限，侧载包是否支持取决于实际签名方式；详见 [Apple 配置说明](widgets-apple.md)。
 
 应用会预备前两本封面，添加后再次打开应用可补齐更多封面。阅读、调整追更范围、修改隐私设置，以及重新打开应用时都会更新内容；鸿蒙现有后台追更任务完成后也会刷新追更卡片。Apple 系统决定实际刷新时间，卡片不承诺实时更新。没有封面或离线时显示占位图。Windows、Linux 本轮不提供系统小组件。
 
 ## English
 
-Open VeneraX once, then add it from your system's widget or service-card picker.
+Open VeneraMi once, then add it from your system's widget or service-card picker.
 
 | Widget | Content | Header destination |
 |---|---|---|

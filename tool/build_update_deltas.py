@@ -129,7 +129,7 @@ def merge(parts, output, version):
                 raise ValueError(f'Unexpected {platform} delta manifest version')
             for entry in manifest['deltas']:
                 name = entry['patchAsset']
-                expected = f'VeneraX-update-{entry["fromVersion"]}-to-{version}-{platform}-{entry["architecture"]}.patch'
+                expected = f'VeneraMi-update-{entry["fromVersion"]}-to-{version}-{platform}-{entry["architecture"]}.patch'
                 if (name != expected or Path(name).name != name or (staged / name).exists()
                         or entry['platform'] != platform or entry['toVersion'] != version):
                     raise ValueError(f'Unexpected patch in {platform} fragment: {name}')

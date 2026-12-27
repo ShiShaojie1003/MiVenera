@@ -116,6 +116,7 @@ class _LlmProvidersPageState extends State<LlmProvidersPage> {
         : provider.isCustomScript
         ? <String>["Custom translation script".tl]
         : <String>[
+            if (provider.isOpencodeGo) "opencodeGO subscription".tl,
             if (provider.url.isNotEmpty) provider.url,
             if (provider.model.isNotEmpty) provider.model,
           ];
@@ -187,6 +188,8 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
   late LlmProviderKind _kind;
   late String _script;
   bool _showKey = false;
+  bool _advancedEnabled = false;
+  final List<_HeaderEntry> _headers = [];
 
   @override
   void initState() {
@@ -198,6 +201,18 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
     _model = e?.model ?? '';
     _kind = e?.kind ?? widget.initialKind;
     _script = e?.script ?? '';
+    if (_kind == LlmProviderKind.opencodeGo && _url.text.trim().isEmpty) {
+      _url.text = OpenCodeGoUrls.officialOpenAiBaseUrl;
+    }
+    _advancedEnabled = e?.advancedEnabled ?? false;
+    if (_advancedEnabled && e != null) {
+      for (final entry in e.headers.entries) {
+        _headers.add(_HeaderEntry(entry.key, entry.value));
+      }
+    }
+    if (_advancedEnabled && _headers.isEmpty) {
+      _headers.add(_HeaderEntry());
+    }
   }
 
   @override
@@ -205,7 +220,52 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
     _name.dispose();
     _url.dispose();
     _key.dispose();
+    for (final entry in _headers) {
+      entry.dispose();
+    }
     super.dispose();
+  }
+
+  /// Returns the header rows that should be sent with a model request, or
+  /// null when a row is incomplete/invalid. Rows with neither a name nor a
+  /// value are simply ignored.
+  Map<String, String>? _collectHeaders() {
+    final result = <String, String>{};
+    for (final entry in _headers) {
+      final name = entry.name.text.trim();
+      final value = entry.value.text.trim();
+      if (name.isEmpty && value.isEmpty) continue;
+      if (!LlmProvider.isValidHeaderName(name) ||
+          !LlmProvider.isValidHeaderValue(value)) {
+        return null;
+      }
+      result[name] = value;
+    }
+    return result;
+  }
+
+  void _reportInvalidHeaders() {
+    for (final entry in _headers) {
+      final name = entry.name.text.trim();
+      final value = entry.value.text.trim();
+      if (name.isEmpty && value.isEmpty) continue;
+      if (name.isEmpty) {
+        context.showMessage(message: "Enter a header name".tl);
+        return;
+      }
+      if (!LlmProvider.isValidHeaderName(name)) {
+        context.showMessage(
+          message: "Header names cannot contain spaces or colons".tl,
+        );
+        return;
+      }
+      if (!LlmProvider.isValidHeaderValue(value)) {
+        context.showMessage(
+          message: "Header values cannot contain line breaks".tl,
+        );
+        return;
+      }
+    }
   }
 
   /// Lets the user pick the model for the values being edited: fetch this
@@ -222,12 +282,21 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
         barrierDismissible: false,
       );
       List<String>? models;
+      String? errorMessage;
       try {
         models = await LlmTranslator.fetchModels(
           url: url,
           key: _key.text.trim(),
+          opencodeGo: _kind == LlmProviderKind.opencodeGo,
+          headers:
+              _kind != LlmProviderKind.customScript &&
+                  _kind != LlmProviderKind.publicFree &&
+                  _advancedEnabled
+              ? (_collectHeaders() ?? const {})
+              : const {},
         );
-      } catch (_) {
+      } catch (e) {
+        errorMessage = e is LlmTranslationException ? e.message : null;
         models = null;
       }
       controller.close();
@@ -236,7 +305,12 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
         _showModelPicker(models);
         return;
       }
-      context.showMessage(message: "Failed to fetch model list".tl);
+      final detail = (errorMessage ?? '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      context.showMessage(
+        message: detail.isNotEmpty ? detail : "Failed to fetch model list".tl,
+      );
     }
     _enterModelManually();
   }
@@ -379,14 +453,25 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
       context.showMessage(message: "Select or enter a model".tl);
       return;
     }
+    Map<String, String> headers = const {};
+    if (_advancedEnabled) {
+      final collected = _collectHeaders();
+      if (collected == null) {
+        _reportInvalidHeaders();
+        return;
+      }
+      headers = collected;
+    }
     var provider = LlmProvider(
       id: existing?.id ?? const Uuid().v4(),
       name: _name.text.trim(),
       url: url,
       key: _key.text.trim(),
       model: _model.trim(),
-      kind: LlmProviderKind.openai,
+      kind: _kind,
       script: _script,
+      advancedEnabled: _advancedEnabled,
+      headers: headers,
     );
     context.pop(provider);
   }
@@ -413,12 +498,20 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                     ChoiceChip(
                       label: Text(switch (kind) {
                         LlmProviderKind.openai => "AI model".tl,
+                        LlmProviderKind.opencodeGo =>
+                          "opencodeGO subscription".tl,
                         LlmProviderKind.publicFree => "Google Translate".tl,
                         LlmProviderKind.customScript =>
                           "Custom translation script".tl,
                       }),
                       selected: _kind == kind,
-                      onSelected: (_) => setState(() => _kind = kind),
+                      onSelected: (_) => setState(() {
+                        _kind = kind;
+                        if (kind == LlmProviderKind.opencodeGo &&
+                            !OpenCodeGoUrls.isOpenCodeGoUrl(_url.text)) {
+                          _url.text = OpenCodeGoUrls.officialOpenAiBaseUrl;
+                        }
+                      }),
                     ),
                 ],
               ),
@@ -441,6 +534,17 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                   style: ts.s14.copyWith(color: context.colorScheme.outline),
                 )
               else ...[
+                if (_kind == LlmProviderKind.opencodeGo)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      "opencodeGO requires a stable session header. VeneraMi adds it automatically for each provider and identifies requests with its own User-Agent."
+                          .tl,
+                      style: ts.s14.copyWith(
+                        color: context.colorScheme.outline,
+                      ),
+                    ),
+                  ),
                 if (_kind == LlmProviderKind.customScript) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -533,7 +637,7 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                   controller: _url,
                   decoration: InputDecoration(
                     labelText: "LLM API URL".tl,
-                    hintText: 'https://example.com/v1',
+                    hintText: 'https://opencode.ai/inference/go/openai/v1',
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -584,6 +688,87 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                     child: Text("Enter model manually".tl),
                   ),
                 ),
+                if (_kind == LlmProviderKind.openai ||
+                    _kind == LlmProviderKind.opencodeGo) ...[
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text("AI model advanced settings".tl),
+                    subtitle: Text(
+                      "Off by default. Add custom HTTP headers to model requests."
+                          .tl,
+                    ),
+                    value: _advancedEnabled,
+                    onChanged: (value) {
+                      setState(() {
+                        _advancedEnabled = value;
+                        if (value && _headers.isEmpty) {
+                          _headers.add(_HeaderEntry());
+                        }
+                      });
+                    },
+                  ),
+                  if (_advancedEnabled) ...[
+                    Text(
+                      "Custom request headers".tl,
+                      style: ts.s14.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "Header names are case-insensitive. These headers are sent only to this provider's model requests and model list."
+                          .tl,
+                      style: ts.s14.copyWith(
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < _headers.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          children: [
+                            TextField(
+                              controller: _headers[i].name,
+                              decoration: InputDecoration(
+                                labelText: "Header name".tl,
+                                hintText: "e.g. X-Custom-Header",
+                                border: const OutlineInputBorder(),
+                                isDense: true,
+                                suffixIcon: IconButton(
+                                  tooltip: "Remove".tl,
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    setState(() {
+                                      _headers.removeAt(i).dispose();
+                                    });
+                                  },
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _headers[i].value,
+                              decoration: InputDecoration(
+                                labelText: "Header value".tl,
+                                border: const OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() => _headers.add(_HeaderEntry()));
+                        },
+                        icon: const Icon(Icons.add),
+                        label: Text("Add header".tl),
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ],
           ),
@@ -594,5 +779,21 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
         Button.filled(onPressed: _confirm, child: Text("Save".tl)),
       ],
     );
+  }
+}
+
+/// One editable custom-header row in the provider editor. Controllers live
+/// here so rebuilding the dialog never loses what the user typed.
+class _HeaderEntry {
+  _HeaderEntry([String name = '', String value = ''])
+    : name = TextEditingController(text: name),
+      value = TextEditingController(text: value);
+
+  final TextEditingController name;
+  final TextEditingController value;
+
+  void dispose() {
+    name.dispose();
+    value.dispose();
   }
 }

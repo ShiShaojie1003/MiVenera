@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:venera/foundation/download_network_guard.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/image_translation/opencode_go.dart';
 import 'package:venera/foundation/image_translation/translation_store.dart';
 import 'package:venera/foundation/read_later.dart';
 
@@ -117,6 +118,7 @@ class _App {
   }
 
   Future<void> init() async {
+    OpenCodeGoSessionManager.ensureApplicationSession();
     if (portableStorage == null) {
       cachePath = (await getApplicationCacheDirectory()).path;
       dataPath = (await getApplicationSupportDirectory()).path;

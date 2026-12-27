@@ -8,7 +8,7 @@ const FIELDS = {
   '怎样触发？ / How can we reproduce it?': '打开本地漫画，横屏切回竖屏，每次发生。',
   '你期望的结果 / Expected result': '图片保持比例。',
   '问题分类 / Category': '阅读与翻页 / Reader',
-  'VeneraX 版本 / App version': '3.0.0，Releases 正式版',
+  'VeneraMi 版本 / App version': '3.0.0，Releases 正式版',
   '应用平台 / App platform': 'Android',
   '设备与系统版本 / Device and OS version': 'Pixel 8，Android 15',
 };
@@ -24,7 +24,7 @@ function fixture(text = body()) {
   const comments = [], events = [], writes = [], requests = [], intakeQueries = [], recentIssues = [issue];
   const touch = () => { issue.updated_at = stamp(); };
   const bot = { login: 'github-actions[bot]', type: 'Bot' };
-  const context = { repo: { owner: 'Kyosee', repo: 'VeneraX' }, sha: 'a'.repeat(40), runId: 1, eventName: 'issues', payload: { issue: structuredClone(issue), action: 'opened', sender: { login: 'author', type: 'User' } } };
+  const context = { repo: { owner: 'Kyosee', repo: 'VeneraMi' }, sha: 'a'.repeat(40), runId: 1, eventName: 'issues', payload: { issue: structuredClone(issue), action: 'opened', sender: { login: 'author', type: 'User' } } };
   const api = {
     get: async () => ({ data: structuredClone(issue) }),
     listForRepo: async p => { intakeQueries.push(p); return { data: structuredClone(recentIssues) }; },
@@ -108,8 +108,8 @@ test('ignores bilingual headings for language and fenced headings for parsing', 
   }).replaceAll('\n', '\r\n');
   assert.equal(parseReport(en).zh, false);
   assert.deepEqual(parseReport(en).missing, []);
-  const p = parseReport(body({ '实际发生了什么？ / What happened?': '```\n### VeneraX 版本 / App version\nfake\n```\n图片拉伸' }));
-  assert.equal(p.fields.version, FIELDS['VeneraX 版本 / App version']);
+  const p = parseReport(body({ '实际发生了什么？ / What happened?': '```\n### VeneraMi 版本 / App version\nfake\n```\n图片拉伸' }));
+  assert.equal(p.fields.version, FIELDS['VeneraMi 版本 / App version']);
   assert.equal(parseReport(`${body()}\n### App version\n1.0.0`).duplicate, true);
 });
 
@@ -226,20 +226,20 @@ test('intake counting excludes PRs and old issues; uncertain counts fail closed'
     assert.equal(f.requests.length, 0, mode); assert.equal(managedComment(f.comments).state.calls, 0);
     assert.equal(f.comments.length, 1); assert.ok(f.issue.labels.includes(READY));
   }
-  const incomplete = fixture(body({ 'VeneraX 版本 / App version': '' }));
+  const incomplete = fixture(body({ 'VeneraMi 版本 / App version': '' }));
   await incomplete.go(ENV); assert.equal(incomplete.intakeQueries.length, 0);
 });
 
 test('asks only for clear gaps and accepts unavailable evidence and incidental steps', () => {
-  const p = parseReport(body({ '实际发生了什么？ / What happened?': '_No response_', '怎样触发？ / How can we reproduce it?': '', 'VeneraX 版本 / App version': '最新版' }));
+  const p = parseReport(body({ '实际发生了什么？ / What happened?': '_No response_', '怎样触发？ / How can we reproduce it?': '', 'VeneraMi 版本 / App version': '最新版' }));
   assert.deepEqual(new Set(p.missing), new Set(['actual', 'steps', 'version']));
-  assert.deepEqual(parseReport(body({ 'VeneraX 版本 / App version': '无法启动，安装包已删除，无法确认版本', '怎样触发？ / How can we reproduce it?': '昨天偶发一次，之后未发生' })).missing, []);
+  assert.deepEqual(parseReport(body({ 'VeneraMi 版本 / App version': '无法启动，安装包已删除，无法确认版本', '怎样触发？ / How can we reproduce it?': '昨天偶发一次，之后未发生' })).missing, []);
   const conflict = parseReport(body({ '应用平台 / App platform': 'HarmonyOS', '设备与系统版本 / Device and OS version': 'HarmonyOS 4, APK' }));
   assert.deepEqual(conflict.platforms, []); assert.deepEqual(conflict.missing, ['platform']);
 });
 
 test('rules open one comment; replay is inert; author response leaves waiting even without the version', async () => {
-  const f = fixture(body({ 'VeneraX 版本 / App version': '最新版' }));
+  const f = fixture(body({ 'VeneraMi 版本 / App version': '最新版' }));
   await f.go(ENV);
   assert.equal(f.requests.length, 0); assert.ok(f.issue.labels.includes(WAITING));
   assert.equal(f.comments.length, 1); assert.match(f.comments[0].body, /具体应用版本/);
@@ -430,18 +430,18 @@ test('label changes during a request discard AI output even before timeline even
 
 test('knowledge is bounded, relevant and cites actual inspected files', async () => {
   const p = parseReport(body());
-  const ctx = await knowledge(p, '漫画缓存目录 空间 迁移', 'Kyosee/VeneraX', 'a'.repeat(40));
+  const ctx = await knowledge(p, '漫画缓存目录 空间 迁移', 'ShiShaojie1003/MiVenera', 'a'.repeat(40));
   assert.ok(ctx.policy.includes('协议')); assert.ok(ctx.policy.length <= 1300);
   assert.ok(ctx.documents.length <= 3); assert.ok(ctx.documents.reduce((n, d) => n + d.text.length, 0) <= 3000);
   assert.ok(ctx.documents.some(d => d.text.includes('缓存目录')));
-  assert.ok(ctx.documents.every(d => d.url.startsWith(`https://github.com/Kyosee/VeneraX/blob/${'a'.repeat(40)}/`)));
+  assert.ok(ctx.documents.every(d => d.url.startsWith(`https://github.com/ShiShaojie1003/MiVenera/blob/${'a'.repeat(40)}/`)));
   const prompt = await readFile(new URL('../issue-triage-prompt.md', import.meta.url), 'utf8');
   assert.match(prompt, /GPLv3/); assert.match(prompt, /untrusted/); assert.match(prompt, /optional/);
 });
 
 test('English backup questions retrieve the relevant numbered paragraph instead of a section prefix', async () => {
-  const text = 'Before changing devices, I want to know whether an exported VeneraX app-data backup includes downloaded comic image files. What should I keep separately?';
-  const ctx = await knowledge({ zh: false }, text, 'Kyosee/VeneraX', 'a'.repeat(40));
+  const text = 'Before changing devices, I want to know whether an exported VeneraMi app-data backup includes downloaded comic image files. What should I keep separately?';
+  const ctx = await knowledge({ zh: false }, text, 'ShiShaojie1003/MiVenera', 'a'.repeat(40));
   const backup = ctx.documents.find(d => d.text.includes('An application data backup is not a backup of downloaded images.'));
   assert.ok(backup, 'The actual backup scope must reach the model');
   assert.ok(backup.text.includes('Comic images should be handled separately'));

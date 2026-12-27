@@ -53,7 +53,7 @@ class TrayController with TrayListener, WindowListener {
     if (_iconShown) return;
     // Follow the chosen app-icon preset so the tray matches the window.
     await trayManager.setIcon(LauncherIconService.current.windowsIcoAsset);
-    await trayManager.setToolTip('VeneraX');
+    await trayManager.setToolTip('VeneraMi');
     await trayManager.setContextMenu(_buildMenu());
     _iconShown = true;
   }
@@ -106,7 +106,7 @@ class TrayController with TrayListener, WindowListener {
 
   Menu _buildMenu() => Menu(
         items: [
-          MenuItem(key: _menuShow, label: 'Show VeneraX'.tl),
+          MenuItem(key: _menuShow, label: 'Show VeneraMi'.tl),
           MenuItem.separator(),
           MenuItem(key: _menuQuit, label: 'Exit'.tl),
         ],

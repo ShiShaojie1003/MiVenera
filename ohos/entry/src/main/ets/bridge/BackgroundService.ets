@@ -140,7 +140,7 @@ export class BackgroundService {
             notificationSlotType: notificationManager.SlotType.OTHER_TYPES,
             content: {
               notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-              normal: { title: 'VeneraX', text: status as string }
+              normal: { title: 'VeneraMi', text: status as string }
             }
           });
           if (this.disposed) {
@@ -328,11 +328,11 @@ export class BackgroundService {
         notificationSlotType: notificationManager.SlotType.LIVE_VIEW,
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW,
-          systemLiveView: { typeCode: 8, title: 'VeneraX', text: snapshot.status }
+          systemLiveView: { typeCode: 8, title: 'VeneraMi', text: snapshot.status }
         },
         template: {
           name: 'downloadTemplate',
-          data: { title: 'VeneraX', fileName: snapshot.status, progressValue: snapshot.progress }
+          data: { title: 'VeneraMi', fileName: snapshot.status, progressValue: snapshot.progress }
         }
       };
       // The transfer grant already owns a silent card. Never create another for a quiet sync.
@@ -382,7 +382,7 @@ export class BackgroundService {
       !this.desired.has('pre_translate')) return;
     const generation = ++this.transientGeneration;
     try {
-      const info = backgroundTaskManager.requestSuspendDelay('VeneraX', (): void => {
+      const info = backgroundTaskManager.requestSuspendDelay('VeneraMi', (): void => {
         if (generation === this.transientGeneration) this.expireTranslationGrace();
       });
       if (generation === this.transientGeneration) this.transientId = info.requestId;
@@ -441,7 +441,7 @@ export class BackgroundService {
       notificationSlotType: notificationManager.SlotType.OTHER_TYPES,
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-        normal: { title: 'VeneraX', text: snapshot.status }
+        normal: { title: 'VeneraMi', text: snapshot.status }
       }
     });
     this.ordinaryPublished.set(tag, snapshot);

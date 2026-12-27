@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { syncTracking } from './issue-tracking.mjs';
 
-const repo = { owner: 'Kyosee', repo: 'VeneraX' };
+const repo = { owner: 'Kyosee', repo: 'VeneraMi' };
 const start = '<!-- venerax-tracking:start -->';
 const end = '<!-- venerax-tracking:end -->';
 const report = { number: 501, title: 'OCR 漏字', state: 'open', user: { login: 'reporter' }, body: '' };
 
 function child(number, stateReason, extra = {}) {
   return { number, title: '嵌字', state: stateReason ? 'CLOSED' : 'OPEN', stateReason,
-    labels: { nodes: [] }, repository: { nameWithOwner: 'Kyosee/VeneraX' }, ...extra };
+    labels: { nodes: [] }, repository: { nameWithOwner: 'ShiShaojie1003/MiVenera' }, ...extra };
 }
 
 function fixture(children = []) {

@@ -9,9 +9,9 @@ service or Flutter engine modification is required.
 - Keep all existing full packages and names.
 - `update-manifest.json` identifies optional patches for this release. It is
   uploaded only when at least one patch was produced.
-- `VeneraX-update-OLD-to-NEW-android-ABI.patch` is a standard BSDIFF40 patch of the final,
+- `VeneraMi-update-OLD-to-NEW-android-ABI.patch` is a standard BSDIFF40 patch of the final,
   signed APK. Applying it reproduces the complete published APK byte for byte.
-- `VeneraX-update-OLD-to-NEW-windows-x64.patch` is a ZIP containing `delta.json` and
+- `VeneraMi-update-OLD-to-NEW-windows-x64.patch` is a ZIP containing `delta.json` and
   changed file payloads. Unchanged files are copied from the installed directory;
   changed files are either BSDIFF40 or complete files. The client verifies every
   result, creates a temporary complete ZIP and uses the existing Windows updater.

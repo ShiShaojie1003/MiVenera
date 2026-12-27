@@ -67,7 +67,7 @@ function harness() {
 }
 
 function snapshot(count = 6, kind = 'history') {
-  return JSON.stringify({ kind, locked: false, title: 'Recent reading', emptyText: 'Open VeneraX',
+  return JSON.stringify({ kind, locked: false, title: 'Recent reading', emptyText: 'Open VeneraMi',
     items: Array.from({ length: count }, (_, i) => ({
       id: `book/${i}?one=1&two=2`, type: 41, title: `Book ${i}`, progress: 'Chapter 2 · Page 7',
       coverPath: `/private/reading_widget_covers/cover-${i}.png`, uri: 'https://untrusted.invalid',
@@ -203,7 +203,7 @@ test('a queued privacy change is delivered after an older in-flight update', asy
   const first = h.call(service, 'update', snapshot(1));
   await flush();
   assert.equal(h.updates[0].data.items.length, 1);
-  const masked = h.call(service, 'update', JSON.stringify({ kind: 'history', locked: true, title: 'Recent reading', emptyText: 'Open VeneraX', items: [] }));
+  const masked = h.call(service, 'update', JSON.stringify({ kind: 'history', locked: true, title: 'Recent reading', emptyText: 'Open VeneraMi', items: [] }));
   h.setUpdateHandler(async () => {});
   release();
   await flush();

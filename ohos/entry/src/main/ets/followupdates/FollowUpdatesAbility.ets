@@ -31,13 +31,13 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
     }
     this.activeWorkId = work.workId;
     this.stopping = false;
-    console.info('VeneraX follow scheduler: started');
+    console.info('VeneraMi follow scheduler: started');
     try {
       this.lease = fs.openSync(`${this.context.filesDir}/.follow-scheduler.lock`, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
       try {
         this.lease.tryLock(true);
       } catch (_) {
-        console.info('VeneraX follow scheduler: UI owns data');
+        console.info('VeneraMi follow scheduler: UI owns data');
         this.finish(work);
         return;
       }
@@ -79,12 +79,12 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
         onMethodCall: (call: MethodCall, result: MethodResult): void => {
           if (this.engine !== engine) return;
           if (call.method === 'ready') {
-            console.info('VeneraX follow scheduler: Dart ready');
+            console.info('VeneraMi follow scheduler: Dart ready');
             result.success(this.stopping);
           } else if (call.method === 'stage') {
             const stage: Any = call.argument('stage');
             if (typeof stage === 'string' && FOLLOW_STAGES.includes(stage as string)) {
-              console.info(`VeneraX follow scheduler: ${stage as string}`);
+              console.info(`VeneraMi follow scheduler: ${stage as string}`);
             }
             result.success(null);
           } else if (call.method === 'finished') {
@@ -93,7 +93,7 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
             if (typeof outcome === 'string' && typeof stage === 'string' &&
               ['checked', 'cancelled', 'disabled', 'failed'].includes(outcome as string) &&
               FOLLOW_STAGES.includes(stage as string)) {
-              console.info(`VeneraX follow scheduler: finished ${outcome as string} (${stage as string})`);
+              console.info(`VeneraMi follow scheduler: finished ${outcome as string} (${stage as string})`);
             }
             result.success(null);
             setTimeout((): void => {
@@ -122,7 +122,7 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
         engine.getFlutterLoader().findAppBundlePath(), '', 'followUpdatesBackgroundMain'
       ), [this.context.filesDir, this.context.cacheDir, bundleManager.getBundleInfoForSelfSync(0).versionName]);
     } catch (_) {
-      console.warn('VeneraX follow scheduler: engine unavailable');
+      console.warn('VeneraMi follow scheduler: engine unavailable');
       this.finish(work);
     }
   }
@@ -148,7 +148,7 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
       notificationSlotType: notificationManager.SlotType.OTHER_TYPES,
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-        normal: { title: 'VeneraX', text: status }
+        normal: { title: 'VeneraMi', text: status }
       }
     });
     return true;
@@ -195,7 +195,7 @@ export default class FollowUpdatesAbility extends WorkSchedulerExtensionAbility 
       workScheduler.stopWork(work, false);
     } catch (_) {}
     FollowSchedulerService.rollDailyForward(this.context.filesDir).catch((): void => {
-      console.warn('VeneraX follow scheduler: calendar update unavailable');
+      console.warn('VeneraMi follow scheduler: calendar update unavailable');
     });
   }
 }

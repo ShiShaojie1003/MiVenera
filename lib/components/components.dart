@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:syntax_highlight/syntax_highlight.dart';
 import 'package:venera/foundation/app.dart';
@@ -41,6 +42,7 @@ import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/tags_translation.dart';
 import 'package:venera/utils/translations.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 
 import 'related_sources_dialog.dart';
 

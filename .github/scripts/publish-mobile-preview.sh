@@ -18,20 +18,20 @@ notes="release-notes/$tag"
 [[ -s "$notes.en.md" && -s "$notes.zh-CN.md" ]] || fail "Missing release notes for $tag."
 
 root="$RUNNER_TEMP/mobile-preview"
-assets=("$root/android/VeneraX-$version.apk")
+assets=("$root/android/VeneraMi-$version.apk")
 for abi in arm64-v8a armeabi-v7a x86_64; do
-  assets+=("$root/android/VeneraX-$version-$abi.apk")
+  assets+=("$root/android/VeneraMi-$version-$abi.apk")
 done
 case "$scope" in
   mobile)
-    assets+=("$root/harmonyos/VeneraX-$app_version-harmonyos-unsigned.hap")
+    assets+=("$root/harmonyos/VeneraMi-$app_version-harmonyos-unsigned.hap")
     ;;
   mobile-windows)
-    assets+=("$root/harmonyos/VeneraX-$app_version-harmonyos-unsigned.hap")
-    assets+=("$root/windows/VeneraX-$version-windows-installer.exe" "$root/windows/VeneraX-$version-windows.zip")
+    assets+=("$root/harmonyos/VeneraMi-$app_version-harmonyos-unsigned.hap")
+    assets+=("$root/windows/VeneraMi-$version-windows-installer.exe" "$root/windows/VeneraMi-$version-windows.zip")
     ;;
   android-windows-preview)
-    assets+=("$root/windows/VeneraX-$version-windows-installer.exe" "$root/windows/VeneraX-$version-windows.zip")
+    assets+=("$root/windows/VeneraMi-$version-windows-installer.exe" "$root/windows/VeneraMi-$version-windows.zip")
     ;;
   *) fail "Unknown preview scope: $scope" ;;
 esac

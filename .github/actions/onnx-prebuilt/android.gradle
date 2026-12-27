@@ -6,7 +6,7 @@ if (source) {
         project.repositories.exclusiveContent {
             forRepository {
                 project.repositories.maven {
-                    name = 'VeneraXOnnxRuntime'
+                    name = 'VeneraMiOnnxRuntime'
                     url = new File(source).toURI()
                     metadataSources { mavenPom(); ignoreGradleMetadataRedirection() }
                 }

@@ -172,7 +172,7 @@ class PackageInfo implements MethodCallHandler {
     try {
       const info = bundleManager.getBundleInfoForSelfSync(0);
       result.success(new Map<string, string>([
-        ['appName', 'VeneraX'],
+        ['appName', 'VeneraMi'],
         ['packageName', info.name],
         ['version', info.versionName],
         ['buildNumber', info.versionCode.toString()]

@@ -112,7 +112,7 @@ def main():
                 window = ''
                 while time.monotonic() < deadline:
                     result = subprocess.run(
-                        ['xdotool', 'search', '--onlyvisible', '--name', '^VeneraX$'],
+                        ['xdotool', 'search', '--onlyvisible', '--name', '^VeneraMi$'],
                         text=True, capture_output=True,
                     )
                     if result.returncode == 0:

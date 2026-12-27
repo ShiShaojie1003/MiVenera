@@ -56,7 +56,7 @@ void main() {
       final updates = Directory('${directory.path}/updates')..createSync();
       final old = Directory('${updates.path}/download-old')..createSync();
       File(
-        '${old.path}/VeneraX-1.0.1-windows.zip',
+        '${old.path}/VeneraMi-1.0.1-windows.zip',
       ).writeAsStringSync('package');
       final unrelated = Directory('${updates.path}/keep')..createSync();
       final updater = File('${updates.path}/venera_updater.exe')

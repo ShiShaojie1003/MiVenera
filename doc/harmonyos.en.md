@@ -1,8 +1,8 @@
-# VeneraX HarmonyOS development
+# VeneraMi HarmonyOS development
 
 [中文](harmonyos.md) | English
 
-This guide covers VeneraX HarmonyOS cloud builds, signing, probes, and device validation. Release builds use GitHub-hosted Ubuntu; Windows examples document the existing tool invocations. To install a published package, use the [installation and signing guide](harmonyos-testing.en.md).
+This guide covers VeneraMi HarmonyOS cloud builds, signing, probes, and device validation. Release builds use GitHub-hosted Ubuntu; Windows examples document the existing tool invocations. To install a published package, use the [installation and signing guide](harmonyos-testing.en.md).
 
 This is an experimental adaptation. The complete app can be built as x64 and ARM64 HAPs, while runtime records come from the official x64 phone emulator. ARM64 phone signing, installation and runtime, persistent directory authorization, successful authentication and native PDF rendering still need device validation. The records below are historical validation; editing this guide does not rerun them.
 
@@ -79,13 +79,13 @@ Complete the environment setup first. The following commands reuse `$flutterOhSd
 ### 1. Use an isolated project directory
 
 ```powershell
-git clone https://github.com/Kyosee/VeneraX.git D:/dev/project/venera-harmonyos
+git clone https://github.com/ShiShaojie1003/MiVenera.git D:/dev/project/venera-harmonyos
 Set-Location D:/dev/project/venera-harmonyos
 ```
 
 Enter an existing isolated checkout instead if you have one. Run all later commands from its project root. Both Flutter SDKs write `.dart_tool/package_config.json`, the package graph and generated plugin files, so standard Flutter and OH Flutter need separate project directories; switching only the executable is insufficient.
 
-VeneraX already contains its `ohos/` project. Do not run `flutter create` for this repository. Do not copy `.dart_tool`, `build` or generated plugin configuration from a standard checkout.
+VeneraMi already contains its `ohos/` project. Do not run `flutter create` for this repository. Do not copy `.dart_tool`, `build` or generated plugin configuration from a standard checkout.
 
 ### 2. Build the complete application
 

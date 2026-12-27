@@ -154,7 +154,7 @@ void main() {
       snapshots.every((snapshot) => (snapshot['items'] as List).isEmpty),
       isTrue,
     );
-    expect(latest()['emptyText'], 'Open VeneraX to view comics');
+    expect(latest()['emptyText'], 'Open VeneraMi to view comics');
   });
 
   test(

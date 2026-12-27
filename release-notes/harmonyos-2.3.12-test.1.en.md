@@ -1,7 +1,7 @@
 ## What's Changed
 
 ### Added
-- First VeneraX ARM64 HarmonyOS preview, including the complete app's sources, reading, downloads, history/favorites, backups and sync.
+- First VeneraMi ARM64 HarmonyOS preview, including the complete app's sources, reading, downloads, history/favorites, backups and sync.
 - Add an x64 package for the official x86_64 emulator on Windows; do not install the ARM64 package on an x64 emulator.
 - Export CBZ, PDF, EPUB and comic archives through HarmonyOS system save dialogs.
 

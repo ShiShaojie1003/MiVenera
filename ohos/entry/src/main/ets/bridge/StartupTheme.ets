@@ -9,7 +9,7 @@ export class StartupTheme {
       const saved = store.getSync('theme_mode', 'system');
       if (saved === 'light' || saved === 'dark') mode = saved;
     } catch (_) {
-      console.warn('VeneraX: startup theme preference is unavailable.');
+      console.warn('VeneraMi: startup theme preference is unavailable.');
     }
     AppStorage.setOrCreate('veneraThemeMode', mode);
   }

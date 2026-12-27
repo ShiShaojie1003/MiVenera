@@ -94,15 +94,15 @@ jobs:
           # Rename only the bundle directory: CFBundleExecutable still points at
           # the `venera` binary inside, and the signature covers the contents,
           # not the enclosing folder name.
-          cp -R build/macos/Build/Products/Release/venera.app dist/dmg_contents/VeneraX.app
+          cp -R build/macos/Build/Products/Release/venera.app dist/dmg_contents/VeneraMi.app
           ln -s /Applications dist/dmg_contents/Applications
-          hdiutil create -volname "VeneraX" -srcfolder dist/dmg_contents -ov -format UDZO "dist/VeneraX.dmg"
+          hdiutil create -volname "VeneraMi" -srcfolder dist/dmg_contents -ov -format UDZO "dist/VeneraMi.dmg"
 
       - name: Add version to filename
         run: |
           APP_VERSION=$(grep "version:" pubspec.yaml | cut -d':' -f2 | tr -d ' ')
           mkdir -p result
-          mv dist/VeneraX.dmg result/VeneraX-$APP_VERSION.dmg
+          mv dist/VeneraMi.dmg result/VeneraMi-$APP_VERSION.dmg
 
       # Step 4: Attach and upload artifacts (optional)
       - name: Upload DMG
@@ -139,12 +139,12 @@ jobs:
           mkdir -p build/ios/iphoneos/Payload
           mv build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload
           cd build/ios/iphoneos/
-          zip -r VeneraX-ios.ipa Payload
+          zip -r VeneraMi-ios.ipa Payload
       - name: Add version to filename
         run: |
           APP_VERSION=$(grep "version:" pubspec.yaml | cut -d':' -f2 | tr -d ' ')
           mkdir -p result
-          mv build/ios/iphoneos/VeneraX-ios.ipa result/VeneraX-ios-$APP_VERSION.ipa
+          mv build/ios/iphoneos/VeneraMi-ios.ipa result/VeneraMi-ios-$APP_VERSION.ipa
       - uses: actions/upload-artifact@v7
         with:
           name: ios_build
@@ -214,7 +214,7 @@ jobs:
           toolchain=${libs##*/}
           strip="$ANDROID_HOME/ndk/${toolchain%-api*}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
           version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
-          apk="build/app/outputs/apk/release/VeneraX-$version"
+          apk="build/app/outputs/apk/release/VeneraMi-$version"
           for abi in armeabi-v7a arm64-v8a x86_64; do
             reference="$libs/$abi/librhttp.so"
             for file in "$apk.apk" "$apk-$abi.apk"; do
@@ -237,7 +237,7 @@ jobs:
           version=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)
           version="${version%%+*}"
           test -n "$version" || { echo "Missing version in pubspec.yaml"; exit 1; }
-          current_apk="build/app/outputs/apk/release/VeneraX-${version}.apk"
+          current_apk="build/app/outputs/apk/release/VeneraMi-${version}.apk"
           test -s "$current_apk" || {
             echo "Missing universal APK: $current_apk"
             ls -1 build/app/outputs/apk/release || true
@@ -267,10 +267,10 @@ jobs:
           }
 
           previous_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          previous_apk="previous-apk/VeneraX-${previous_tag#v}.apk"
+          previous_apk="previous-apk/VeneraMi-${previous_tag#v}.apk"
           mkdir -p previous-apk
           gh release download "$previous_tag" \
-            --pattern "VeneraX-${previous_tag#v}.apk" --dir previous-apk
+            --pattern "VeneraMi-${previous_tag#v}.apk" --dir previous-apk
           test -s "$previous_apk" || {
             echo "Missing universal APK in $previous_tag: $previous_apk"
             exit 1
@@ -336,7 +336,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows_build
-          path: build/windows/VeneraX-*
+          path: build/windows/VeneraMi-*
   Build_Linux:
     runs-on: ubuntu-22.04
     if: ${{ !inputs.appimage_run_id && (github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'linux') }}
@@ -380,14 +380,14 @@ jobs:
           for f in build/linux/x64/release/debian/venera_*.deb; do
             [ -e "$f" ] || continue
             n="$(basename "$f")"; n="${n#venera_}"
-            mv "$f" "$(dirname "$f")/VeneraX-${n//_/-}"
+            mv "$f" "$(dirname "$f")/VeneraMi-${n//_/-}"
           done
           # The arch package is produced inside Docker via a bind mount, so it
           # is root-owned (same reason the cleanup above needs sudo).
           for f in build/linux/arch/venera-*.pkg.tar.zst; do
             [ -e "$f" ] || continue
             n="$(basename "$f")"
-            sudo mv "$f" "$(dirname "$f")/VeneraX-${n#venera-}"
+            sudo mv "$f" "$(dirname "$f")/VeneraMi-${n#venera-}"
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -435,7 +435,7 @@ jobs:
           for f in build/linux/x64/release/debian/venera_*.deb; do
             [ -e "$f" ] || continue
             n="$(basename "$f")"; n="${n#venera_}"
-            mv "$f" "$(dirname "$f")/VeneraX-${n//_/-}"
+            mv "$f" "$(dirname "$f")/VeneraMi-${n//_/-}"
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -871,7 +871,7 @@ jobs:
           files=(
             outputs/*.ipa outputs/*.dmg outputs/*.apk outputs/*.zip
             outputs/*.exe outputs/*.deb outputs/*.zst outputs/*.AppImage
-            "outputs/VeneraX-${app_version}-harmonyos-unsigned.hap"
+            "outputs/VeneraMi-${app_version}-harmonyos-unsigned.hap"
           )
           test "${#files[@]}" -gt 0 || { echo "No release assets found"; exit 1; }
           cp -- "${files[@]}" release-assets/
@@ -882,21 +882,21 @@ jobs:
               exit 1
             }
           }
-          require_asset "release-assets/VeneraX-ios-${app_version}.ipa"
-          require_asset "release-assets/VeneraX-${app_version}.dmg"
-          require_asset "release-assets/VeneraX-${version}.apk"
+          require_asset "release-assets/VeneraMi-ios-${app_version}.ipa"
+          require_asset "release-assets/VeneraMi-${app_version}.dmg"
+          require_asset "release-assets/VeneraMi-${version}.apk"
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            require_asset "release-assets/VeneraX-${version}-${abi}.apk"
+            require_asset "release-assets/VeneraMi-${version}-${abi}.apk"
           done
           for arch in amd64 arm64; do
-            require_asset "release-assets/VeneraX-${version}-${arch}.deb"
+            require_asset "release-assets/VeneraMi-${version}-${arch}.deb"
           done
-          require_asset "release-assets/VeneraX-${version}-${app_version##*+}-x86_64.pkg.tar.zst"
-          require_asset "release-assets/VeneraX-${version}-x86_64.AppImage"
-          require_asset "release-assets/VeneraX-${version}-aarch64.AppImage"
-          require_asset "release-assets/VeneraX-${version}-windows.zip"
-          require_asset "release-assets/VeneraX-${version}-windows-installer.exe"
-          require_asset "release-assets/VeneraX-${app_version}-harmonyos-unsigned.hap"
+          require_asset "release-assets/VeneraMi-${version}-${app_version##*+}-x86_64.pkg.tar.zst"
+          require_asset "release-assets/VeneraMi-${version}-x86_64.AppImage"
+          require_asset "release-assets/VeneraMi-${version}-aarch64.AppImage"
+          require_asset "release-assets/VeneraMi-${version}-windows.zip"
+          require_asset "release-assets/VeneraMi-${version}-windows-installer.exe"
+          require_asset "release-assets/VeneraMi-${app_version}-harmonyos-unsigned.hap"
           while IFS= read -r asset; do
             test -s "$asset" || { echo "Empty release asset: $asset"; exit 1; }
           done < <(find release-assets -maxdepth 1 -type f -print)

@@ -309,7 +309,7 @@ class ReadingWidgetService with WidgetsBindingObserver {
                 )
               : '',
           'emptyText': locked
-              ? 'Open VeneraX to view comics'.tl
+              ? 'Open VeneraMi to view comics'.tl
               : switch (kind) {
                   ReadingWidgetKind.history =>
                     'Read a comic to keep your place here.'.tl,

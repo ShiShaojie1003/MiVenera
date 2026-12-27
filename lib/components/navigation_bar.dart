@@ -354,6 +354,89 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
+  /// Miuix top bar that keeps the original 48px single-row geometry.
+  ///
+  /// The Hy-style gradient band matches the reference Miuix theme while the
+  /// title and actions stay on the same baseline as the default style.
+  Widget buildMiuixTop() {
+    final colors = miuix.MiuixTheme.of(context).colors;
+    return Container(
+      height: _kTopBarHeight,
+      width: double.infinity,
+      padding: const EdgeInsets.only(left: 16, right: 16),
+      // Flat HyperOS-style canvas: the content and floating navigation carry
+      // the visual hierarchy, so the header stays quiet on both light/dark.
+      decoration: BoxDecoration(color: colors.surface),
+      child: Row(
+        children: [
+          Expanded(
+            child: miuix.MiuixText(
+              widget.paneItems[currentPage].label,
+              color: colors.onSurface,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          for (final action in widget.paneActions)
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: Tooltip(
+                message: action.label,
+                child: miuix.MiuixIconButton(
+                  minWidth: 40,
+                  minHeight: 40,
+                  backgroundColor: Colors.transparent,
+                  onPressed: action.onTap,
+                  child: Icon(action.icon, size: 22, color: colors.onSurface),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Floating liquid-glass capsule. The caller positions it over the page and
+  /// feeds the sampled content through [_backdrop].
+  Widget buildMiuixBottom(miuix.MiuixBackdrop backdrop) {
+    final colors = miuix.MiuixTheme.of(context).colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final materialColors = context.colorScheme;
+    return miuix.MiuixGlassNavigationBar(
+      backdrop: backdrop,
+      height: 64,
+      selectedIndex: currentPage,
+      onSelect: updatePage,
+      alpha: 0.94,
+      shape: const miuix.MiuixGlassShape(cornerRadius: 999),
+      material: miuix.MiuixGlassMaterials.puredThinGlass(dark),
+      stroke: miuix.MiuixGlassStrokes.forTheme(dark),
+      showStroke: true,
+      shadow: miuix.MiuixGlassShadows.floating,
+      selectedColor: materialColors.onPrimaryContainer,
+      unselectedColor: colors.onSurface,
+      indicatorColor: materialColors.primaryContainer,
+      indicatorPressedColor: materialColors.primaryContainer.withValues(
+        alpha: 0.82,
+      ),
+      items: [
+        for (var i = 0; i < widget.paneItems.length; i++)
+          miuix.MiuixGlassNavigationItem(
+            icon: Icon(
+              i == currentPage
+                  ? widget.paneItems[i].activeIcon
+                  : widget.paneItems[i].icon,
+              size: 24,
+            ),
+            label: i == currentPage ? widget.paneItems[i].label : null,
+            contentDescription: widget.paneItems[i].label,
+          ),
+      ],
+    );
+  }
+
   Widget buildAppLogo({double size = 32}) {
     return ClipOval(
       child: Image.asset(
@@ -368,59 +451,67 @@ class NaviPaneState extends State<NaviPane>
   Widget buildLeft() {
     final value = controller.value;
     const paddingHorizontal = 12.0;
+    final miuixColors = miuix.MiuixTheme.of(context).colors;
     return Material(
+      color: Colors.transparent,
       child: Container(
         width:
             _kFoldedSideBarWidth +
             (_kSideBarWidth - _kFoldedSideBarWidth) * ((value - 2).clamp(0, 1)),
         height: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
         decoration: BoxDecoration(
+          // HyperOS sidebars sit on the same flat canvas as the main pages;
+          // grouped nav rows below provide the surface hierarchy.
+          color: isMiuixStyle ? miuixColors.surface : null,
           border: Border(
             right: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
+              color: isMiuixStyle
+                  ? miuixColors.dividerLine.withValues(alpha: 0.7)
+                  : Theme.of(context).colorScheme.outlineVariant,
               width: 1.0,
             ),
           ),
         ),
-        child: Column(
-          children: [
-            // Align the logo block with the main view's search bar: mirror the
-            // search bar's top margin (8) and height (mobile 52 / desktop 46)
-            // so the logo's vertical center lines up with the search box across
-            // the divider. Keep these in sync with `_SearchBar` in home_page.dart.
-            const SizedBox(height: 8),
-            SizedBox(height: MediaQuery.paddingOf(context).top),
-            SizedBox(
-              height: App.isMobile ? 52 : 46,
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => updatePage(0),
-                  child: value == 3
-                      ? Row(
-                          children: [
-                            const SizedBox(width: 8),
-                            buildAppLogo(),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'VeneraX',
-                              style: TextStyle(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
+          child: Column(
+            children: [
+              // Align the logo block with the main view's search bar: mirror the
+              // search bar's top margin (8) and height (mobile 52 / desktop 46)
+              // so the logo's vertical center lines up with the search box across
+              // the divider. Keep these in sync with `_SearchBar` in home_page.dart.
+              const SizedBox(height: 8),
+              SizedBox(height: MediaQuery.paddingOf(context).top),
+              SizedBox(
+                height: App.isMobile ? 52 : 46,
+                child: miuix.MiuixPressable(
+                  onPressed: () => updatePage(0),
+                  borderRadius: BorderRadius.circular(16),
+                  overlayColor: miuixColors.primary,
+                  feedbackType: miuix.MiuixPressFeedbackType.sink,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: value == 3
+                        ? Row(
+                            children: [
+                              buildAppLogo(),
+                              const SizedBox(width: 10),
+                              miuix.MiuixText(
+                                'VeneraMi',
+                                color: miuixColors.onSurface,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          ],
-                        )
-                      : Center(child: buildAppLogo()),
+                            ],
+                          )
+                        : Center(child: buildAppLogo()),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(child: buildLeftScrollable(value)),
-          ],
+              const SizedBox(height: 8),
+              Expanded(child: buildLeftScrollable(value)),
+            ],
+          ),
         ),
       ),
     );
@@ -435,50 +526,79 @@ class NaviPaneState extends State<NaviPane>
   Widget buildLeftScrollable(double value) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final navItems = List<Widget>.generate(
+          widget.paneItems.length,
+          (index) => _SideNaviWidget(
+            enabled: currentPage == index,
+            entry: widget.paneItems[index],
+            showTitle: value == 3,
+            miuixStyle: isMiuixStyle,
+            onTap: () {
+              updatePage(index);
+            },
+            key: ValueKey(index),
+          ),
+        );
+        final actions = List<Widget>.generate(
+          widget.paneActions.length,
+          (index) => _PaneActionWidget(
+            entry: widget.paneActions[index],
+            showTitle: value == 3,
+            miuixStyle: isMiuixStyle,
+            key: ValueKey(index + widget.paneItems.length),
+          ),
+        );
+        final body = isMiuixStyle
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildSidebarGroup(navItems),
+                  const Spacer(),
+                  if (actions.isNotEmpty) _buildSidebarGroup(actions),
+                  const SizedBox(height: 16),
+                ],
+              )
+            : Column(
+                children: [
+                  ...navItems,
+                  const Spacer(),
+                  ...actions,
+                  const SizedBox(height: 16),
+                ],
+              );
         return SingleChildScrollView(
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Column(
-                children: [
-                  ...List<Widget>.generate(
-                    widget.paneItems.length,
-                    (index) => _SideNaviWidget(
-                      enabled: currentPage == index,
-                      entry: widget.paneItems[index],
-                      showTitle: value == 3,
-                      onTap: () {
-                        updatePage(index);
-                      },
-                      key: ValueKey(index),
-                    ),
-                  ),
-                  const Spacer(),
-                  ...List<Widget>.generate(
-                    widget.paneActions.length,
-                    (index) => _PaneActionWidget(
-                      entry: widget.paneActions[index],
-                      showTitle: value == 3,
-                      key: ValueKey(index + widget.paneItems.length),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
+            child: IntrinsicHeight(child: body),
           ),
         );
       },
     );
   }
+
+  /// One rounded HyperOS-style group for sidebar destinations or actions.
+  Widget _buildSidebarGroup(List<Widget> children) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Column(children: children),
+      ),
+    );
+  }
 }
 
-class _SideNaviWidget extends StatelessWidget {
+class _SideNaviWidget extends StatefulWidget {
   const _SideNaviWidget({
     required this.enabled,
     required this.entry,
     required this.onTap,
     required this.showTitle,
+    required this.miuixStyle,
     super.key,
   });
 
@@ -490,35 +610,101 @@ class _SideNaviWidget extends StatelessWidget {
 
   final bool showTitle;
 
+  final bool miuixStyle;
+
+  @override
+  State<_SideNaviWidget> createState() => _SideNaviWidgetState();
+}
+
+class _SideNaviWidgetState extends State<_SideNaviWidget> {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final icon = Icon(enabled ? entry.activeIcon : entry.icon);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: 38,
-        decoration: BoxDecoration(
-          color: enabled ? colorScheme.primaryContainer : null,
-          borderRadius: BorderRadius.circular(12),
+    final selected = widget.enabled;
+    if (!widget.miuixStyle) {
+      final colorScheme = Theme.of(context).colorScheme;
+      final icon = Icon(selected ? widget.entry.activeIcon : widget.entry.icon);
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 38,
+          decoration: BoxDecoration(
+            color: selected ? colorScheme.primaryContainer : null,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: widget.showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Text(widget.entry.label),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
         ),
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
+      ).paddingVertical(4);
+    }
+    final colors = miuix.MiuixTheme.of(context).colors;
+    final materialColors = Theme.of(context).colorScheme;
+    final foreground = selected
+        ? materialColors.onPrimaryContainer
+        : colors.onSurface;
+    final icon = Icon(
+      selected ? widget.entry.activeIcon : widget.entry.icon,
+      color: foreground,
+      size: 22,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: miuix.MiuixPressable(
+        onPressed: widget.onTap,
+        borderRadius: BorderRadius.circular(999),
+        overlayColor: selected ? colors.onPrimaryContainer : colors.primary,
+        feedbackType: miuix.MiuixPressFeedbackType.sink,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: miuix.MiuixMotion.standardDecelerate,
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? materialColors.primaryContainer
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: widget.showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: miuix.MiuixText(
+                        widget.entry.label,
+                        color: foreground,
+                        fontSize: 15,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
+        ),
       ),
-    ).paddingVertical(4);
+    );
   }
 }
 
-class _PaneActionWidget extends StatelessWidget {
+class _PaneActionWidget extends StatefulWidget {
   const _PaneActionWidget({
     required this.entry,
     required this.showTitle,
+    required this.miuixStyle,
     super.key,
   });
 
@@ -526,23 +712,71 @@ class _PaneActionWidget extends StatelessWidget {
 
   final bool showTitle;
 
+  final bool miuixStyle;
+
+  @override
+  State<_PaneActionWidget> createState() => _PaneActionWidgetState();
+}
+
+class _PaneActionWidgetState extends State<_PaneActionWidget> {
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(entry.icon);
-    return InkWell(
-      onTap: entry.onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: 38,
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
+    if (!widget.miuixStyle) {
+      final icon = Icon(widget.entry.icon);
+      return InkWell(
+        onTap: widget.entry.onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 38,
+          child: widget.showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Text(widget.entry.label),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
+        ),
+      ).paddingVertical(4);
+    }
+    final colors = miuix.MiuixTheme.of(context).colors;
+    final icon = Icon(widget.entry.icon, color: colors.onSurface, size: 22);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: miuix.MiuixPressable(
+        onPressed: widget.entry.onTap,
+        borderRadius: BorderRadius.circular(12),
+        overlayColor: colors.primary,
+        feedbackType: miuix.MiuixPressFeedbackType.sink,
+        child: SizedBox(
+          height: 38,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: widget.showTitle
+                ? Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: miuix.MiuixText(
+                          widget.entry.label,
+                          color: colors.onSurface,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  )
+                : Align(alignment: Alignment.centerLeft, child: icon),
+          ),
+        ),
       ),
-    ).paddingVertical(4);
+    );
   }
 }
 
@@ -788,6 +1022,8 @@ class _NaviMainView extends StatefulWidget {
 class _NaviMainViewState extends State<_NaviMainView> {
   NaviPaneState get state => widget.state;
 
+  final _backdrop = miuix.MiuixLayerBackdrop();
+
   @override
   void initState() {
     state.mainViewUpdateHandler = () {
@@ -799,26 +1035,104 @@ class _NaviMainViewState extends State<_NaviMainView> {
   @override
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
+    // Keep the page slot tight to the main pane width.  The default
+    // AnimatedSwitcher layout is intentionally intrinsic/centered; without
+    // an explicit width constraint a page whose content has a natural max
+    // width can leave a large unused area on wide desktop windows (the home
+    // feed is the most visible example).
+    final rawContent = SizedBox.expand(
+      child: AnimatedSwitcher(
+        duration: _fastAnimationDuration,
+        switchInCurve: miuix.MiuixMotion.standardDecelerate,
+        switchOutCurve: miuix.MiuixMotion.standardDecelerate,
+        transitionBuilder: (child, animation) {
+          final offset = Tween<Offset>(
+            begin: const Offset(0, 0.012),
+            end: Offset.zero,
+          ).animate(animation);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: offset, child: child),
+          );
+        },
+        child: state.buildMainViewContent(),
+      ),
+    );
+
+    if (isMiuixStyle && shouldShowAppBar) {
+      final colors = miuix.MiuixTheme.of(context).colors;
+      final mediaQuery = MediaQuery.of(context);
+      // Reserve the floating bar's footprint through MediaQuery so existing
+      // sliver/list padding keeps the last item reachable, while the page
+      // still draws beneath the translucent bar for the real backdrop blur.
+      final contentMediaQuery = mediaQuery.copyWith(
+        padding: mediaQuery.padding.copyWith(
+          bottom: mediaQuery.padding.bottom + 76,
+        ),
+      );
+      return Column(
+        children: [
+          state.buildMiuixTop().paddingTop(context.padding.top),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: miuix.MiuixLayerBackdropCapture(
+                    backdrop: _backdrop,
+                    child: MediaQuery(
+                      data: contentMediaQuery,
+                      child: ColoredBox(
+                        color: colors.surface,
+                        // Build removePadding from the inner MediaQuery so it
+                        // keeps the extra bottom inset reserved for the
+                        // floating glass bar instead of shadowing it with the
+                        // outer view padding.
+                        child: Builder(
+                          builder: (contentContext) => MediaQuery.removePadding(
+                            context: contentContext,
+                            removeTop: true,
+                            child: rawContent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                      child: Center(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: state.buildMiuixBottom(_backdrop),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final legacyContent = MediaQuery.removePadding(
+      context: context,
+      removeTop: shouldShowAppBar,
+      child: rawContent,
+    );
+
     return Column(
       children: [
         if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: shouldShowAppBar,
-            // Keep the page slot tight to the main pane width.  The default
-            // AnimatedSwitcher layout is intentionally intrinsic/centered;
-            // without an explicit width constraint a page whose content has a
-            // natural max width can leave a large unused area on wide desktop
-            // windows (the home feed is the most visible example).
-            child: SizedBox.expand(
-              child: AnimatedSwitcher(
-                duration: _fastAnimationDuration,
-                child: state.buildMainViewContent(),
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: legacyContent),
         if (shouldShowAppBar)
           state.buildBottom().paddingBottom(context.padding.bottom),
       ],

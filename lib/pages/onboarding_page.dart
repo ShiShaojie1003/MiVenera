@@ -531,7 +531,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     ),
                   ),
                   Text(
-                    'VeneraX',
+                    'VeneraMi',
                     style: TextStyle(
                       fontSize: 10,
                       color: colors.onSurfaceVariant.withValues(alpha: .6),
@@ -741,7 +741,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           const SizedBox(height: 16),
           _note(
             context,
-            'This changes VeneraX only. Your device language stays the same.',
+            'This changes VeneraMi only. Your device language stays the same.',
           ),
         ],
       );

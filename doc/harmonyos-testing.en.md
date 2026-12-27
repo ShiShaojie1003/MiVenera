@@ -1,11 +1,11 @@
-# VeneraX HarmonyOS installation and signing
+# VeneraMi HarmonyOS installation and signing
 
 [中文](harmonyos-testing.md) | English
 
 > [!CAUTION]
-> **VeneraX currently has no official website**
+> **VeneraMi currently has no official website**
 >
-> Beware of fake sites. **Only official source:** [Releases](https://github.com/Kyosee/VeneraX/releases)
+> Beware of fake sites. **Only official source:** [Releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 From `3.0.2-beta.2` onward, HarmonyOS releases include one unsigned ARM64 HAP for phones and tablets. Sign it before installing it on a device.
 
@@ -18,7 +18,7 @@ From `3.0.2-beta.2` onward, HarmonyOS releases include one unsigned ARM64 HAP fo
 
 ## Download and architecture
 
-Open [Releases](https://github.com/Kyosee/VeneraX/releases), choose the version you want and download the file ending in `-harmonyos-unsigned.hap`. Its native libraries are for ARM64 devices. Older releases such as [v3.0.0](https://github.com/Kyosee/VeneraX/releases/tag/v3.0.0) also offered a separate x64 emulator HAP.
+Open [Releases](https://github.com/ShiShaojie1003/MiVenera/releases), choose the version you want and download the file ending in `-harmonyos-unsigned.hap`. Its native libraries are for ARM64 devices. Older releases such as [v3.0.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.0.0) also offered a separate x64 emulator HAP.
 
 Back up before installing. Updating an existing installation requires compatible signing. Uninstalling it can erase your data.
 
@@ -34,7 +34,7 @@ The package declares a minimum of **HarmonyOS 5.0.5 / API 17**. That declaration
 $hdc = 'D:/Program Files/Huawei/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe'
 & $hdc list targets
 $device = 'REPLACE_WITH_DEVICE_ADDRESS'
-$signedHap = 'D:/Downloads/VeneraX-signed.hap'
+$signedHap = 'D:/Downloads/VeneraMi-signed.hap'
 & $hdc -t $device shell uname -m
 & $hdc -t $device install $signedHap
 & $hdc -t $device shell aa start -a EntryAbility -b com.github.kyosee.venera
@@ -57,7 +57,7 @@ The following distinguishes device checks recorded during the port's development
 | Network and WebView | Development checks covered cookies, proxies, certificate rejection and storage isolation, including a fix for manually reconstructed navigation referrers; individual website logins still need testing |
 | Release-build checks | The release workflow checks the ARM64 HAP version, release mode, architecture and required native libraries. Signed installation and runtime still need a physical device |
 | Pending device checks | PDF import/rendering, successful PIN/biometric authentication, persistent directory authorization, real QR recognition, site-specific login and online translation |
-| Known emulator limits | The x64 emulator does not support PDF Kit; its directory picker lacks a completion action; the emulator host has exited unexpectedly without evidence attributing that to VeneraX |
+| Known emulator limits | The x64 emulator does not support PDF Kit; its directory picker lacks a completion action; the emulator host has exited unexpectedly without evidence attributing that to VeneraMi |
 
 ## Report a problem
 

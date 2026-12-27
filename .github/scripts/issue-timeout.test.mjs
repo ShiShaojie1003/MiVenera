@@ -5,7 +5,7 @@ import { MARKER, parseReport, READY, WAITING } from './issue-triage.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = Date.parse('2026-09-01T00:00:00Z');
-const REPO = { owner: 'Kyosee', repo: 'VeneraX' };
+const REPO = { owner: 'Kyosee', repo: 'VeneraMi' };
 const BOT = { login: 'github-actions[bot]', type: 'Bot' };
 const iso = time => new Date(time).toISOString();
 

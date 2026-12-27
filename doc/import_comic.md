@@ -2,7 +2,7 @@
 
 ## Introduction
 
-VeneraX supports importing comics from local files.
+VeneraMi supports importing comics from local files.
 However, the comic files must be in a specific format.
 
 ## Restore Local Downloads
@@ -81,9 +81,9 @@ documents. Images are rendered at up to 144 dpi, with the longest edge capped at
 
 ## Archive
 
-VeneraX supports importing comics from archive files.
+VeneraMi supports importing comics from archive files.
 
-Currently, VeneraX supports the following archive formats:
+Currently, VeneraMi supports the following archive formats:
 - `.cbz`
 - `.cb7`
 - `.zip`

@@ -1,8 +1,8 @@
-# VeneraX Guide
+# VeneraMi Guide
 
-🛑 **VeneraX currently has no official website**
+🛑 **VeneraMi currently has no official website**
 
-Beware of fake sites. **Only official source:** [Releases](https://github.com/Kyosee/VeneraX/releases)
+Beware of fake sites. **Only official source:** [Releases](https://github.com/ShiShaojie1003/MiVenera/releases)
 
 This document covers the setup steps and controls for each feature. If a setting is hard to find, use the search box at the top of the settings page.
 
@@ -54,9 +54,9 @@ To hide covers on Home, tap **Edit Home** to the right of the search bar. Turn o
 
 Open **Settings → About & help → Version and updates → Changelog** to see what changed in the installed version. Select the version at the top to read notes for earlier stable releases, even offline. The link in the top right opens all releases on GitHub and requires an internet connection.
 
-After a crash, reopen VeneraX and select **View** in the startup notice or open **Settings → About & help → Diagnostics & debugging → Crashes & unexpected exits**. Choose a report by time, review the redacted preview, then copy, save or share it where supported. If the system did not record the exit time, the list shows the last observation. A memory warning is only a clue. To inspect the current session, open **Export diagnostic report** and select **This run**.
+After a crash, reopen VeneraMi and select **View** in the startup notice or open **Settings → About & help → Diagnostics & debugging → Crashes & unexpected exits**. Choose a report by time, review the redacted preview, then copy, save or share it where supported. If the system did not record the exit time, the list shows the last observation. A memory warning is only a clue. To inspect the current session, open **Export diagnostic report** and select **This run**.
 
-While the app is in use, it checks memory, image cache, reading page and task counts every 5 seconds and records changes over the last 60 seconds. Turn on **Detailed diagnostics** before reproducing an issue to sample every second for 10 minutes. The latest 5 reports stay on this device. You can delete one or clear them all. VeneraX does not upload reports automatically or sync them with WebDAV. Check for private details such as book titles in error messages before sharing.
+While the app is in use, it checks memory, image cache, reading page and task counts every 5 seconds and records changes over the last 60 seconds. Turn on **Detailed diagnostics** before reproducing an issue to sample every second for 10 minutes. The latest 5 reports stay on this device. You can delete one or clear them all. VeneraMi does not upload reports automatically or sync them with WebDAV. Check for private details such as book titles in error messages before sharing.
 
 While reading on desktop, press `F8` to turn AI translation on or off for the current comic and compare it with the original. Change or clear the binding in "Privacy & device → Keyboard shortcuts → Toggle AI translation". If you previously assigned `F8` to another action, that binding is preserved; choose another key for translation. When setup is incomplete, enabling translation follows your existing translation-guide preference.
 
@@ -380,7 +380,7 @@ Windows x64 offers optional DirectML and CUDA packages. Linux x64 offers CUDA. I
 
 One package is enough. DirectML is Microsoft's GPU acceleration interface for Windows. It works with compatible DirectX 12 graphics from NVIDIA, AMD or Intel, including integrated graphics. Try DirectML first on Windows if you don't have CUDA installed. It requires neither CUDA nor cuDNN.
 
-CUDA is an option if you already have a compatible NVIDIA GPU and driver, CUDA 12.x and cuDNN 9.x. If a package is installed but unavailable, check the hardware, drivers and runtime libraries, then restart VeneraX.
+CUDA is an option if you already have a compatible NVIDIA GPU and driver, CUDA 12.x and cuDNN 9.x. If a package is installed but unavailable, check the hardware, drivers and runtime libraries, then restart VeneraMi.
 
 Changing the pre-translation batch size or concurrency switches Performance mode to Custom. Changing Local OCR acceleration preserves the performance mode. Each text line is erased using a tight region and the translated text is kept inside its own area, reducing damage to characters and backgrounds. Complex artwork, very long sentences and unusual layouts can still need a retry or the Color patch fallback.
 
@@ -396,7 +396,7 @@ Two things must stay in the prompt or the feature stops working. First, ask the 
 ### Things to know
 
 - Marked experimental: recognition and translation can both fail, most visibly on long text and unusual layouts.
-- VeneraX uses Manga OCR for horizontal and vertical Japanese manga text. The initial download includes an encoder, a decoder and a vocabulary, totaling about 460 MB.
+- VeneraMi uses Manga OCR for horizontal and vertical Japanese manga text. The initial download includes an encoder, a decoder and a vocabulary, totaling about 460 MB.
 - Inference is CPU-only, so pre-translating on mobile causes noticeable heat and battery drain. Run it while charging.
 
 ## Import local comics
@@ -407,13 +407,13 @@ On iPhone and iPad, **Import files** also lets you select multiple PDFs or comic
 
 ## Portable mode on Windows
 
-Go to **Settings → Downloads & storage → Storage locations → Portable mode**. This option is off by default. When on, VeneraX stores settings, comic sources, favorites, reading progress, OCR models and default downloads and cache in `UserData` inside the app folder. Custom download and cache folders outside the app folder stay where they are. Check those paths after switching computers.
+Go to **Settings → Downloads & storage → Storage locations → Portable mode**. This option is off by default. When on, VeneraMi stores settings, comic sources, favorites, reading progress, OCR models and default downloads and cache in `UserData` inside the app folder. Custom download and cache folders outside the app folder stay where they are. Check those paths after switching computers.
 
 1. The first time you turn it on, choose **Copy existing data** to keep your reading progress. **Start fresh** creates an empty portable profile and keeps your original data in the system folder.
-2. Quit all copies of VeneraX, including any in the system tray, then reopen the app. If you chose to copy your data, confirm on the original computer. The app shows progress and opens the main screen after verifying the copy.
-3. If copying stops or fails, check free space and write access to the app folder. When you reopen VeneraX, you can retry or continue using the original data in the system folder.
+2. Quit all copies of VeneraMi, including any in the system tray, then reopen the app. If you chose to copy your data, confirm on the original computer. The app shows progress and opens the main screen after verifying the copy.
+3. If copying stops or fails, check free space and write access to the app folder. When you reopen VeneraMi, you can retry or continue using the original data in the system folder.
 
-**Before moving to another computer**, check your data in portable mode. Fully quit VeneraX and copy the entire app folder. VeneraX recognizes portable mode automatically. The folder may contain sign-in details and API keys. Keep it in a trusted location.
+**Before moving to another computer**, check your data in portable mode. Fully quit VeneraMi and copy the entire app folder. VeneraMi recognizes portable mode automatically. The folder may contain sign-in details and API keys. Keep it in a trusted location.
 
 Copying keeps your WebDAV settings. Both copies may sync with the same cloud backup or use the same custom folders. For independent profiles, choose **Start fresh** and set up separate sync and storage locations.
 

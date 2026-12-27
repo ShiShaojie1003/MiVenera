@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/theme/miuix/miuix_page_transitions.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 
 const double _kBackGestureWidth = 20.0;
 const int _kMaxDroppedSwipePageForwardAnimationTime = 800;
@@ -100,7 +102,14 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   Widget buildContent(BuildContext context);
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 240);
+  Duration get transitionDuration => isMiuixStyle
+      ? const Duration(milliseconds: 420)
+      : const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => isMiuixStyle
+      ? const Duration(milliseconds: 360)
+      : const Duration(milliseconds: 240);
 
   @override
   Color? get barrierColor => null;
@@ -204,7 +213,10 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
     Widget child,
   ) {
     PageTransitionsBuilder builder;
-    if (App.isAndroid) {
+    if (isMiuixStyle) {
+      // Miuix uses its own side-push navigation animation on every platform.
+      builder = const MiuixPageTransitionsBuilder();
+    } else if (App.isAndroid) {
       // #194: some systems force the back gesture on with no animation of
       // their own, so a page that tracks the drag looks out of place. Off keeps
       // the same fade the predictive builder already uses for non-gesture pops,

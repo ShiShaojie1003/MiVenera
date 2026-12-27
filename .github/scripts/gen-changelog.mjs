@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 // build or a pre-release never shows up. Regenerated in full each run, so a
 // missed run heals itself on the next release.
 
-const REPO_URL = 'https://github.com/Kyosee/VeneraX';
+const REPO_URL = 'https://github.com/ShiShaojie1003/MiVenera';
 
 export const LANGS = {
   'zh-CN': {

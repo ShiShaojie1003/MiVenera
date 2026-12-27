@@ -82,7 +82,7 @@ try {
     }
     if ($app.bundleName -ne 'com.github.kyosee.venera' -or
         $app.debug -ne $false -or $app.buildMode -ne 'release') {
-        throw 'Expected the VeneraX release application in the HAP.'
+        throw 'Expected the VeneraMi release application in the HAP.'
     }
     $abis = @($archive.Entries.FullName | ForEach-Object {
         if ($_ -match '^libs/([^/]+)/[^/]+\.so$') { $Matches[1] }
@@ -99,6 +99,6 @@ try {
 } finally {
     $archive.Dispose()
 }
-$filename = "VeneraX-$appVersion-harmonyos-unsigned.hap"
+$filename = "VeneraMi-$appVersion-harmonyos-unsigned.hap"
 Copy-Item -LiteralPath $builtHap -Destination (Join-Path $OutputDirectory $filename)
 Write-Host "Verified $filename (release, arm64-v8a)."

@@ -63,6 +63,7 @@ class PageTranslationPipeline {
     Map<String, String> glossary = const {},
     bool dialogueOnly = false,
     List<TranslatedRegion> previous = const [],
+    String? sessionKey,
   }) async {
     var ocr = await ocrPage(
       imageBytes,
@@ -79,6 +80,7 @@ class PageTranslationPipeline {
       targetLang,
       glossary: glossary,
       sourceLang: sourceLang,
+      sessionKey: sessionKey,
     );
     var regions = [
       ...ocr.ready,

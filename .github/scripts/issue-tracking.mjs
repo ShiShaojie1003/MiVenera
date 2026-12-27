@@ -87,7 +87,7 @@ async function reports(github, context) {
 export async function syncTracking({ github, context, suggestion, dryRun = true }) {
   const { repo, payload } = context;
   const repository = `${repo.owner}/${repo.repo}`;
-  if (repository !== 'Kyosee/VeneraX') return [];
+  if (repository !== 'ShiShaojie1003/MiVenera') return [];
   const candidates = await reports(github, context);
   const byTopic = new Map();
   for (const issue of candidates) {

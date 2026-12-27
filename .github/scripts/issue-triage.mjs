@@ -19,7 +19,7 @@ const FIELDS = {
   steps: ['怎样触发？ / How can we reproduce it?', '怎样触发？', 'How can we reproduce it?', '复现步骤 / Steps to reproduce'],
   expected: ['你期望的结果 / Expected result', '你期望的结果', 'Expected result', '预期行为 / Expected behavior'],
   category: ['问题分类 / Category', '问题分类', 'Category', '问题类型 / Issue type'],
-  version: ['VeneraX 版本 / App version', 'VeneraX 版本', 'App version', '应用版本 / App version'],
+  version: ['VeneraMi 版本 / App version', 'VeneraMi 版本', 'App version', '应用版本 / App version'],
   platform: ['应用平台 / App platform', '应用平台', 'App platform', '平台 / Platform', '适用平台（选填） / Relevant platforms (optional)'],
   environment: ['设备与系统版本 / Device and OS version', '设备与系统版本', 'Device and OS version', '设备与系统 / Device and OS'],
   inconvenience: ['现在有什么不方便？ / What is inconvenient today?', '现在有什么不方便？', 'What is inconvenient today?'],
@@ -181,12 +181,12 @@ export async function knowledge(report, text, repo, ref, root = ROOT) {
   const guidePath = report.zh ? 'doc/guide.zh.md' : 'doc/guide.en.md';
   // Select excerpts locally; no embeddings or extra model call is needed.
   const tokens = [...new Set((text.toLowerCase().match(/[a-z][a-z0-9-]{2,}|\p{Script=Han}{2,}/gu) ?? []).flatMap(t => /\p{Script=Han}/u.test(t) ? Array.from({ length: t.length - 1 }, (_, i) => t.slice(i, i + 2)) : [t]))]
-    .filter(t => !/^(?:the|and|for|from|with|that|this|what|when|where|which|whether|how|have|has|had|was|were|are|does|not|but|can|could|should|would|want|know|before|after|yet|anything|something|venerax)$/.test(t)).slice(0, 120);
+    .filter(t => !/^(?:the|and|for|from|with|that|this|what|when|where|which|whether|how|have|has|had|was|were|are|does|not|but|can|could|should|would|want|know|before|after|yet|anything|something|venerami)$/.test(t)).slice(0, 120);
   const items = [...blocks(guide, guidePath, repo, ref), ...blocks(readme, readmePath, repo, ref, true)];
   const ranked = items.map(b => ({ ...b, score: tokens.reduce((n, t) => n + (b.text.toLowerCase().includes(t) ? 1 : 0) + (b.heading.toLowerCase().includes(t) ? 2 : 0), 0) }))
     .filter(b => b.score > 0 && !/目录|Contents|Star History|致谢|Acknowledg/i.test(b.heading))
     .sort((a, b) => b.score - a.score);
-  const agreement = readme.match(/## VeneraX (?:用户协议与免责声明|User Agreement and Disclaimer)([\s\S]*?)(?=\n## |$)/)?.[0] ?? '';
+  const agreement = readme.match(/## VeneraMi (?:用户协议与免责声明|User Agreement and Disclaimer)([\s\S]*?)(?=\n## |$)/)?.[0] ?? '';
   const policy = blocks(agreement, readmePath, repo, ref)
     .filter(b => /用户协议|User Agreement|重要说明|Important|隐私|Privacy|问题反馈|Feedback|许可|Licens/i.test(b.heading))
     .slice(0, 4).map(b => b.text.slice(0, 325)).join('\n').slice(0, 1300);

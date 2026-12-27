@@ -1,6 +1,6 @@
 # Locally maintained dependencies
 
-These packages are part of VeneraX's source tree. Keep their public package
+These packages are part of VeneraMi's source tree. Keep their public package
 names, upstream notices and licenses. App-specific fixes and regression tests
 can be reviewed with the application that uses them.
 
@@ -16,7 +16,7 @@ are Dart-only and use the same source on standard Flutter and Flutter OH.
 
 The list package's legacy widget tests target upstream APIs removed by the
 existing fork (including scroll offset controllers), so only its compatible
-positioned-list tests are included. VeneraX's continuous-reader tests cover the
+positioned-list tests are included. VeneraMi's continuous-reader tests cover the
 fork's public widget integration. PhotoView tests use the app's Flutter test SDK.
 
 Local PhotoView fixes retain resolved images when their stream is unchanged,

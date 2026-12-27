@@ -274,7 +274,7 @@ private extension ReadingWidgetKind {
     }
 
     func emptyText(locked: Bool) -> String {
-        if locked { return NSLocalizedString("Open VeneraX to view this widget", comment: "Locked widget") }
-        return NSLocalizedString("Open VeneraX to update this widget", comment: "Empty widget")
+        if locked { return NSLocalizedString("Open VeneraMi to view this widget", comment: "Locked widget") }
+        return NSLocalizedString("Open VeneraMi to update this widget", comment: "Empty widget")
     }
 }

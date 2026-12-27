@@ -68,7 +68,7 @@ class _DataSyncSettingsState extends State<DataSyncSettings> {
       context,
       title: 'Importing backup'.tl,
       description:
-          'You can keep using VeneraX while the import runs in the background.'
+          'You can keep using VeneraMi while the import runs in the background.'
               .tl,
       withProgress: true,
       showPercentage: false,

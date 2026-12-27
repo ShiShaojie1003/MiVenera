@@ -90,7 +90,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.kyosee.venera"
+        // VeneraMi 与原版 VeneraX 分开安装、并行运行：applicationId 必须不同。
+        // namespace 仅决定源码/R 类包名，保持原值不影响安装隔离。
+        applicationId = "io.github.shishaojie.venerami"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdk = flutter.minSdkVersion
@@ -123,13 +125,13 @@ android {
             def abi = output.getFilter(com.android.build.OutputFile.ABI)
             if (variant.buildType.name == "release") {
                 if (abi != null) {
-                    outputFileName = "VeneraX-${variant.versionName}-${abi}.apk"
+                    outputFileName = "VeneraMi-${variant.versionName}-${abi}.apk"
                     def abiVersionCode = project.ext.abiCodes.get(abi)
                     if (abiVersionCode != null) {
                         versionCodeOverride = variant.versionCode * 10 + abiVersionCode
                     }
                 } else {
-                    outputFileName = "VeneraX-${variant.versionName}.apk"
+                    outputFileName = "VeneraMi-${variant.versionName}.apk"
                     versionCodeOverride = variant.versionCode * 10
                 }
             } else if (variant.buildType.name == "debug") {
