@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
@@ -14,7 +16,11 @@ import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
-Widget _miuixNaviApp(ThemeData theme) {
+Widget _miuixNaviApp(
+  ThemeData theme, {
+  List<PaneActionEntry> paneActions = const [],
+  Widget Function(int page)? pageBuilder,
+}) {
   return MaterialApp(
     theme: theme,
     builder: (context, child) => miuix.MiuixTheme(
@@ -51,12 +57,14 @@ Widget _miuixNaviApp(ThemeData theme) {
           activeIcon: Icons.category,
         ),
       ],
-      paneActions: const [],
-      pageBuilder: (page) => ColoredBox(
-        key: ValueKey('page-$page'),
-        color: Colors.white,
-        child: Center(child: Text('Page $page')),
-      ),
+      paneActions: paneActions,
+      pageBuilder:
+          pageBuilder ??
+          (page) => ColoredBox(
+            key: ValueKey('page-$page'),
+            color: Colors.white,
+            child: Center(child: Text('Page $page')),
+          ),
       observer: NaviObserver(),
       navigatorKey: GlobalKey<NavigatorState>(),
     ),
@@ -231,17 +239,27 @@ void main() {
     expect(rect.bottom, closeTo(800 - 12, 0.5));
     expect(rect.width, lessThanOrEqualTo(440));
 
-    // The capsule is overlaid on the content instead of reserving a 64px
-    // Column slot, so the page extends beneath it.
-    expect(captureRect.top, 48);
+    // Both the gradient-blur top bar and the floating capsule are overlaid on
+    // the content instead of reserving Column slots, so the page spans the
+    // whole pane and scrolls beneath both.
+    expect(find.byType(MiuixGradientTopBar), findsOneWidget);
+    expect(captureRect.top, 0);
     expect(captureRect.bottom, 800);
     expect(pageRect.top, captureRect.top);
     expect(pageRect.bottom, captureRect.bottom);
-    expect(pageRect.height, 800 - 48);
+    expect(pageRect.height, 800);
     expect(rect.top, greaterThan(pageRect.top));
     expect(rect.bottom, lessThanOrEqualTo(pageRect.bottom));
     expect(find.text('Page 0'), findsOneWidget);
     expect(find.text('Page 1'), findsNothing);
+
+    // Pages still receive the bar footprint through MediaQuery so their first
+    // scrollable item starts below the gradient-blur top bar.
+    expect(
+      MediaQuery.paddingOf(pageContext).top,
+      MiuixGradientBarDefaults.barHeight,
+      reason: 'content MediaQuery must reserve the top bar footprint',
+    );
 
     // Scrollable pages must be told to keep their last item above the floating
     // capsule: the page's effective bottom padding includes the bar footprint.
@@ -271,6 +289,12 @@ void main() {
       ).bottom,
       greaterThanOrEqualTo(76),
     );
+    expect(
+      MediaQuery.paddingOf(
+        tester.element(find.byKey(const ValueKey('page-1'))),
+      ).top,
+      MiuixGradientBarDefaults.barHeight,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -299,8 +323,129 @@ void main() {
     );
     expect(captureRect.left, 0);
     expect(captureRect.right, 600);
-    expect(captureRect.top, 48);
+    expect(captureRect.top, 0);
     expect(captureRect.bottom, 800);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Miuix top bar is a fading blur band under the status bar', (
+    tester,
+  ) async {
+    appdata.settings[kSystemStyleKey] = 'miuix';
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+
+    var pageTaps = 0;
+    var actionTaps = 0;
+    await tester.pumpWidget(
+      _miuixNaviApp(
+        miuixTheme(),
+        paneActions: [
+          PaneActionEntry(
+            label: 'Search',
+            icon: Icons.search,
+            onTap: () => actionTaps++,
+          ),
+        ],
+        pageBuilder: (page) => GestureDetector(
+          key: ValueKey('page-$page'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => pageTaps++,
+          child: const SizedBox.expand(child: ColoredBox(color: Colors.white)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const barHeight = MiuixGradientBarDefaults.barHeight;
+    const overhang = MiuixGradientBarDefaults.overhang;
+    final topBar = find.byType(MiuixGradientTopBar);
+    expect(topBar, findsOneWidget);
+    final topBarRect = tester.getRect(topBar);
+    // The band starts at the very top: status bar + bar row + fade overhang.
+    expect(topBarRect.top, 0);
+    expect(topBarRect.left, 0);
+    expect(topBarRect.right, 400);
+    expect(topBarRect.height, closeTo(24 + barHeight + overhang, 0.5));
+
+    // Title and actions stay clear, vertically centered in the bar row below
+    // the status bar.
+    final title = find.descendant(of: topBar, matching: find.text('Home'));
+    expect(title, findsOneWidget);
+    final titleRect = tester.getRect(title);
+    expect(titleRect.top, greaterThanOrEqualTo(24));
+    expect(titleRect.center.dy, closeTo(24 + barHeight / 2, 2));
+    expect(
+      find.descendant(of: topBar, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
+
+    // The page fills the pane and reads the status bar plus the bar row as its
+    // top inset, so its first item is never covered by the bar.
+    final pageRect = tester.getRect(find.byKey(const ValueKey('page-0')));
+    expect(pageRect.top, 0);
+    expect(pageRect.height, 800);
+    expect(
+      MediaQuery.paddingOf(
+        tester.element(find.byKey(const ValueKey('page-0'))),
+      ).top,
+      closeTo(24 + barHeight, 0.5),
+    );
+
+    final backdrop = find.byType(MiuixGradientBarBackdrop);
+    expect(backdrop, findsOneWidget);
+    final filter = tester.widget<BackdropFilter>(
+      find.descendant(of: backdrop, matching: find.byType(BackdropFilter)),
+    );
+    expect(
+      filter.filter,
+      ui.ImageFilter.blur(
+        sigmaX: MiuixGradientBarDefaults.blurSigma,
+        sigmaY: MiuixGradientBarDefaults.blurSigma,
+        tileMode: ui.TileMode.mirror,
+      ),
+    );
+    final mask = tester.widget<ShaderMask>(
+      find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
+    );
+    expect(mask.blendMode, BlendMode.dstIn);
+    expect(MiuixGradientBarDefaults.blurMask.stops, [0, .55, 1]);
+    expect(MiuixGradientBarDefaults.blurMask.colors.first.a, 1);
+    expect(MiuixGradientBarDefaults.blurMask.colors.last.a, 0);
+    final tint =
+        tester
+                .widget<DecoratedBox>(
+                  find.descendant(
+                    of: backdrop,
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .decoration
+            as BoxDecoration;
+    final gradient = tint.gradient! as LinearGradient;
+    expect(gradient.stops, [0, .45, .58, .72, .86, 1]);
+    expect(
+      gradient.colors.first.a,
+      closeTo(MiuixGradientBarDefaults.tintAlpha, .001),
+    );
+    expect(gradient.colors.last.a, 0);
+
+    // Only actions take touches from the overlay: taps on the title and on the
+    // fade overhang below the bar row reach the page instead.
+    await tester.tapAt(tester.getCenter(title));
+    await tester.pump();
+    expect(pageTaps, 1);
+    await tester.tapAt(const Offset(200, 24 + barHeight + overhang / 2));
+    await tester.pump();
+    expect(pageTaps, 2);
+    await tester.tap(
+      find.descendant(of: topBar, matching: find.byIcon(Icons.search)),
+    );
+    await tester.pumpAndSettle();
+    expect(actionTaps, 1);
+    expect(pageTaps, 2);
     expect(tester.takeException(), isNull);
   });
 

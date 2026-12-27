@@ -1,12 +1,12 @@
 # 发布前检查清单
 
 > 范围：本仓库当前 Flutter 应用（VeneraMi）。每项均对应仓库中真实存在的命令、文件或设置；未验证项如实标注。
-> 写作时基线：`pubspec.yaml` version `3.1.2+276`；Android `applicationId = io.github.shishaojie.venerami`、`namespace = io.github.kyosee.venera`；发布签名配置见 `android/app/build.gradle`。版本号发布前请再次确认。
+> 写作时基线：`pubspec.yaml` version `3.1.3+277`；Android `applicationId = io.github.shishaojie.venerami`、`namespace = io.github.kyosee.venera`；发布签名配置见 `android/app/build.gradle`。版本号发布前请再次确认。
 
 ## 1. 代码与版本冻结
 
 - [ ] 确认 `lib/`、`test/`、`android/`、`pubspec.yaml` 没有未提交的调试改动；`git status` 与 `git diff` 已审阅。
-- [ ] 确认 `pubspec.yaml` 的 `version` 已按发布计划递增（当前基线 `3.1.2+276`，`versionName=3.1.2`、`versionCode=276` 由 Flutter 构建写入 `local.properties` 再传给 Gradle）。
+- [ ] 确认 `pubspec.yaml` 的 `version` 已按发布计划递增（当前基线 `3.1.3+277`，`versionName=3.1.3`、`versionCode=277` 由 Flutter 构建写入 `local.properties` 再传给 Gradle）。
 - [ ] 确认 `android/app/src/main/AndroidManifest.xml` 的 `android:label` 为 `VeneraMi`。
 - [ ] 确认 `flutter_miuix` 依赖版本与 `.toolchain/pub-cache` 中锁定版本一致（`pubspec.yaml` / `pubspec.lock`），CI 与本地使用同一 SDK。
 - [ ] 文档已更新：`docs/design-system.md`、`docs/animation-spec.md`、`docs/opencode-go.md`、`docs/performance-guide.md`、`docs/migration-guide.md`、`docs/testing-guide.md`、`docs/release-checklist.md` 与当前代码一致（`docs/` 目前被 `.gitignore` 忽略，提交文档需 `git add -f docs`）。
@@ -36,6 +36,7 @@
 ```
 
 - [ ] 预期：`miuix_theme_test.dart` 6 个用例、`miuix_hyperos_layout_test.dart` 3 个用例、`opencode_go_test.dart` 35 个用例；`settings_redesign_layout_test.dart` 由尺寸/平台/分类循环生成大量用例。**最终复跑** `.toolchain/final-tests.log` 记录 `+85: All tests passed!`（2026-12-27 23:27，四个重点文件）；发布前仍建议全量复跑。
+- [x] **2026-12-28 v3.1.3 回归**：13 个重点测试文件（含新增 `reader_miuix_chrome_test.dart`、`reader_settings_miuix_glass_test.dart`）结果 `+142: All tests passed!`；15 个变更 Dart/测试文件经 `dart analyze` 返回 `No issues found!`（日志 `.toolchain/analyze-3.1.3.log`）。全量 290+ 个测试文件未在发布前完整运行。
 - [ ] 重点回归测试（与迁移/性能相关，建议一并跑）：`data_sync_version_test.dart`、`data_sync_cadence_test.dart`、`webdav_backup_settings_test.dart`、`translation_performance_config_test.dart`、`translation_worker_policy_test.dart`、`translation_acceleration_test.dart`、`gallery_reader_loading_test.dart`。
 - [ ] 测试日志中无被忽略的 skip/永远不执行用例；测试数量未因改动意外减少。
 
@@ -58,10 +59,10 @@
 & $flutter build apk --release *> .toolchain/build-release.log
 ```
 
-- [x] 命令成功结束（2026-12-28 00:10，日志 `.toolchain/release-build-mirror.log`，`BUILD_EXIT=0`，Gradle 约 298.9 秒）。**本次成功构建的复现条件**：使用 `C:\Users\shish\.rustup\toolchains\stable-x86_64-pc-windows-gnu`（`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu`，该工具链自带三个 Android target），`ANDROID_HOME/ANDROID_SDK_ROOT=C:\Android\Sdk`，`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`（首次未用镜像时下载 Flutter engine jar 被 `Connection reset` 失败）。**注意**：构建日志中 Cargokit 仍尝试执行 `rustup toolchain install 1.95` 并因 `C:\Users\shish\.rustup\tmp` 权限报错，但 Gradle 返回 0；本次 APK 打包的 `librhttp.so` 是此前 12-26 的缓存产物（本次 UI 改动不涉及 Rust 源码）。正式发布前建议在可写 Rust 1.95 环境清理 native 缓存并重建一次。
-- [x] 主产物存在：`build/app/outputs/flutter-apk/app-release.apk`（99,970,052 字节，约 95.3MB，2026-12-28 00:10）；`apksigner verify --print-certs` 通过，V2 证书 `CN=VeneraMi Local Build, OU=Local, O=VeneraMi, L=Local, ST=Local, C=CN`，SHA-256 `85dfebfcf9b33889ef987a058790ef7faa7b36e4504dc7f4832f87dda698db92`；`aapt2 dump badging` 显示 `io.github.shishaojie.venerami`、`versionCode=2760`、`versionName=3.1.2`；APK SHA-256 `03D354EDA73752F125FC1A5F1D8ADAC8A8A1291CCE8221307AF7117C49520298`。
-- [ ] 构建同时可能产出按 ABI 拆分的 `app-arm64-v8a-release.apk`、`app-armeabi-v7a-release.apk`、`app-x86_64-release.apk` 及 `app-release.apk.sha1`（编号见 `build.gradle` 的 `outputFileName` 逻辑；发布附件以实际产物为准，不要误传旧文件）。
-- [ ] 确认 APK 使用 release 签名而非 debug：可用 `apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk`（Android SDK build-tools 工具）或与预期证书指纹比对；`app-release.apk.sha1` 可用于校验上传完整性。
+- [x] 命令成功结束（v3.1.3 最终构建：2026-12-28 06:28，日志 `.toolchain/release-build-3.1.3-final.log`，`BUILD_EXIT=0`，Gradle 约 1445.5 秒）。**本次成功构建的复现条件**：使用 `C:\Users\shish\.rustup\toolchains\stable-x86_64-pc-windows-gnu`（`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu`，该工具链自带三个 Android target），`ANDROID_HOME/ANDROID_SDK_ROOT=C:\Android\Sdk`，`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`（首次未用镜像时下载 Flutter engine jar 被 `Connection reset` 失败）。**注意**：构建日志中 Cargokit 仍尝试执行 `rustup toolchain install 1.95` 并因 `C:\Users\shish\.rustup\tmp` 权限报错，但 Gradle 返回 0；本次 APK 打包的 `librhttp.so` 是此前 12-26 的缓存产物（本次 UI 改动不涉及 Rust 源码）。正式发布前建议在可写 Rust 1.95 环境清理 native 缓存并重建一次。
+- [x] 主产物存在：`build/app/outputs/flutter-apk/app-release.apk`（100,083,578 字节，约 95.4MB，2026-12-28 06:28）；`apksigner verify --print-certs` 通过，V2 证书 `CN=VeneraMi Local Build, OU=Local, O=VeneraMi, L=Local, ST=Local, C=CN`，SHA-256 `85dfebfcf9b33889ef987a058790ef7faa7b36e4504dc7f4832f87dda698db92`；`aapt2 dump badging` 显示 `io.github.shishaojie.venerami`、`versionCode=2770`、`versionName=3.1.3`、`minSdkVersion=24`、`targetSdkVersion=36`；通用 APK SHA-256 `E252ABE3FA8FD5538E2FCDEA0161624AF9ED39908D459197478128779C9A1956`。
+- [x] 构建同时产出按 ABI 拆分的 `app-arm64-v8a-release.apk`（40,318,530 字节，versionCode 2772）、`app-armeabi-v7a-release.apk`（38,649,982 字节，versionCode 2771）、`app-x86_64-release.apk`（42,578,538 字节，versionCode 2773）；四个 APK 的 `apksigner verify` 均通过（同一 V2 证书）。发布附件使用复制后的 `MiVenera-v3.1.3-android-*.apk` 文件名与 `SHA256SUMS.txt`。
+- [x] 确认 APK 使用 release 签名而非 debug：`apksigner verify --print-certs` 四个 APK 均通过，证书 SHA-256 与上一版一致。
 - [ ] 在全新安装（先卸载旧版或改用不同 applicationId 的设备）上安装一次，确认覆盖升级与全新安装都正常；applicationId 与原版 VeneraX 不同，可与原版并存。
 - [ ] 记录构建环境：Flutter SDK 版本、JDK、Android SDK/NDK 版本（`.toolchain/android-ndk`、`android/` 下 Gradle 配置），以便复现。
 - [ ] 若需分架构/Play 包，注意 `build.gradle` 版本码规则：release 任务中 `versionCode = variant.versionCode * 10`（ABI 拆分附加 1–4 偏移），发布到应用市场前核对版本码单调递增。

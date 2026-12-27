@@ -2,7 +2,7 @@
 
 > 适用对象：已在使用原版 Venera / VeneraX，或使用本仓库早期默认 Material 外观的用户。
 > 本文只描述当前仓库已有能力；尚未提供的迁移工具会明确标注为「未实现」。
-> 依据：`pubspec.yaml`、`android/app/build.gradle`、`android/app/src/main/AndroidManifest.xml`、`lib/foundation/app.dart`、`lib/foundation/appdata.dart`、`lib/utils/data.dart`、`lib/utils/sync_skip.dart`、`lib/pages/settings/data_sync.dart`、`lib/pages/settings/app.dart`、`lib/theme/miuix/miuix_theme.dart`。
+> 依据：`pubspec.yaml`、`android/app/build.gradle`、`android/app/src/main/AndroidManifest.xml`、`lib/foundation/app.dart`、`lib/foundation/appdata.dart`、`lib/utils/data.dart`、`lib/utils/sync_skip.dart`、`lib/pages/settings/data_sync.dart`、`lib/pages/settings/app.dart`、`lib/pages/settings/reader.dart`、`lib/components/miuix_gradient_bar.dart`、`lib/pages/reader/reader_glass.dart`、`lib/theme/miuix/miuix_theme.dart`。
 
 ## 1. 安装与兼容性
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 应用名 | `VeneraMi`（`AndroidManifest.xml` 的 `android:label`） |
 | Dart 包名 | `venera`（`pubspec.yaml`） |
-| 版本 | 以 `pubspec.yaml` 的 `version` 为准（写作时为 `3.1.2+276`，`versionCode` 由 Flutter 构建传入） |
+| 版本 | 以 `pubspec.yaml` 的 `version` 为准（写作时为 `3.1.3+277`，`versionCode` 由 Flutter 构建传入） |
 | applicationId | `io.github.shishaojie.venerami` |
 | Android namespace | `io.github.kyosee.venera`（仅代码/R 包名，不影响安装隔离） |
 | 最低/目标 SDK | Flutter 默认 `flutter.minSdkVersion` / `flutter.targetSdkVersion`（`build.gradle` 未硬编码） |
@@ -67,11 +67,12 @@
 - 默认样式由 `appdata.settings[AppSystemStyle.key]` 决定，默认 `'default'`（旧 Material），可选 `'miuix'`。设置项即 `kSystemStyleKey = 'systemStyle'`（`lib/theme/miuix/miuix_theme.dart` 顶部常量区）。
 - **切到 Miuix/HyperOS**：选中「Miuix」；选择会保存并触发界面重建。此时：
   - `MiuixTheme.apply` 生成 `ThemeData`（浅色画布 `#F2F2F7`、白卡片；深色 `#000` 画布、`#1C1C1E` 分组卡片），并把 `pageTransitionsTheme` 全部平台设为 `MiuixPageTransitionsBuilder`。
-  - `main.dart` 在 `isMiuixStyle` 时用 `MiuixTheme(colors: hyperOsMiuixColors(...))` 包裹应用；导航底部变为玻璃胶囊（高 64、左右/底部边距 14/12、最大宽 440）。
+  - `main.dart` 在 `isMiuixStyle` 时用 `MiuixTheme(colors: hyperOsMiuixColors(...))` 包裹应用；主界面底部变为玻璃胶囊（高 64、左右/底部边距 14/12、最大宽 440），顶部变为渐变模糊顶栏（前景行高 56，页面滚动内容从背景带下方穿过）；阅读器在 Miuix 下使用玻璃顶/底栏与玻璃按钮，阅读设置使用玻璃面板（细节见 `docs/design-system.md`）。
 - **回退 Material（默认样式）**：在 Appearance 里改回「Default」。立即生效：
   - 不再套 `MiuixTheme`，使用 `getTheme(...)`（`lib/main.dart:330-341`）。getTheme 的 `pageTransitionsTheme` 仅在 `App.isAndroid && !appdata.settings['enablePredictiveBack']` 时设置 `FadeForwardsPageTransitionsBuilder`，否则保持各平台默认；Miuix 路由文件只在 `isMiuixStyle` 时被选中。
-  - 导航回到旧版纯色顶栏/底栏（`navigation_bar.dart` 的 `buildTop`/`buildBottom` 旧路径：底栏 52 高 + 上下边框 + 内容 `padding.bottom + 56`；顶栏高 48 或 `Appbar` 风格），不再有玻璃层与选中胶囊。
+  - 导航回到旧版顶栏/底栏（`navigation_bar.dart` 的 `buildTop`/`buildBottom` 旧路径：顶栏高 48、纯色 Material 背景、18sp 粗体标题；底栏高 64 并带顶部 1px 边框，选中项为圆角 12 的指示块；页面与顶/底栏在 `Column` 中排布，顶栏外加 `padding.top`、底栏外加 `padding.bottom`），不再有 Miuix 渐变模糊顶栏与玻璃底栏。
   - 设置页使用旧卡片（圆角 12）、`ListTile`、原生 `Switch`/`Slider`（这些控件在 Miuix 下其实也仍是 Material 控件，见 `docs/design-system.md`）。
+  - 阅读器回到旧 Material 顶/底栏（`BlurEffect` + 半透明 surface，保留原有路径），阅读设置回到旧 Material 设置树；不再出现 Miuix 阅读器玻璃按钮与阅读设置玻璃面板。
 - **旧 Material 外观下数据完全不变**：样式只影响渲染与导航/路由，不影响设置键语义、数据库与备份内容；来回切换不会丢数据。系统栏样式在 Miuix 下改为透明/无分隔线（`systemOverlayStyle`），回退后恢复旧样式。
 
 ## 6. 兼容性说明
@@ -92,4 +93,4 @@
 2. **没有导入前逐项字段差异预览**（界面只给阶段进度与最终结果）；需要保留旧设备数据直到新设备确认成功。
 3. **没有迁移失败的自动回滚 UI 说明**；代码在导入前做数据库快照（`writeDatabaseSnapshot`），但回滚入口/恢复流程未在设置页发现，需手工恢复或依赖导入前导出。
 4. **WebDAV 端到端迁移未在本仓库自动化测试**（`test/` 中未发现 WebDAV 同步集成测试），兼容性结论来自源码与 `dataVersion` 机制，需要真机实测。
-5. **旧 Material 外观下不享受 Miuix 页面转场/玻璃底栏**，这是预期行为；如果用户期望保留 Material 配色但使用新转场，当前没有这种混合选项。
+5. **旧 Material 外观下不享受 Miuix 页面转场、渐变顶栏、玻璃底栏、阅读器玻璃层与阅读设置玻璃面板**，这是预期行为；如果用户期望保留 Material 配色但使用新转场，当前没有这种混合选项。

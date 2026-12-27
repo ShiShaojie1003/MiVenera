@@ -55,7 +55,8 @@ class _FolderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var colors = context.colorScheme;
-    Widget thumbnail = cover != null &&
+    Widget thumbnail =
+        cover != null &&
             ComicCollectionStore.isCollectionSourceKey(cover!.sourceKey)
         // A collection's cover fills in once its members load, as on the
         // comic tiles.
@@ -256,10 +257,12 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
               ? AppbarStyle.shadow
               : AppbarStyle.blur,
           leading: favPage.folderButton(context),
-          title: GestureDetector(
-            onTap: favPage.onTitleTap(context),
-            child: Text("Favorites".tl),
-          ),
+          title: isUnderMiuixOverlayHeader(context)
+              ? const SizedBox.shrink()
+              : GestureDetector(
+                  onTap: favPage.onTitleTap(context),
+                  child: Text("Favorites".tl),
+                ),
           actions: [
             Tooltip(
               message: "Create Folder".tl,
@@ -275,25 +278,17 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           sliver: SliverGrid(
             gridDelegate: _folderGridDelegate(context),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                if (index == 0) {
-                  return _FolderCard(
-                    title: "All".tl,
-                    icon: Icons.all_inbox_outlined,
-                    comics: manager.totalComics,
-                    onTap: () => favPage.setFolder(false, _localAllFolderLabel),
-                  );
-                }
-                return _folderCardFor(
-                  context,
-                  favPage,
-                  roots[index - 1],
-                  covers,
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (index == 0) {
+                return _FolderCard(
+                  title: "All".tl,
+                  icon: Icons.all_inbox_outlined,
+                  comics: manager.totalComics,
+                  onTap: () => favPage.setFolder(false, _localAllFolderLabel),
                 );
-              },
-              childCount: roots.length + 1,
-            ),
+              }
+              return _folderCardFor(context, favPage, roots[index - 1], covers);
+            }, childCount: roots.length + 1),
           ),
         ),
         if (network.isNotEmpty) ...[
@@ -302,17 +297,14 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             sliver: SliverGrid(
               gridDelegate: _folderGridDelegate(context),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  var data = network[index];
-                  return _FolderCard(
-                    title: data.title,
-                    icon: Icons.cloud_outlined,
-                    onTap: () => favPage.setFolder(true, data.key),
-                  );
-                },
-                childCount: network.length,
-              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                var data = network[index];
+                return _FolderCard(
+                  title: data.title,
+                  icon: Icons.cloud_outlined,
+                  onTap: () => favPage.setFolder(true, data.key),
+                );
+              }, childCount: network.length),
             ),
           ),
         ],

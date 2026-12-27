@@ -77,7 +77,38 @@ class _AppbarState extends State<Appbar> {
 
   @override
   Widget build(BuildContext context) {
-    var content = Container(
+    final overlay = _MiuixOverlayScope.of(context);
+    final backgroundColor =
+        widget.backgroundColor ??
+        Theme.of(context).appBarTheme.backgroundColor ??
+        context.colorScheme.surface;
+    final row = _buildAppBarRow(
+      context,
+      leading:
+          widget.leading ??
+          Tooltip(
+            message: "Back".tl,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+          ),
+      title: widget.title,
+      actions: widget.actions,
+    );
+    if (overlay) {
+      return SizedBox(
+        height: _kAppBarHeight + context.padding.top,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            height: _kAppBarHeight,
+            child: Material(color: backgroundColor, elevation: 0, child: row),
+          ),
+        ),
+      );
+    }
+    final Widget content = Container(
       decoration: BoxDecoration(
         color:
             widget.backgroundColor ??
@@ -85,37 +116,11 @@ class _AppbarState extends State<Appbar> {
             context.colorScheme.surface.toOpacity(0.86),
       ),
       height: _kAppBarHeight + context.padding.top,
-      child: Row(
-        children: [
-          const SizedBox(width: 8),
-          widget.leading ??
-              Tooltip(
-                message: "Back".tl,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => Navigator.maybePop(context),
-                ),
-              ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: DefaultTextStyle(
-              style: DefaultTextStyle.of(context).style.copyWith(fontSize: 20),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: widget.title,
-            ),
-          ),
-          ...?widget.actions,
-          const SizedBox(width: 8),
-        ],
-      ).paddingTop(context.padding.top),
-    );
+      child: row,
+    ).paddingTop(context.padding.top);
     if (widget.style == AppbarStyle.shadow) {
       return Material(
-        color:
-            widget.backgroundColor ??
-            Theme.of(context).appBarTheme.backgroundColor ??
-            context.colorScheme.surface,
+        color: backgroundColor,
         elevation: _scrolledUnder ? 2 : 0,
         child: content,
       );
@@ -165,6 +170,31 @@ class SliverAppbar extends StatelessWidget {
 
 const _kAppBarHeight = 52.0;
 
+Widget _buildAppBarRow(
+  BuildContext context, {
+  required Widget? leading,
+  required Widget title,
+  required List<Widget>? actions,
+}) {
+  return Row(
+    children: [
+      const SizedBox(width: 8),
+      leading ?? const SizedBox(),
+      const SizedBox(width: 16),
+      Expanded(
+        child: DefaultTextStyle(
+          style: DefaultTextStyle.of(context).style.copyWith(fontSize: 20),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: title,
+        ),
+      ),
+      ...?actions,
+      const SizedBox(width: 8),
+    ],
+  );
+}
+
 class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   final Widget? leading;
 
@@ -193,32 +223,40 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    var body = Row(
-      children: [
-        const SizedBox(width: 8),
-        leading ??
-            (Navigator.of(context).canPop()
-                ? Tooltip(
-                    message: "Back".tl,
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () => Navigator.maybePop(context),
-                    ),
-                  )
-                : const SizedBox()),
-        const SizedBox(width: 16),
-        Expanded(
-          child: DefaultTextStyle(
-            style: DefaultTextStyle.of(context).style.copyWith(fontSize: 20),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            child: title,
+    final row = _buildAppBarRow(
+      context,
+      leading:
+          leading ??
+          (Navigator.of(context).canPop()
+              ? Tooltip(
+                  message: "Back".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                )
+              : const SizedBox()),
+      title: title,
+      actions: actions,
+    );
+    if (_MiuixOverlayScope.of(context)) {
+      final color =
+          Theme.of(context).appBarTheme.backgroundColor ??
+          context.colorScheme.surface;
+      return SizedBox.expand(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            height: _kAppBarHeight,
+            child: Material(color: color, elevation: 0, child: row),
           ),
         ),
-        ...?actions,
-        const SizedBox(width: 8),
-      ],
-    ).paddingTop(topPadding);
+      );
+    }
+    var body = Padding(
+      padding: EdgeInsets.only(top: topPadding),
+      child: row,
+    );
 
     if (style == AppbarStyle.blur) {
       return SizedBox.expand(

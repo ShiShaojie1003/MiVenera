@@ -1,7 +1,7 @@
 # 性能指南（基于当前代码）
 
 > 本文区分「当前已实现」与「后续建议」。未在代码中发现的自动降级/性能开关不会写成已完成。
-> 依据：`lib/foundation/appdata.dart`、`lib/foundation/cache_manager.dart`、`lib/init.dart`、`lib/pages/reader/*`、`lib/foundation/image_translation/translation_performance_config.dart`、`lib/foundation/image_translation/llm_translator.dart`、`lib/pages/settings/*`。
+> 依据：`lib/foundation/appdata.dart`、`lib/foundation/cache_manager.dart`、`lib/init.dart`、`lib/components/miuix_gradient_bar.dart`、`lib/pages/reader/*`、`lib/foundation/image_translation/translation_performance_config.dart`、`lib/foundation/image_translation/llm_translator.dart`、`lib/pages/settings/*`。
 
 ## 1. 当前可用的性能相关设置（默认值）
 
@@ -42,13 +42,18 @@
 
 ## 3. 模糊、玻璃与低端设备
 
-- **模糊/玻璃的实际使用范围**：仅 Miuix 样式的导航层使用 `flutter_miuix` 液态玻璃底栏（`MiuixGlassNavigationBar` + `MiuixLayerBackdropCapture` 对底栏背后内容采样，见 `docs/design-system.md`）。其余界面未使用 `BackdropFilter` 做全局模糊；设置页样式预览里的 `blurRadius` 只是静态预览阴影/模糊绘制，不是实时模糊层。
+- **模糊/玻璃的实际使用范围**：Miuix 样式下以下位置会使用实时模糊（详见 `docs/design-system.md`）：
+  - Miuix 主界面底部玻璃导航（`MiuixGlassNavigationBar`，`flutter_miuix` 材质）：经 `MiuixLayerBackdropCapture` 采样底栏背后的页面内容；
+  - Miuix 主界面顶部渐变顶栏（`MiuixGradientTopBar`，自定义 `BackdropFilter`/`ShaderMask`）：24sigma 渐变模糊（背景带高 `状态栏 + 56 + 24`）；
+  - Miuix 阅读器顶栏/底栏（阅读器 chrome 打开时）与 Auto 条：自定义 `ReaderGlassTopFade`/`ReaderGlassSurface` 的 `BackdropFilter`（顶栏 fade 与悬浮底栏/Auto 面板 sigma 24、标题胶囊 20、圆形按钮 14；底栏页码胶囊 `blur: 0` 不加模糊）；
+  - Miuix 阅读设置面板：`_MiuixReaderSurface` 的 `BlurEffect(blur: 26)`；玻璃卡片 `_MiuixReaderGlassCard` 只做半透明渐变与阴影，不额外加 `BackdropFilter`。
+  - Default 样式不使用上述 Miuix 渐变顶栏、玻璃底栏、阅读器玻璃层与阅读设置玻璃面板；阅读器旧 Material 顶/底栏仍沿用原有的 `BlurEffect` 路径（非 Miuix 新增）。设置页样式预览里的 `blurRadius` 只是静态预览阴影/模糊绘制，不是实时模糊层。
 - **没有自动低端设备降级**：未发现根据 RAM、CPU 核心数、Android `isLowRamDevice`、省电模式、温度或帧率自动关闭玻璃/阴影/转场的代码。
-- **没有高成本特效开关**：没有“关闭液态玻璃/模糊/减少特效”的设置项；`reduceMotion` 类键不存在。可间接减轻负担的只有：切回 Default style（完全不使用 Miuix 玻璃底栏与转场）、系统“移除动画”（仅部分组件响应，页面转场不响应，见 `docs/animation-spec.md`）、关闭阅读器图片增强与假日特效。
+- **没有高成本特效开关**：没有“关闭液态玻璃/模糊/减少特效”的设置项；`reduceMotion` 类键不存在。可间接减轻负担的只有：切回 Default style（不使用 Miuix 渐变顶栏、玻璃底栏、阅读器玻璃层与阅读设置玻璃面板）、系统“移除动画”（仅部分组件响应，页面转场不响应，见 `docs/animation-spec.md`）、关闭阅读器图片增强与假日特效。
 - **已实现的显式降级路径**：阅读器图片增强默认关闭；e-ink 全刷默认关闭；`enablePageAnimation` 可关闭；翻译 OCR/LLM/图片并发有档位与硬上限；网络失败用有界重试。
 - **待办/后续建议**：若真机低端机出现掉帧，可考虑（均**未实现**）：
   1. 将 `MediaQuery.disableAnimationsOf` 接入 Miuix 转场与导航 `AnimatedSwitcher`；
-  2. 增加“减少动效/精简玻璃”设置并对 `MiuixLayerBackdropCapture` 做降级；
+  2. 增加“减少动效/精简玻璃”设置，并对 `MiuixLayerBackdropCapture`、`MiuixGradientTopBar` 及阅读器/阅读设置的 `BackdropFilter` 做降级；
   3. 为低内存设备降低 `preloadImageCount` 默认值的设备画像策略；
   4. 对翻译 worker 数做内存压力感知。
 
@@ -88,8 +93,8 @@
 ## 7. 已验证 / 未验证事项
 
 - 已有自动化：`test/miuix_theme_test.dart`、`test/miuix_hyperos_layout_test.dart`、`test/settings_redesign_layout_test.dart`（主题与布局）；`.toolchain/tests-verify-final.log` 记录 85 个测试通过。没有发现性能基准（benchmark）、帧耗时（frame timing）或内存占用自动化测试。
-- 截图预览 `.toolchain/ui-preview` 仅验证静态布局，不代表真机帧率、玻璃采样开销或大列表滚动性能。
-- **需真机复核**：低端 Android 上玻璃底栏/转场的帧率与内存、翻译多 worker 的内存峰值、大图缓存清理行为；在没有真实设备/模拟器系统镜像时这些均不能从现有 widget 截图得出。
+- 截图预览 `.toolchain/ui-preview` 仅验证静态布局，不代表真机帧率、玻璃采样/实时模糊开销或大列表滚动性能。
+- **需真机复核**：低端 Android 上 Miuix 玻璃底栏、渐变顶栏、阅读器与阅读设置玻璃层的帧率与内存（尚未做实机基准测试），以及翻译多 worker 的内存峰值、大图缓存清理行为；在没有真实设备/模拟器系统镜像时这些均不能从现有 widget 截图得出。
 
 ## 8. 未实现 / 后续建议清单
 

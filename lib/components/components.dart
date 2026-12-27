@@ -44,6 +44,7 @@ import 'package:venera/utils/tags_translation.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 
+import 'miuix_gradient_bar.dart';
 import 'related_sources_dialog.dart';
 
 part 'image.dart';

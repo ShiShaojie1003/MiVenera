@@ -514,8 +514,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Text(
                         _settingsCategories[id].tl,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
                           height: 1.22,
@@ -526,8 +524,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       const SizedBox(height: 3),
                       Text(
                         _settingsDescriptions[id].tl,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.28,

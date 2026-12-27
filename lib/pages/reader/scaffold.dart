@@ -180,7 +180,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   /// Phones in landscape have little height to spare, so the bars collapse to a
   /// single compact row there.
   bool get compactBars =>
-      App.isMobile && MediaQuery.orientationOf(context) == Orientation.landscape;
+      App.isMobile &&
+      MediaQuery.orientationOf(context) == Orientation.landscape;
 
   /// Compact top bar height. The floor follows the text scale: the title area
   /// stacks a 16sp and a 12sp line when a chapter name is present, so a fixed
@@ -194,13 +195,20 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   double get bottomBarHeight => compactBars ? 56.0 : kBottomBarHeight;
 
+  /// Extent reserved for the Miuix top chrome: safe area, vertical padding and
+  /// a two-line title capsule. It follows the text scale so enlarged fonts are
+  /// never clipped by the positioned top layer.
+  double get _miuixTopBarHeight {
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleHeight = scaler.scale(15) * 1.3 + scaler.scale(11.5) * 1.35 + 14;
+    return context.padding.top + 24 + math.max(46.0, titleHeight);
+  }
+
   void toggleReadingOrientation() {
     setState(() {
       rotation = nextReadingOrientation(rotation);
     });
-    SystemChrome.setPreferredOrientations(
-      resolveReadingOrientations(rotation),
-    );
+    SystemChrome.setPreferredOrientations(resolveReadingOrientations(rotation));
   }
 
   /// Night mode overlay tint, selected by `readerNightModeColor` setting.
@@ -230,7 +238,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               return (reader.mode != ReaderMode.galleryTopToBottom &&
                       reader.mode != ReaderMode.continuousTopToBottom) ||
                   (!reader.isOnChapterCommentsPage &&
-                      reader.effectiveSetting('quickCollectImage') == 'Swipe') ||
+                      reader.effectiveSetting('quickCollectImage') ==
+                          'Swipe') ||
                   (reader._imageViewController?.isImageZoomed ?? false);
             },
             child: AbsorbPointer(
@@ -258,10 +267,15 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               ),
             ),
           ),
+        // The floating Miuix glass panel already carries the page indicator
+        // (and sits over the bottom edge), so the legacy corner overlays are
+        // hidden while that menu is open instead of showing through the glass.
         if (appdata.settings['showPageNumberInReader'] == true &&
-            !isOnChapterCommentsPage)
+            !isOnChapterCommentsPage &&
+            !(isMiuixStyle && _isOpen))
           buildPageInfoText(),
-        if (!isOnChapterCommentsPage) buildStatusInfo(),
+        if (!isOnChapterCommentsPage && !(isMiuixStyle && _isOpen))
+          buildStatusInfo(),
         Positioned(
           right: 16,
           bottom: 36,
@@ -281,7 +295,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           top: 0,
           left: 0,
           right: 0,
-          height: topBarHeight + context.padding.top,
+          height: isMiuixStyle
+              ? _miuixTopBarHeight
+              : topBarHeight + context.padding.top,
           child: AnimatedSlide(
             duration: _readerChromeAnimationDuration,
             curve: Curves.easeOutCubic,
@@ -315,7 +331,122 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     );
   }
 
+  /// Miuix / HyperOS reading chrome: a progressive blur scrim at the top with a
+  /// circular back button, a floating title capsule and a circular "more"
+  /// button. Translation controls stay on the row as glass circles.
+  Widget buildMiuixTop() {
+    final reader = context.reader;
+    final epName = reader.widget.chapters?.titles.elementAtOrNull(
+      reader.chapter - 1,
+    );
+    final palette = ReaderGlassPalette.of(context);
+    final translationControls = buildTranslationControls();
+    final topInset = context.padding.top;
+    final sideInset =
+        math.max(context.padding.left, context.padding.right) + 14;
+    return Stack(
+      children: [
+        const Positioned.fill(child: ReaderGlassTopFade()),
+        Padding(
+          padding: EdgeInsets.only(
+            top: topInset + 10,
+            left: sideInset,
+            right: sideInset,
+            bottom: 10,
+          ),
+          child: Row(
+            children: [
+              ReaderGlassCircleButton(
+                icon: Icons.arrow_back_ios_new_rounded,
+                tooltip: "Back".tl,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 46),
+                  child: ReaderGlassSurface(
+                    borderRadius: BorderRadius.circular(999),
+                    blur: 20,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 7,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          reader.widget.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.3,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.1,
+                            color: palette.foreground,
+                          ),
+                        ),
+                        if (epName != null)
+                          Text(
+                            epName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              fontWeight: FontWeight.w400,
+                              color: palette.secondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              for (final control in translationControls) ...[
+                const SizedBox(width: 8),
+                control,
+              ],
+              const SizedBox(width: 8),
+              Builder(
+                builder: (buttonContext) => ReaderGlassCircleButton(
+                  icon: Icons.more_horiz_rounded,
+                  tooltip: "more".tl,
+                  onPressed: () {
+                    final box = buttonContext.findRenderObject() as RenderBox;
+                    showMenuX(
+                      context,
+                      box.localToGlobal(Offset.zero),
+                      _buildMiuixTopMoreMenuEntries(),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Everything the legacy top bar's comment button and overflow menu expose.
+  List<MenuEntry> _buildMiuixTopMoreMenuEntries() {
+    return [
+      if (shouldShowChapterComments())
+        MenuEntry(
+          icon: Icons.comment,
+          text: "Chapter Comments".tl,
+          onClick: openChapterComments,
+        ),
+      ...buildMoreMenuEntries(),
+    ];
+  }
+
   Widget buildTop() {
+    if (isMiuixStyle) return buildMiuixTop();
     final epName = context.reader.widget.chapters?.titles.elementAtOrNull(
       context.reader.chapter - 1,
     );
@@ -399,7 +530,10 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   /// per-comic setting.
   ({List<String> cacheKeys, InpaintMode mode})? _currentTranslationTargets() {
     final reader = context.reader;
-    if (!ImageTranslationService.enabledFor(reader.cid, reader.type.sourceKey)) {
+    if (!ImageTranslationService.enabledFor(
+      reader.cid,
+      reader.type.sourceKey,
+    )) {
       return null;
     }
     final (start, end) = reader.pageImageRange;
@@ -422,8 +556,12 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   /// with retry) and a toggle to peek at the original art. Empty when
   /// translation is off for this comic.
   List<Widget> buildTranslationControls() {
+    if (isMiuixStyle) return _buildMiuixTranslationControls();
     final reader = context.reader;
-    if (!ImageTranslationService.enabledFor(reader.cid, reader.type.sourceKey)) {
+    if (!ImageTranslationService.enabledFor(
+      reader.cid,
+      reader.type.sourceKey,
+    )) {
       return const [];
     }
     final service = ImageTranslationService.instance;
@@ -477,10 +615,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                 service.errorOf(failed.first, targets.mode) ??
                 "Translation failed".tl,
             child: IconButton(
-              icon: Icon(
-                Icons.error_outline,
-                color: context.colorScheme.error,
-              ),
+              icon: Icon(Icons.error_outline, color: context.colorScheme.error),
               onPressed: () => _retryTranslation(failed, targets.mode),
             ),
           ),
@@ -495,6 +630,99 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               width: 18,
               height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
+      }
+    }
+    return widgets;
+  }
+
+  /// Miuix variant of [buildTranslationControls]: same statuses and actions,
+  /// rendered as circular glass buttons.
+  List<Widget> _buildMiuixTranslationControls() {
+    final reader = context.reader;
+    if (!ImageTranslationService.enabledFor(
+      reader.cid,
+      reader.type.sourceKey,
+    )) {
+      return const [];
+    }
+    final service = ImageTranslationService.instance;
+    final targets = _currentTranslationTargets();
+    final palette = ReaderGlassPalette.of(context);
+    final widgets = <Widget>[];
+
+    widgets.add(
+      Builder(
+        builder: (buttonContext) => ReaderGlassCircleButton(
+          icon: reader.showOriginalPages
+              ? Icons.translate
+              : Icons.image_outlined,
+          tooltip: reader.showOriginalPages
+              ? "Show translated".tl
+              : "Show original".tl,
+          semanticLabel: reader.showOriginalPages
+              ? "Show translated".tl
+              : "Show original".tl,
+          tooltipTriggerMode: TooltipTriggerMode.manual,
+          onPressed: reader.toggleShowOriginalPages,
+          onLongPress: targets == null
+              ? null
+              : () {
+                  final box = buttonContext.findRenderObject() as RenderBox;
+                  showMenuX(context, box.localToGlobal(Offset.zero), [
+                    MenuEntry(
+                      icon: Icons.g_translate_rounded,
+                      text: 'Re-translate this page'.tl,
+                      onClick: _retranslateSelectedPage,
+                    ),
+                  ]);
+                },
+        ),
+      ),
+    );
+
+    if (targets != null && !reader.showOriginalPages) {
+      PageTranslationStatus statusOf(String key) =>
+          service.statusOf(key, targets.mode);
+      final failed = [
+        for (final key in targets.cacheKeys)
+          if (statusOf(key) == PageTranslationStatus.failed) key,
+      ];
+      if (failed.isNotEmpty) {
+        widgets.add(
+          ReaderGlassCircleButton(
+            icon: Icons.error_outline,
+            color: Theme.of(context).colorScheme.error,
+            tooltip:
+                service.errorOf(failed.first, targets.mode) ??
+                "Translation failed".tl,
+            semanticLabel: "Translation failed".tl,
+            onPressed: () => _retryTranslation(failed, targets.mode),
+          ),
+        );
+      } else if (targets.cacheKeys.any(
+        (key) => statusOf(key) == PageTranslationStatus.translating,
+      )) {
+        widgets.add(
+          Semantics(
+            label: "Translating".tl,
+            child: ReaderGlassSurface(
+              width: 44,
+              height: 44,
+              blur: 14,
+              padding: EdgeInsets.zero,
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: palette.accent,
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -536,15 +764,17 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       config: config,
     );
     final service = ImageTranslationService.instance;
-    if (service.statusOf(key, config.mode) == PageTranslationStatus.translating) {
+    if (service.statusOf(key, config.mode) ==
+        PageTranslationStatus.translating) {
       context.showMessage(message: 'Translating'.tl);
       return;
     }
     await showConfirmDialog(
       context: context,
       title: 'Re-translate this page'.tl,
-      content: 'Translate page @page again? A paid service may charge for this request.'
-          .tlParams({'page': page}),
+      content:
+          'Translate page @page again? A paid service may charge for this request.'
+              .tlParams({'page': page}),
       onConfirm: () async {
         try {
           final bytes = await provider.loadOriginal();
@@ -579,7 +809,11 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             );
           }
         } catch (e, s) {
-          Log.error('Image Translation', 'Single-page translation failed: $e', s);
+          Log.error(
+            'Image Translation',
+            'Single-page translation failed: $e',
+            s,
+          );
           if (mounted) context.showMessage(message: 'Translation failed'.tl);
         }
       },
@@ -889,10 +1123,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           sourceKey,
           epName,
         );
-        ImageFavoritesEp? savedEp() =>
-            imageFavoritesComic.imageFavoritesEp.firstWhereOrNull(
-              (e) => e.ep == ep,
-            );
+        ImageFavoritesEp? savedEp() => imageFavoritesComic.imageFavoritesEp
+            .firstWhereOrNull((e) => e.ep == ep);
         bool otherVersion(ImageFavoritesEp? e) =>
             e != null && e.eid != eid && e.eid != "";
         var imageFavoritesEp = savedEp();
@@ -1044,6 +1276,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   }
 
   Widget buildBottom() {
+    if (isMiuixStyle) return buildMiuixBottom();
     // Use maxPage for display (excluding chapter comments page)
     final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
     var text = "E${context.reader.chapter} : P$displayPage";
@@ -1075,11 +1308,12 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       ),
       if (App.isMobile)
         Tooltip(
-          message: "${"Reading Orientation".tl}: ${switch (rotation) {
-            false => "Portrait".tl,
-            true => "Landscape".tl,
-            _ => "Auto".tl,
-          }}",
+          message:
+              "${"Reading Orientation".tl}: ${switch (rotation) {
+                false => "Portrait".tl,
+                true => "Landscape".tl,
+                _ => "Auto".tl,
+              }}",
           child: IconButton(
             icon: Icon(switch (rotation) {
               false => Icons.screen_lock_portrait,
@@ -1166,12 +1400,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           color: Theme.of(context).colorScheme.tertiaryContainer,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Center(
-          child: Text(
-            text,
-            style: const TextStyle(fontSize: 13),
-          ),
-        ),
+        child: Center(child: Text(text, style: const TextStyle(fontSize: 13))),
       ),
     );
 
@@ -1218,10 +1447,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             builder: (context, constrains) {
               const kMinSliderWidth = 120.0;
               final fits =
-                  constrains.maxWidth -
-                      (buttons.length + 2) * 48 -
-                      74 -
-                      8 >=
+                  constrains.maxWidth - (buttons.length + 2) * 48 - 74 - 8 >=
                   kMinSliderWidth;
               return SizedBox(
                 height: fits ? bottomBarHeight : kBottomBarHeight,
@@ -1271,6 +1497,396 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             right: context.padding.right,
           ),
           child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMiuixNightModeButton() {
+    return ReaderNightModeButton(
+      tooltip: AppShortcuts.hint(
+        "Night mode".tl,
+        ShortcutAction.toggleNightMode,
+      ),
+      onPressed: toggleNightMode,
+      onChanged: () {
+        context.reader.update();
+        update();
+      },
+    );
+  }
+
+  Widget _buildMiuixCollectButton() {
+    return ReaderGlassCircleButton(
+      icon: isLiked() ? Icons.favorite : Icons.favorite_border,
+      tooltip: AppShortcuts.hint(
+        "Collect the image".tl,
+        ShortcutAction.collectImage,
+      ),
+      onPressed: addImageFavorite,
+    );
+  }
+
+  Widget _buildMiuixAutoPageTurningButton() {
+    return ReaderAutoPageTurningButton(
+      tooltip: AppShortcuts.hint(
+        "Auto Page Turning".tl,
+        ShortcutAction.toggleAutoPageTurning,
+      ),
+      isSelected: context.reader.autoPageTurning,
+      readerMode: context.reader.mode.name,
+      comicId: context.reader.cid,
+      comicSource: context.reader.type.sourceKey,
+      onPressed: toggleAutoPageTurning,
+      onChanged: () {
+        context.reader._syncAutoTurn(restartCountdown: true);
+        context.reader.update();
+        update();
+      },
+    );
+  }
+
+  /// Primary actions shown in the floating glass bottom panel. Everything that
+  /// does not fit here lives in `_buildMiuixBottomMoreMenuEntries`.
+  List<(Widget, String)> _buildMiuixBottomActions() {
+    final reader = context.reader;
+    return [
+      (_buildMiuixNightModeButton(), "Night mode".tl),
+      (_buildMiuixCollectButton(), "Favorite".tl),
+      (_buildMiuixAutoPageTurningButton(), "Auto".tl),
+      if (reader.widget.chapters != null)
+        (
+          ReaderGlassCircleButton(
+            icon: Icons.library_books,
+            tooltip: "Chapters".tl,
+            onPressed: openChapterDrawer,
+          ),
+          "Chapters".tl,
+        ),
+      (
+        ReaderGlassCircleButton(
+          icon: Icons.settings_outlined,
+          tooltip: "Settings".tl,
+          onPressed: openSetting,
+        ),
+        "Settings".tl,
+      ),
+      (
+        Builder(
+          builder: (_) => ReaderGlassCircleButton(
+            icon: Icons.more_horiz_rounded,
+            tooltip: "More".tl,
+            onPressed: () {
+              _showMiuixBottomMoreMenu();
+            },
+          ),
+        ),
+        "More".tl,
+      ),
+    ];
+  }
+
+  /// Secondary reader actions in a compact liquid-glass sheet. The stock menu
+  /// helper draws a flat bottom sheet; on Miuix the overlay keeps the same
+  /// translucent, edge-lit material as the floating chrome and settings.
+  Future<void> _showMiuixBottomMoreMenu() async {
+    final entries = _buildMiuixBottomMoreMenuEntries();
+    if (entries.isEmpty) return;
+    final selected = await showModalBottomSheet<MenuEntry>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: false,
+      showDragHandle: false,
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.24),
+      builder: (sheetContext) {
+        final palette = ReaderGlassPalette.of(sheetContext);
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: ReaderGlassSurface(
+                  borderRadius: BorderRadius.circular(30),
+                  blur: 24,
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: palette.foreground.withValues(alpha: 0.24),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final entry in entries)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => Navigator.of(sheetContext).pop(entry),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: palette.foreground.withValues(
+                                        alpha: 0.08,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      entry.icon,
+                                      size: 20,
+                                      color: palette.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      entry.text,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
+                                        color: palette.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    selected?.onClick();
+  }
+
+  /// Reading orientation, gallery pair shift and saving the image. They used
+  /// to sit in the bottom action row; on Miuix they are folded into "More" so
+  /// the primary row keeps five or six clearly labelled glass actions.
+  List<MenuEntry> _buildMiuixBottomMoreMenuEntries() {
+    final reader = context.reader;
+    return [
+      if (App.isMobile)
+        MenuEntry(
+          icon: switch (rotation) {
+            false => Icons.screen_lock_portrait,
+            true => Icons.screen_lock_landscape,
+            _ => Icons.screen_rotation,
+          },
+          text:
+              "${"Reading Orientation".tl}: ${switch (rotation) {
+                false => "Portrait".tl,
+                true => "Landscape".tl,
+                _ => "Auto".tl,
+              }}",
+          onClick: toggleReadingOrientation,
+        ),
+      if (reader.mode.isGallery && reader.imagesPerPage > 1)
+        MenuEntry(
+          icon: reader.isPairingShifted
+              ? Icons.auto_stories
+              : Icons.auto_stories_outlined,
+          text: reader.isPairingShifted
+              ? "Undo page shift".tl
+              : "Shift pages by one".tl,
+          onClick: () {
+            if (reader.canShiftPairing) shiftPairing();
+          },
+        ),
+      MenuEntry(
+        icon: Icons.download,
+        text: "Save Image".tl,
+        onClick: saveCurrentImage,
+      ),
+    ];
+  }
+
+  /// Floating glass bottom panel for the Miuix / HyperOS reading chrome: a
+  /// chapter/page slider row and a row of labelled circular glass actions.
+  Widget buildMiuixBottom() {
+    final reader = context.reader;
+    final palette = ReaderGlassPalette.of(context);
+    final displayPage = reader.page.clamp(1, reader.maxPage);
+    var text = "E${reader.chapter} : P$displayPage";
+    if (reader.widget.chapters == null) {
+      text = "P$displayPage";
+    }
+
+    void turnChapter(bool forward) {
+      final target = reader.visibleChapterFrom(
+        reader.chapter,
+        forward ? 1 : -1,
+      );
+      if (target != null) {
+        reader.toChapter(target);
+      } else {
+        reader.toPage(forward ? reader.maxPage : 1);
+      }
+    }
+
+    final previousChapterButton = ReaderGlassCircleButton(
+      icon: Icons.first_page,
+      tooltip: "Previous page".tl,
+      onPressed: () => turnChapter(isReversed),
+    );
+    final nextChapterButton = ReaderGlassCircleButton(
+      icon: Icons.last_page,
+      tooltip: "Next page".tl,
+      onPressed: () => turnChapter(!isReversed),
+    );
+
+    final pageIndicator = Semantics(
+      button: true,
+      label: text,
+      onTap: showPageJumpDialog,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: showPageJumpDialog,
+          child: SizedBox(
+            height: 44,
+            child: Center(
+              child: ReaderGlassSurface(
+                blur: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.1,
+                    fontWeight: FontWeight.w600,
+                    color: palette.foreground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final actions = _buildMiuixBottomActions();
+    Widget panelContent;
+    if (compactBars) {
+      panelContent = Row(
+        children: [
+          previousChapterButton,
+          Expanded(flex: 3, child: buildSlider()),
+          pageIndicator,
+          nextChapterButton,
+          const SizedBox(width: 2),
+          Flexible(
+            flex: 2,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (button, _) in actions)
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(child: button),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      panelContent = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              previousChapterButton,
+              Expanded(child: buildSlider()),
+              pageIndicator,
+              nextChapterButton,
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (button, label) in actions)
+                Expanded(
+                  child: Center(
+                    child: ReaderGlassActionLabel(label: label, child: button),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final panel = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: compactBars ? 720 : 560),
+      child: ReaderGlassSurface(
+        borderRadius: BorderRadius.circular(30),
+        blur: 24,
+        padding: compactBars
+            ? const EdgeInsets.fromLTRB(6, 4, 6, 4)
+            : const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        child: panelContent,
+      ),
+    );
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Center(
+        heightFactor: 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (reader.autoPageTurning)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: compactBars ? 720 : 560,
+                  ),
+                  child: ReaderGlassSurface(
+                    borderRadius: BorderRadius.circular(26),
+                    blur: 24,
+                    child: buildAutoTurnBar(),
+                  ),
+                ),
+              ),
+            panel,
+          ],
         ),
       ),
     );

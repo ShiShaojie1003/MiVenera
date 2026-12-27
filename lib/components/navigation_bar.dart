@@ -28,6 +28,29 @@ class PaneActionEntry {
   });
 }
 
+/// Marks pages rendered beneath the floating Miuix top bar. Their own
+/// persistent headers keep their action row below the tab bar, but leave the
+/// status-bar band transparent for the shared gradient blur.
+class _MiuixOverlayScope extends InheritedWidget {
+  const _MiuixOverlayScope({required this.active, required super.child});
+
+  final bool active;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_MiuixOverlayScope>()
+          ?.active ??
+      false;
+
+  @override
+  bool updateShouldNotify(_MiuixOverlayScope oldWidget) =>
+      active != oldWidget.active;
+}
+
+/// Whether the page is displayed underneath the shared Miuix gradient top bar.
+bool isUnderMiuixOverlayHeader(BuildContext context) =>
+    _MiuixOverlayScope.of(context);
+
 class NaviPane extends StatefulWidget {
   const NaviPane({
     required this.paneItems,
@@ -354,46 +377,51 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
-  /// Miuix top bar that keeps the original 48px single-row geometry.
+  /// Miuix top bar foreground row (title and actions).
   ///
-  /// The Hy-style gradient band matches the reference Miuix theme while the
-  /// title and actions stay on the same baseline as the default style.
+  /// Only the clear foreground is built here. The blurred, tinted gradient
+  /// band is painted behind it by [MiuixGradientTopBar] so the page can scroll
+  /// underneath instead of being pushed below an opaque strip.
   Widget buildMiuixTop() {
     final colors = miuix.MiuixTheme.of(context).colors;
-    return Container(
-      height: _kTopBarHeight,
+    final safe = MediaQuery.paddingOf(context);
+    return SizedBox(
+      height: MiuixGradientBarDefaults.barHeight,
       width: double.infinity,
-      padding: const EdgeInsets.only(left: 16, right: 16),
-      // Flat HyperOS-style canvas: the content and floating navigation carry
-      // the visual hierarchy, so the header stays quiet on both light/dark.
-      decoration: BoxDecoration(color: colors.surface),
-      child: Row(
-        children: [
-          Expanded(
-            child: miuix.MiuixText(
-              widget.paneItems[currentPage].label,
-              color: colors.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          for (final action in widget.paneActions)
-            Padding(
-              padding: const EdgeInsets.only(left: 2),
-              child: Tooltip(
-                message: action.label,
-                child: miuix.MiuixIconButton(
-                  minWidth: 40,
-                  minHeight: 40,
-                  backgroundColor: Colors.transparent,
-                  onPressed: action.onTap,
-                  child: Icon(action.icon, size: 22, color: colors.onSurface),
+      child: Padding(
+        padding: EdgeInsets.only(left: 16 + safe.left, right: 16 + safe.right),
+        child: Row(
+          children: [
+            Expanded(
+              // Taps and scroll drags on the title fall through to the page
+              // below the overlay; the action buttons stay interactive.
+              child: IgnorePointer(
+                child: miuix.MiuixText(
+                  widget.paneItems[currentPage].label,
+                  color: colors.onSurface,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
-        ],
+            for (final action in widget.paneActions)
+              Padding(
+                padding: const EdgeInsets.only(left: 2),
+                child: Tooltip(
+                  message: action.label,
+                  child: miuix.MiuixIconButton(
+                    minWidth: 40,
+                    minHeight: 40,
+                    backgroundColor: Colors.transparent,
+                    onPressed: action.onTap,
+                    child: Icon(action.icon, size: 22, color: colors.onSurface),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1062,61 +1090,60 @@ class _NaviMainViewState extends State<_NaviMainView> {
     if (isMiuixStyle && shouldShowAppBar) {
       final colors = miuix.MiuixTheme.of(context).colors;
       final mediaQuery = MediaQuery.of(context);
-      // Reserve the floating bar's footprint through MediaQuery so existing
-      // sliver/list padding keeps the last item reachable, while the page
-      // still draws beneath the translucent bar for the real backdrop blur.
+      final topInset = mediaQuery.padding.top;
+      // The Miuix top bar is a gradient-blur overlay: the page fills the whole
+      // pane (including the status bar area) and scrolls underneath the band.
+      // Reserve the status bar plus the bar row through MediaQuery so every
+      // page's first item still starts below the bar, and keep the extra
+      // bottom inset for the floating glass capsule.
       final contentMediaQuery = mediaQuery.copyWith(
         padding: mediaQuery.padding.copyWith(
+          top: topInset + MiuixGradientBarDefaults.barHeight,
           bottom: mediaQuery.padding.bottom + 76,
         ),
       );
-      return Column(
+      return Stack(
         children: [
-          state.buildMiuixTop().paddingTop(context.padding.top),
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: miuix.MiuixLayerBackdropCapture(
-                    backdrop: _backdrop,
-                    child: MediaQuery(
-                      data: contentMediaQuery,
-                      child: ColoredBox(
-                        color: colors.surface,
-                        // Build removePadding from the inner MediaQuery so it
-                        // keeps the extra bottom inset reserved for the
-                        // floating glass bar instead of shadowing it with the
-                        // outer view padding.
-                        child: Builder(
-                          builder: (contentContext) => MediaQuery.removePadding(
-                            context: contentContext,
-                            removeTop: true,
-                            child: rawContent,
-                          ),
-                        ),
-                      ),
-                    ),
+          Positioned.fill(
+            child: miuix.MiuixLayerBackdropCapture(
+              backdrop: _backdrop,
+              child: MediaQuery(
+                data: contentMediaQuery,
+                child: _MiuixOverlayScope(
+                  active: true,
+                  child: ColoredBox(color: colors.surface, child: rawContent),
+                ),
+              ),
+            ),
+          ),
+          // The band sits outside the backdrop capture so the floating glass
+          // capsule samples only the page, never the blurred bar itself.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: MiuixGradientTopBar(
+              color: colors.surface,
+              topInset: topInset,
+              child: state.buildMiuixTop(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: state.buildMiuixBottom(_backdrop),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: Center(
-                        heightFactor: 1,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: state.buildMiuixBottom(_backdrop),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],

@@ -43,6 +43,14 @@ SelectSetting _translationLanguageField({
   );
 }
 
+/// Goes back one step inside the reader-settings navigator first, and only
+/// falls back to closing the enclosing side sheet when already at its root.
+VoidCallback? _miuixReaderBack(BuildContext context, VoidCallback? fallback) {
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) return () => navigator.maybePop();
+  return fallback;
+}
+
 /// Keeps settings routes inside the reader's sidebar.
 class ReaderSettingsPanel extends StatefulWidget {
   const ReaderSettingsPanel({required this.child, super.key});
@@ -259,6 +267,9 @@ class _ReaderSettingsState extends State<ReaderSettings> {
     if (!widget.showSearch) return _buildSettings(context);
     final target = _searchTarget;
     final panel = context.findAncestorStateOfType<_ReaderSettingsPanelState>();
+    if (isMiuixStyle) {
+      return _buildMiuixSearchPanel(context, panel, target);
+    }
     return Column(
       children: [
         Appbar(
@@ -327,6 +338,87 @@ class _ReaderSettingsState extends State<ReaderSettings> {
     );
   }
 
+  Widget _buildMiuixSearchPanel(
+    BuildContext context,
+    _ReaderSettingsPanelState? panel,
+    _SettingsSearchEntry? target,
+  ) {
+    return Theme(
+      data: _miuixReaderTheme(context),
+      child: _MiuixReaderSurface(
+        inSheet: true,
+        child: Column(
+          children: [
+            _MiuixReaderTopBar(
+              title: 'Reading settings'.tl,
+              onBack: _miuixReaderBack(context, panel?.close),
+              backTooltip: 'Back'.tl,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+              child: _MiuixReaderSearchField(
+                controller: _searchController,
+                hintText: 'Search settings'.tl,
+                onChanged: (query) => setState(() {
+                  _searchQuery = query;
+                  _searchTarget = null;
+                }),
+              ),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: _searchQuery.trim().isNotEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+                        child: _MiuixReaderGlassCard(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: _buildSettingsSearchResults(
+                            context,
+                            _searchQuery,
+                            (entry) {
+                              FocusScope.of(context).unfocus();
+                              _searchController.clear();
+                              setState(() {
+                                _searchQuery = '';
+                                _searchTarget = entry;
+                              });
+                            },
+                            entries: [
+                              if (widget.comicId != null &&
+                                  widget.comicSource != null)
+                                const _SettingsSearchEntry(
+                                  'Enable comic specific settings',
+                                  1,
+                                ),
+                              ..._settingsSearchIndex.where(
+                                (entry) =>
+                                    (entry.category == 1 &&
+                                        (widget.comicId == null ||
+                                            entry.title !=
+                                                'Enable device specific settings')) ||
+                                    entry.title == 'AI Translation',
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : target == null
+                    ? Builder(builder: _buildSettings)
+                    : _SettingsDestination(
+                        title: target.targetTitle,
+                        fallback: target.fallbackTitle,
+                        child: Builder(builder: _buildSettings),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSettings(BuildContext context) {
     final comicId = widget.comicId;
     final sourceKey = widget.comicSource;
@@ -378,7 +470,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
       tapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
     );
-    return _SettingsPageView(
+    final legacyPage = _SettingsPageView(
       title: widget.translationOnly ? 'AI Translation' : 'Reading settings',
       description: widget.translationOnly
           ? 'Translation services, languages, models and performance'
@@ -386,8 +478,10 @@ class _ReaderSettingsState extends State<ReaderSettings> {
       section: selectedSection,
       showHeader: !widget.showSearch,
       intro: Material(
-        color: context.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(10),
+        color: isMiuixStyle
+            ? Colors.transparent
+            : context.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(isMiuixStyle ? 24 : 10),
         child: Column(
           children: [
             if (widget.translationOnly &&
@@ -396,7 +490,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
               Material(
                 key: const ValueKey('translation-guide-card'),
                 color: context.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(isMiuixStyle ? 20 : 10),
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 0),
@@ -1684,6 +1778,16 @@ class _ReaderSettingsState extends State<ReaderSettings> {
         ],
       ],
     );
+    if (!isMiuixStyle) return legacyPage;
+    return _MiuixReaderSettingsView(
+      title: legacyPage.title,
+      description: legacyPage.description,
+      section: legacyPage.section,
+      intro: legacyPage.intro,
+      sections: legacyPage.sections,
+      onOpenSection: legacyPage.onOpenSection,
+      showHeader: legacyPage.showHeader,
+    );
   }
 
   Widget _buildReadingModes(SelectSetting setting) => Padding(
@@ -1752,6 +1856,8 @@ class _ReadingModeTile extends StatelessWidget {
         : mode.endsWith('RightToLeft')
         ? Icons.arrow_back
         : Icons.arrow_forward;
+    final miuix = isMiuixStyle;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = selected ? colors.primary : colors.onSurfaceVariant;
     Widget sheet() => Container(
       width: vertical ? 32 : 18,
@@ -1785,13 +1891,28 @@ class _ReadingModeTile extends StatelessWidget {
       selected: selected,
       label: label,
       child: Material(
-        color: selected
+        color: miuix
+            ? selected
+                  ? colors.primary.withValues(alpha: dark ? 0.22 : 0.10)
+                  : dark
+                  ? Colors.white.withValues(alpha: 0.055)
+                  : Colors.white.withValues(alpha: 0.72)
+            : selected
             ? colors.primaryContainer.withValues(alpha: 0.45)
             : colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(miuix ? 18 : 10),
           side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
+            color: miuix
+                ? selected
+                      ? colors.primary.withValues(alpha: 0.65)
+                      : dark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : colors.outlineVariant.withValues(alpha: 0.45)
+                : selected
+                ? colors.primary
+                : colors.outlineVariant,
+            width: miuix ? (selected ? 1.0 : 0.8) : 1.0,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1914,6 +2035,819 @@ class __CustomImageProcessingState extends State<_CustomImageProcessing> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ===== Miuix / HyperOS reader settings =====
+//
+// The legacy material tree above is kept untouched for non-Miuix themes. The
+// helpers below only render the reader settings panel when `isMiuixStyle` is
+// enabled: translucent glass surfaces, rounded grouped cards and HyperOS style
+// controls built on top of the existing setting rows / callbacks.
+
+ThemeData _miuixReaderTheme(BuildContext context) {
+  final base = Theme.of(context);
+  final colors = base.colorScheme;
+  final dark = base.brightness == Brightness.dark;
+  final titleStyle = base.textTheme.bodyMedium?.copyWith(
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    color: colors.onSurface,
+    height: 1.25,
+  );
+  final subtitleStyle = base.textTheme.bodySmall?.copyWith(
+    fontSize: 12.5,
+    color: colors.onSurfaceVariant,
+    height: 1.4,
+  );
+  final rounded = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(18),
+  );
+  return base.copyWith(
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: colors.primary.withValues(alpha: 0.06),
+    hoverColor: colors.primary.withValues(alpha: 0.05),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      minTileHeight: 58,
+      minVerticalPadding: 8,
+      horizontalTitleGap: 10,
+      iconColor: colors.onSurfaceVariant,
+      textColor: colors.onSurface,
+      titleTextStyle: titleStyle,
+      subtitleTextStyle: subtitleStyle,
+      shape: rounded,
+      tileColor: Colors.transparent,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return colors.outline;
+        if (states.contains(WidgetState.selected)) return Colors.white;
+        return dark ? const Color(0xFFD1D1D6) : Colors.white;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return dark
+              ? Colors.white.withValues(alpha: 0.10)
+              : colors.outlineVariant.withValues(alpha: 0.6);
+        }
+        if (states.contains(WidgetState.selected)) return colors.primary;
+        return dark ? const Color(0xFF39393D) : const Color(0xFFE3E3E8);
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.transparent;
+        return dark
+            ? Colors.white.withValues(alpha: 0.10)
+            : colors.outlineVariant.withValues(alpha: 0.65);
+      }),
+      trackOutlineWidth: const WidgetStatePropertyAll(0.8),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      activeTrackColor: colors.primary,
+      inactiveTrackColor: dark
+          ? Colors.white.withValues(alpha: 0.14)
+          : colors.outlineVariant.withValues(alpha: 0.55),
+      thumbColor: colors.primary,
+      overlayColor: colors.primary.withValues(alpha: 0.12),
+      trackHeight: 5,
+      thumbShape: const RoundSliderThumbShape(
+        enabledThumbRadius: 8,
+        elevation: 2,
+        pressedElevation: 3,
+      ),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+      showValueIndicator: ShowValueIndicator.never,
+    ),
+    dividerTheme: DividerThemeData(
+      color: (dark ? Colors.white : colors.outlineVariant).withValues(
+        alpha: dark ? 0.07 : 0.45,
+      ),
+      thickness: 0.6,
+      space: 1,
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: colors.primary,
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        minimumSize: const Size(44, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        overlayColor: colors.primary.withValues(alpha: 0.08),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: colors.onSurfaceVariant,
+        minimumSize: const Size(44, 44),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        overlayColor: colors.primary.withValues(alpha: 0.08),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimary,
+        elevation: 0,
+        minimumSize: const Size(48, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ),
+    popupMenuTheme: base.popupMenuTheme.copyWith(
+      color: dark ? const Color(0xFF2A2B2F) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shadowColor: Colors.black.withValues(alpha: 0.22),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      textStyle: base.textTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        color: colors.onSurface,
+      ),
+    ),
+    bottomSheetTheme: base.bottomSheetTheme.copyWith(
+      backgroundColor: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF7F7FA),
+      modalBackgroundColor: dark
+          ? const Color(0xFF1C1C1E)
+          : const Color(0xFFF7F7FA),
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    dialogTheme: base.dialogTheme.copyWith(
+      backgroundColor: dark ? const Color(0xFF242428) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: base.textTheme.titleLarge?.copyWith(
+        fontSize: 19,
+        fontWeight: FontWeight.w600,
+        color: colors.onSurface,
+      ),
+      contentTextStyle: base.textTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        height: 1.5,
+        color: colors.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+/// Glass surface behind the reader settings content. When hosted in a side
+/// sheet the rounded corner matches the one used by the sheet itself; full
+/// pages and narrow phone layouts stay square so nothing is clipped away.
+class _MiuixReaderSurface extends StatelessWidget {
+  const _MiuixReaderSurface({required this.child, this.inSheet = false});
+
+  final Widget child;
+  final bool inSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final tokens = MiuixTokens.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final radius = inSheet && width > 420 ? 28.0 : 0.0;
+    final baseColors = dark
+        ? <Color>[
+            Color.alphaBlend(
+              tokens.glassTint.withValues(alpha: 0.82),
+              const Color(0xFF141519),
+            ),
+            Color.alphaBlend(
+              tokens.glassTintStrong.withValues(alpha: 0.88),
+              const Color(0xFF0D0E10),
+            ),
+          ]
+        : <Color>[
+            Colors.white.withValues(alpha: 0.94),
+            const Color(0xFFF1F2F6).withValues(alpha: 0.96),
+          ];
+    return BlurEffect(
+      borderRadius: BorderRadius.circular(radius),
+      blur: 26,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: baseColors,
+          ),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(-0.8, -1.0),
+              radius: 1.5,
+              colors: dark
+                  ? [
+                      tokens.glassRefraction.withValues(alpha: 0.20),
+                      tokens.glassRefraction.withValues(alpha: 0.04),
+                      Colors.transparent,
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.90),
+                      tokens.glassRefraction.withValues(alpha: 0.05),
+                      Colors.transparent,
+                    ],
+              stops: const [0.0, 0.45, 1.0],
+            ),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: Padding(
+              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Rounded grouped card used for every settings block in the Miuix panel.
+class _MiuixReaderGlassCard extends StatelessWidget {
+  const _MiuixReaderGlassCard({
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(vertical: 4),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final tokens = MiuixTokens.of(context);
+    final borderRadius = BorderRadius.circular(26);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        color: dark
+            ? const Color(0xFF2A2C32).withValues(alpha: 0.62)
+            : Colors.white.withValues(alpha: 0.82),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.09)
+              : Colors.white.withValues(alpha: 0.95),
+          width: 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: dark
+                ? Colors.black.withValues(alpha: 0.20)
+                : tokens.glassShadow.withValues(alpha: 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: dark
+                ? [
+                    Colors.white.withValues(alpha: 0.065),
+                    Colors.white.withValues(alpha: 0.015),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.35),
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiuixReaderRoundButton extends StatelessWidget {
+  const _MiuixReaderRoundButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: onTap,
+            child: Ink(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.white.withValues(alpha: 0.82),
+                border: Border.all(
+                  color: dark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.white.withValues(alpha: 0.95),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: dark
+                        ? Colors.black.withValues(alpha: 0.25)
+                        : colors.primary.withValues(alpha: 0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(icon, size: 21, color: colors.onSurface),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiuixReaderTopBar extends StatelessWidget {
+  const _MiuixReaderTopBar({
+    required this.title,
+    this.onBack,
+    this.backTooltip = 'Back',
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final String backTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 14, 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            if (onBack != null) ...[
+              _MiuixReaderRoundButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: backTooltip,
+                onTap: onBack!,
+              ),
+              const SizedBox(width: 8),
+            ] else
+              const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  height: 1.2,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiuixReaderSearchField extends StatelessWidget {
+  const _MiuixReaderSearchField({
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final tokens = MiuixTokens.of(context);
+    return Container(
+      height: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: dark
+            ? Colors.white.withValues(alpha: 0.075)
+            : Colors.white.withValues(alpha: 0.80),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.10)
+              : tokens.glassOutline.withValues(alpha: 0.45),
+          width: 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: dark
+                ? Colors.black.withValues(alpha: 0.18)
+                : colors.primary.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 16),
+          Icon(Icons.search_rounded, size: 20, color: colors.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: 15, color: colors.onSurface),
+              cursorColor: colors.primary,
+              decoration: InputDecoration(
+                hintText: hintText,
+                hintStyle: TextStyle(
+                  fontSize: 15,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox(width: 16)
+                : IconButton(
+                    icon: Icon(
+                      Icons.cancel_rounded,
+                      size: 19,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
+                    tooltip: 'Clear'.tl,
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiuixReaderSectionHeader extends StatelessWidget {
+  const _MiuixReaderSectionHeader({required this.title, this.icon});
+
+  final String title;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 16, 10, 8),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(
+              icon,
+              size: 15,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.9),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiuixReaderIconBadge extends StatelessWidget {
+  const _MiuixReaderIconBadge({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: dark ? 0.20 : 0.10),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, size: 19, color: colors.primary),
+    );
+  }
+}
+
+bool _miuixReaderIsRowWidget(Widget widget) {
+  return widget is ListTile ||
+      widget is SwitchListTile ||
+      widget is _SwitchSetting ||
+      widget is SelectSetting ||
+      widget is _SliderSetting ||
+      widget is _CallbackSetting ||
+      widget is _PageTurnModeSetting ||
+      widget is TranslationAccelerationSetting;
+}
+
+List<Widget> _miuixReaderRows(BuildContext context, List<Widget> children) {
+  final theme = Theme.of(context);
+  final dark = theme.brightness == Brightness.dark;
+  final dividerColor = (dark ? Colors.white : theme.colorScheme.outlineVariant)
+      .withValues(alpha: dark ? 0.07 : 0.45);
+  final rows = <Widget>[];
+  for (var i = 0; i < children.length; i++) {
+    if (i > 0 &&
+        _miuixReaderIsRowWidget(children[i - 1]) &&
+        _miuixReaderIsRowWidget(children[i])) {
+      rows.add(
+        Divider(
+          height: 1,
+          thickness: 0.6,
+          indent: 18,
+          endIndent: 18,
+          color: dividerColor,
+        ),
+      );
+    }
+    rows.add(children[i]);
+  }
+  return rows;
+}
+
+class _MiuixReaderSettingsView extends StatelessWidget {
+  const _MiuixReaderSettingsView({
+    required this.title,
+    required this.sections,
+    required this.onOpenSection,
+    this.description,
+    this.section,
+    this.intro,
+    this.showHeader = true,
+  });
+
+  final String title;
+  final String? description;
+  final List<_SettingsSection> sections;
+  final ValueChanged<String> onOpenSection;
+  final String? section;
+  final Widget? intro;
+  final bool showHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = _miuixReaderTheme(context);
+    return Theme(
+      data: theme,
+      child: Builder(
+        builder: (context) {
+          final colors = Theme.of(context).colorScheme;
+          final selected = sections
+              .where((item) => item.title == section)
+              .firstOrNull;
+          final detail = selected != null && !selected.common ? selected : null;
+          final panel = context
+              .findAncestorStateOfType<_ReaderSettingsPanelState>();
+          final back = _miuixReaderBack(context, panel?.close);
+          final showTopBar = showHeader && back != null;
+          final showBigTitle = detail != null
+              ? !showTopBar
+              : (showHeader && back == null);
+          final subtitle = detail?.subtitle ?? description;
+          final children = <Widget>[];
+
+          if (showBigTitle) {
+            children.add(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (detail?.title ?? title).tl,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        height: 1.2,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          subtitle.tl,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+            children.add(const SizedBox(height: 14));
+          } else if (showTopBar && subtitle != null) {
+            children.add(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+                child: Text(
+                  subtitle.tl,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            );
+            children.add(const SizedBox(height: 10));
+          } else {
+            children.add(const SizedBox(height: 8));
+          }
+
+          if (intro != null) {
+            children.add(
+              _MiuixReaderGlassCard(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: intro!,
+              ),
+            );
+            children.add(const SizedBox(height: 16));
+          }
+
+          if (detail != null) {
+            children.add(
+              _MiuixReaderGlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _miuixReaderRows(context, detail.children),
+                ),
+              ),
+            );
+          } else {
+            for (final item in sections.where((item) => item.common)) {
+              if (item.children.isEmpty) continue;
+              children.add(
+                _MiuixReaderSectionHeader(title: item.title, icon: item.icon),
+              );
+              children.add(
+                _MiuixReaderGlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _miuixReaderRows(context, item.children),
+                  ),
+                ),
+              );
+            }
+            final more = sections
+                .where((item) => !item.common && item.listed)
+                .toList();
+            if (more.isNotEmpty) {
+              children.add(
+                _MiuixReaderSectionHeader(
+                  title: 'More settings'.tl,
+                  icon: Icons.widgets_outlined,
+                ),
+              );
+              children.add(
+                _MiuixReaderGlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _miuixReaderRows(context, [
+                      for (final item in more)
+                        ListTile(
+                          leading: _MiuixReaderIconBadge(icon: item.icon),
+                          title: Text(item.title.tl),
+                          subtitle: item.subtitle == null
+                              ? null
+                              : Text(
+                                  item.subtitle!.tl,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.75,
+                            ),
+                          ),
+                          onTap: () => onOpenSection(item.title),
+                        ),
+                    ]),
+                  ),
+                ),
+              );
+            }
+          }
+
+          final column = Column(
+            children: [
+              if (showTopBar)
+                _MiuixReaderTopBar(
+                  title: (detail?.title ?? title).tl,
+                  onBack: back,
+                  backTooltip: 'Back'.tl,
+                ),
+              Expanded(
+                child: SmoothCustomScrollView(
+                  scrollbarTopPadding: 0,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          if (!showHeader) {
+            // Rendered inside the search scaffold, which already paints the
+            // glass surface and its own top bar.
+            return column;
+          }
+          return _MiuixReaderSurface(child: column);
+        },
       ),
     );
   }

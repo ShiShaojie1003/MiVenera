@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/auto_page_turning.dart';
+import 'package:venera/pages/reader/reader_glass.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
 class ReaderAutoPageTurningButton extends StatefulWidget {
@@ -165,11 +167,8 @@ class _ReaderAutoPageTurningButtonState
           ),
         ),
       ],
-      builder: (context, controller, child) => Tooltip(
-        message:
-            '${widget.tooltip}\n${"Long press to choose auto page turning mode".tl}',
-        triggerMode: TooltipTriggerMode.manual,
-        child: IconButton(
+      builder: (context, controller, child) {
+        Widget button = IconButton(
           isSelected: widget.isSelected,
           icon: const Icon(Icons.timer_outlined),
           selectedIcon: const Icon(Icons.timer),
@@ -178,8 +177,28 @@ class _ReaderAutoPageTurningButtonState
             widget.onPressed();
           },
           onLongPress: controller.open,
-        ),
-      ),
+          style: isMiuixStyle
+              ? readerGlassIconButtonStyle(
+                  context,
+                  foreground: widget.isSelected
+                      ? ReaderGlassPalette.of(context).selectedForeground
+                      : ReaderGlassPalette.of(context).foreground,
+                )
+              : null,
+        );
+        if (isMiuixStyle) {
+          button = ReaderGlassIconButtonFrame(
+            selected: widget.isSelected,
+            child: button,
+          );
+        }
+        return Tooltip(
+          message:
+              '${widget.tooltip}\n${"Long press to choose auto page turning mode".tl}',
+          triggerMode: TooltipTriggerMode.manual,
+          child: button,
+        );
+      },
     );
   }
 }

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:venera/components/app_slider_theme.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/pages/reader/reader_glass.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
 class ReaderNightModeButton extends StatefulWidget {
@@ -127,22 +129,35 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
           ),
         ),
       ],
-      builder: (context, controller, child) => Tooltip(
-        message: '${widget.tooltip}\n${"Long press to adjust intensity".tl}',
-        triggerMode: TooltipTriggerMode.manual,
-        child: IconButton(
+      builder: (context, controller, child) {
+        final active = appdata.settings['readerNightMode'] == true;
+        Widget button = IconButton(
           icon: Icon(
-            appdata.settings['readerNightMode'] == true
-                ? Icons.nightlight_round
-                : Icons.nightlight_outlined,
+            active ? Icons.nightlight_round : Icons.nightlight_outlined,
           ),
           onPressed: () {
             controller.close();
             widget.onPressed();
           },
           onLongPress: controller.open,
-        ),
-      ),
+          style: isMiuixStyle
+              ? readerGlassIconButtonStyle(
+                  context,
+                  foreground: active
+                      ? ReaderGlassPalette.of(context).selectedForeground
+                      : ReaderGlassPalette.of(context).foreground,
+                )
+              : null,
+        );
+        if (isMiuixStyle) {
+          button = ReaderGlassIconButtonFrame(selected: active, child: button);
+        }
+        return Tooltip(
+          message: '${widget.tooltip}\n${"Long press to adjust intensity".tl}',
+          triggerMode: TooltipTriggerMode.manual,
+          child: button,
+        );
+      },
     );
   }
 }

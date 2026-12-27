@@ -4,6 +4,29 @@
 
 中文 | [English](CHANGELOG_EN.md)
 
+## [v3.1.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.3) - 2026-12-28
+
+### 变更
+- 同步上游 v3.0.7 的更新日志、中英文发布说明与发布元数据；该上游区间未包含新的业务代码，v3.0.7 的功能与修复已在 MiVenera 3.1.2 基线中。
+- Miuix / HyperOS 4 样式主界面顶栏升级为渐变模糊，内容延伸至顶栏下方，操作按钮保持清晰可读。
+- Miuix / HyperOS 4 样式下，阅读界面采用液态玻璃风格：悬浮玻璃顶栏、书籍与章节标题药丸、圆形玻璃操作按钮，以及包含阅读进度与功能入口的底部浮层。
+- Miuix / HyperOS 4 样式下，阅读设置改用玻璃面板样式，保持全部设置项与搜索能力。
+
+### 修复
+- 修复 Miuix 样式下收藏页在外层渐变顶栏下方重复显示页面标题的问题。
+
+## [v3.1.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.2) - 2026-12-28
+
+### 新增
+- 新增“系统样式”：默认样式与 Miuix / HyperOS 4 样式可随时切换。
+- LLM 翻译新增 OpenCode Go 订阅类型：自动填入 OpenCode Go 地址，自动发送稳定的 `x-opencode-session` 会话标识与 VeneraX User-Agent，并兼容旧版手动配置的 OpenCode Go 地址。
+- 按提供的图标更新 Android 启动图标与启动器资源。
+
+### 变更
+- Miuix / HyperOS 4 样式基于官方 `flutter_miuix` 组件重构：Miuix 液态玻璃底栏与选中指示、Miuix 按压反馈和页面转场。
+- 弹窗、菜单、卡片、输入框、按钮、开关等统一采用 Miuix 圆角、配色与交互反馈。
+- 保持原有页面布局与选项位置，仅替换视觉样式。
+
 ## [v3.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.0) - 2026-12-26
 
 ### 新增

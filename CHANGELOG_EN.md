@@ -4,6 +4,29 @@
 
 [中文](CHANGELOG.md) | English
 
+## [v3.1.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.3) - 2026-12-28
+
+### Changed
+- Synced the upstream v3.0.7 changelog, Chinese/English release notes, and release metadata. This upstream range contains no new application code; the v3.0.7 features and fixes are already present in the MiVenera 3.1.2 baseline.
+- Upgraded the main top bar in Miuix / HyperOS 4 style to a progressive blur, with content extending behind it while keeping actions clearly readable.
+- In the Miuix / HyperOS 4 style, restyled the reader in liquid glass: floating glass top bar, book and chapter title pill, circular glass action buttons, and a bottom panel with reading progress and feature shortcuts.
+- In the Miuix / HyperOS 4 style, restyled the reader settings panel with a glass surface while keeping all settings and search.
+
+### Fixed
+- Fixed the Favorites page repeating its title underneath the outer gradient top bar in Miuix style.
+
+## [v3.1.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.2) - 2026-12-28
+
+### Added
+- Added a new "System style" setting to switch between the default style and Miuix / HyperOS 4 style.
+- Added the OpenCode Go subscription type for LLM translation: automatically fills the OpenCode Go endpoint, sends a stable `x-opencode-session` session identifier and the VeneraX User-Agent, and stays compatible with previously configured manual OpenCode Go endpoints.
+- Updated the Android launcher icon and launcher resources using the supplied artwork.
+
+### Changed
+- Rebuilt the Miuix / HyperOS 4 style on official `flutter_miuix` widgets: a Miuix liquid-glass bottom bar with a selection indicator, Miuix press feedback, and Miuix page transitions.
+- Unified rounded corners, colors, and interaction feedback for dialogs, menus, cards, inputs, buttons, and switches.
+- Preserved the existing page layout and setting positions while replacing the visual design.
+
 ## [v3.1.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.1.0) - 2026-12-26
 
 ### Added
