@@ -6,18 +6,30 @@ import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 
 /// User selectable system-wide visual style.
 enum AppSystemStyle {
-  defaultStyle('default', 'Default style'),
-  miuix('miuix', 'Miuix / HyperOS 4 style');
+  miuix('miuix', 'Miuix / HyperOS 4 style'),
+  material('material', 'MaterialDesign');
 
   const AppSystemStyle(this.value, this.label);
 
   final String value;
   final String label;
 
+  /// Persisted value used by versions that only had the Material style.
+  static const String legacyMaterialValue = 'default';
+
+  /// Backwards-compatible source alias for the Material style.
+  static const AppSystemStyle defaultStyle = material;
+
+  /// Returns the persisted style for [value].
+  ///
+  /// Missing values (fresh installs, tests that never set the key) use Miuix.
+  /// The legacy `'default'` value keeps selecting the Material style so
+  /// existing installs keep their look; new installs persist `'material'`.
   static AppSystemStyle fromValue(Object? value) {
-    return value == AppSystemStyle.miuix.value
-        ? AppSystemStyle.miuix
-        : AppSystemStyle.defaultStyle;
+    if (value == material.value || value == legacyMaterialValue) {
+      return material;
+    }
+    return miuix;
   }
 }
 

@@ -2365,7 +2365,18 @@
     "Header names cannot contain spaces or colons": "请求头名称不能包含空格或冒号",
     "Header values cannot contain line breaks": "请求头值不能包含换行符",
     "opencodeGO subscription": "opencodeGO 订阅",
-    "opencodeGO requires a stable session header. VeneraMi adds it automatically for each provider and identifies requests with its own User-Agent.": "opencodeGO 需要稳定的会话标头。VeneraMi 会自动为每个提供商添加此标头，并使用自己的 User-Agent 标识请求。"
+    "opencodeGO requires a stable session header. VeneraMi adds it automatically for each provider and identifies requests with its own User-Agent.": "opencodeGO 需要稳定的会话标头。VeneraMi 会自动为每个提供商添加此标头，并使用自己的 User-Agent 标识请求。",
+    "GitHub access token": "GitHub 访问令牌",
+    "Configured. Tap to replace or clear.": "已配置。点按以更换或清除。",
+    "Configured through the build. Tap to set a local token.": "已通过构建配置。点按以设置本地令牌。",
+    "Not configured. Required to check for updates in the private repository.": "未配置。检查此私有仓库的更新时需要填写。",
+    "New GitHub access token": "新的 GitHub 访问令牌",
+    "Leave blank to keep the current token": "留空以保留当前令牌",
+    "Clear token": "清除令牌",
+    "Failed to save GitHub access token": "保存 GitHub 访问令牌失败",
+    "Required to check for updates in the private repository. The token is stored only on this device and is never synced.": "检查私有仓库的更新时需要填写。令牌仅保存在本设备上，不会同步。",
+    "This repository is private. Add a GitHub access token in Settings → About & help → Version and updates to check for updates.": "此仓库为私有仓库。请在「设置 → 关于与帮助 → 版本与更新」中添加 GitHub 访问令牌后检查更新。",
+    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身份验证失败。请检查访问令牌是否有效且有权访问此仓库。"
   },
   "zh_TW": {
     "Portable mode": "可攜模式",
@@ -4733,6 +4744,17 @@
     "Header names cannot contain spaces or colons": "請求標頭名稱不能包含空格或冒號",
     "Header values cannot contain line breaks": "請求標頭值不能包含換行符",
     "opencodeGO subscription": "opencodeGO 訂閱",
-    "opencodeGO requires a stable session header. VeneraMi adds it automatically for each provider and identifies requests with its own User-Agent.": "opencodeGO 需要穩定的工作階段標頭。VeneraMi 會自動為每個供應商加入此標頭，並以自身的 User-Agent 標識請求。"
+    "opencodeGO requires a stable session header. VeneraMi adds it automatically for each provider and identifies requests with its own User-Agent.": "opencodeGO 需要穩定的工作階段標頭。VeneraMi 會自動為每個供應商加入此標頭，並以自身的 User-Agent 標識請求。",
+    "GitHub access token": "GitHub 存取權杖",
+    "Configured. Tap to replace or clear.": "已設定。點按以更換或清除。",
+    "Configured through the build. Tap to set a local token.": "已透過建置設定。點按以設定本機權杖。",
+    "Not configured. Required to check for updates in the private repository.": "未設定。檢查此私人儲存庫的更新時需要填寫。",
+    "New GitHub access token": "新的 GitHub 存取權杖",
+    "Leave blank to keep the current token": "留空以保留目前權杖",
+    "Clear token": "清除權杖",
+    "Failed to save GitHub access token": "儲存 GitHub 存取權杖失敗",
+    "Required to check for updates in the private repository. The token is stored only on this device and is never synced.": "檢查私人儲存庫的更新時需要填寫。權杖僅儲存在本裝置上，不會同步。",
+    "This repository is private. Add a GitHub access token in Settings → About & help → Version and updates to check for updates.": "此儲存庫為私人儲存庫。請在「設定 → 關於與說明 → 版本與更新」中新增 GitHub 存取權杖後檢查更新。",
+    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身分驗證失敗。請檢查存取權杖是否有效且有權存取此儲存庫。"
   }
 }

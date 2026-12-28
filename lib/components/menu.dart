@@ -22,6 +22,24 @@ Future<void> showMenuX(
         actions[entry.action!]!,
   ];
   if (resolved.isEmpty) return;
+  if (App.isMobile && isMiuixStyle) {
+    // The Miuix style replaces the tall phone bottom sheet with a compact
+    // glass panel anchored at the trigger. It keeps the same entries, header
+    // and callbacks while covering far less of the screen.
+    await showAppGlassActionMenu(
+      context: context,
+      entries: resolved,
+      title: title,
+      subtitle: subtitle,
+      leading: leading,
+      alignment: Alignment.topLeft,
+      anchorOffset: Offset(
+        location.dx - AppGlassMenuMetrics.inset,
+        location.dy - AppGlassMenuMetrics.inset,
+      ),
+    );
+    return;
+  }
   final MenuEntry? selected;
   if (App.isMobile) {
     selected = await showModalBottomSheet<MenuEntry>(

@@ -102,61 +102,74 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
   final comicListKey = GlobalKey<ComicListState>();
 
   void showFolders() {
-    context
-        .findAncestorStateOfType<_FavoritesPageState>()!
-        .showFolders(context);
+    context.findAncestorStateOfType<_FavoritesPageState>()!.showFolders(
+      context,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final favPage = context.findAncestorStateOfType<_FavoritesPageState>()!;
+    final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    void refresh() {
+      // Force refresh bypassing cache
+      NetworkCacheManager().clear();
+      comicListKey.currentState!.refresh();
+    }
+
+    final entries = [
+      MenuEntry(
+        icon: Icons.refresh_rounded,
+        text: "Refresh".tl,
+        onClick: refresh,
+      ),
+      MenuEntry(
+        icon: Icons.sync,
+        text: "Convert to local".tl,
+        onClick: () {
+          importNetworkFolder(widget.data.key, 9999999, null, null);
+        },
+      ),
+    ];
+
     return ComicList(
       key: comicListKey,
       scrollbarTopPadding: context.padding.top + 56,
-      leadingSliver: SliverAppbar(
-        style: context.width < changePoint
-            ? AppbarStyle.shadow
-            : AppbarStyle.blur,
-        leading: context
-            .findAncestorStateOfType<_FavoritesPageState>()!
-            .folderButton(context),
-        title: GestureDetector(
-          onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-          child: Text(widget.data.title),
-        ),
-        actions: [
-          Tooltip(
-            message: "Refresh".tl,
-            child: IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                // Force refresh bypassing cache
-                NetworkCacheManager().clear();
-                comicListKey.currentState!.refresh();
-              },
-            ),
-          ),
-          MenuButton(
-            entries: [
-              MenuEntry(
-                icon: Icons.sync,
-                text: "Convert to local".tl,
-                onClick: () {
-                  importNetworkFolder(widget.data.key, 9999999, null, null);
-                },
+      leadingSliver: miuix
+          ? _miuixFavoritesBarSliver(
+              context,
+              favPage: favPage,
+              actions: [_miuixFavoritesMoreButton(context, entries)],
+            )
+          : SliverAppbar(
+              style: context.width < changePoint
+                  ? AppbarStyle.shadow
+                  : AppbarStyle.blur,
+              leading: favPage.folderButton(context),
+              title: GestureDetector(
+                onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
+                child: Text(widget.data.title),
               ),
-            ],
-          ),
-        ],
-      ),
-      errorLeading: Appbar(
-        leading: context
-            .findAncestorStateOfType<_FavoritesPageState>()!
-            .folderButton(context),
-        title: GestureDetector(
-          onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-          child: Text(widget.data.title),
-        ),
-      ),
+              actions: [
+                Tooltip(
+                  message: "Refresh".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    onPressed: refresh,
+                  ),
+                ),
+                MenuButton(entries: entries),
+              ],
+            ),
+      errorLeading: miuix
+          ? _miuixFavoritesBarHost(context, favPage: favPage)
+          : Appbar(
+              leading: favPage.folderButton(context),
+              title: GestureDetector(
+                onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
+                child: Text(widget.data.title),
+              ),
+            ),
       loadPage: widget.data.loadComic == null
           ? null
           : (i) => widget.data.loadComic!(i),
@@ -207,9 +220,9 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
   Map<String, String>? folders;
 
   void showFolders() {
-    context
-        .findAncestorStateOfType<_FavoritesPageState>()!
-        .showFolders(context);
+    context.findAncestorStateOfType<_FavoritesPageState>()!.showFolders(
+      context,
+    );
   }
 
   void loadPage() async {
@@ -234,28 +247,38 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
-    var sliverAppBar = SliverAppbar(
-      style: context.width < changePoint
-          ? AppbarStyle.shadow
-          : AppbarStyle.blur,
-      leading: context
-            .findAncestorStateOfType<_FavoritesPageState>()!
-            .folderButton(context),
-      title: GestureDetector(
-        onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-        child: Text(widget.data.title),
-      ),
-    );
+    final favPage = context.findAncestorStateOfType<_FavoritesPageState>()!;
+    final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    var sliverAppBar = miuix
+        ? _miuixFavoritesBarSliver(
+            context,
+            favPage: favPage,
+            actions: [_miuixFavoritesMoreButton(context, const [])],
+          )
+        : SliverAppbar(
+            style: context.width < changePoint
+                ? AppbarStyle.shadow
+                : AppbarStyle.blur,
+            leading: favPage.folderButton(context),
+            title: GestureDetector(
+              onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
+              child: Text(widget.data.title),
+            ),
+          );
 
-    var appBar = Appbar(
-      leading: context
-            .findAncestorStateOfType<_FavoritesPageState>()!
-            .folderButton(context),
-      title: GestureDetector(
-        onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-        child: Text(widget.data.title),
-      ),
-    );
+    var appBar = miuix
+        ? _miuixFavoritesBarHost(
+            context,
+            favPage: favPage,
+            actions: [_miuixFavoritesMoreButton(context, const [])],
+          )
+        : Appbar(
+            leading: favPage.folderButton(context),
+            title: GestureDetector(
+              onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
+              child: Text(widget.data.title),
+            ),
+          );
 
     if (_loading) {
       loadPage();

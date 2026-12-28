@@ -37,7 +37,10 @@ class Appdata with Init, ChangeNotifier {
       // the load path resets a corrupt file — silently wiping every setting
       // (WebDAV credentials, dataVersion, ...) on the next launch.
       if (App.isBackgroundTask) {
-        writeStringAtomicSync(FilePath.join(App.dataPath, 'appdata.json'), data);
+        writeStringAtomicSync(
+          FilePath.join(App.dataPath, 'appdata.json'),
+          data,
+        );
       } else {
         futures.add(
           writeStringAtomic(FilePath.join(App.dataPath, 'appdata.json'), data),
@@ -55,10 +58,16 @@ class Appdata with Init, ChangeNotifier {
       }
       var data4sync = jsonEncode(json4sync);
       if (App.isBackgroundTask) {
-        writeStringAtomicSync(FilePath.join(App.dataPath, 'syncdata.json'), data4sync);
+        writeStringAtomicSync(
+          FilePath.join(App.dataPath, 'syncdata.json'),
+          data4sync,
+        );
       } else {
         futures.add(
-          writeStringAtomic(FilePath.join(App.dataPath, 'syncdata.json'), data4sync),
+          writeStringAtomic(
+            FilePath.join(App.dataPath, 'syncdata.json'),
+            data4sync,
+          ),
         );
         await Future.wait(futures);
       }
@@ -201,6 +210,9 @@ class Appdata with Init, ChangeNotifier {
     // Shortcuts follow the machine: modifiers differ between macOS and the
     // rest, and a global hotkey free on one PC may be taken on another.
     "keyboardShortcuts",
+    // A GitHub access token is device-local credential material. It must never
+    // be uploaded to a sync provider or overwritten from another device.
+    "githubAccessToken",
   ];
 
   /// [customFields] are the user's `disableSyncFields` entries; category
@@ -312,7 +324,8 @@ class Appdata with Init, ChangeNotifier {
   Future<void> writeImplicitData() async {
     if (App.isBackgroundTask) {
       writeStringAtomicSync(
-        FilePath.join(App.dataPath, 'implicitData.json'), jsonEncode(implicitData),
+        FilePath.join(App.dataPath, 'implicitData.json'),
+        jsonEncode(implicitData),
       );
       return;
     }
@@ -359,7 +372,8 @@ class Appdata with Init, ChangeNotifier {
             : 'custom';
       }
       searchHistory = List.from(json['searchHistory']);
-      if (!App.isBackgroundTask) await ComicCoverStore.pruneUnusedAtStartup(loadedSettings);
+      if (!App.isBackgroundTask)
+        await ComicCoverStore.pruneUnusedAtStartup(loadedSettings);
     } catch (e) {
       Log.error("Appdata", "Failed to load appdata", e);
       Log.info("Appdata", "Resetting appdata");
@@ -404,7 +418,7 @@ class Settings with ChangeNotifier {
     'comicTileScale': 1.00, // 0.75-1.25
     'color': 'system', // red, pink, purple, green, orange, blue
     'theme_mode': 'system', // light, dark, system
-    'systemStyle': 'default', // default, miuix
+    'systemStyle': 'miuix', // miuix (default), material, legacy 'default'
     'holidayEffects': true,
     'dismissedHoliday': '',
     'newFavoriteAddTo': 'end', // start, end
@@ -462,6 +476,8 @@ class Settings with ChangeNotifier {
     'imageMenuHaptics': true,
     'longPressZoomPosition': "press", // press, center
     'checkUpdateOnStart': true,
+    // Optional credential for checking a private update repository. Never synced.
+    'githubAccessToken': '',
     'autoCleanHistoryDays': '0', // retention days; '0' keeps history forever
     'clearReadingProgressOnSingleHistoryDelete': false,
     'limitImageWidth': true,
@@ -718,10 +734,11 @@ class Settings with ChangeNotifier {
 
   dynamic getReaderSetting(String comicId, String sourceKey, String key) {
     if (isComicSpecificSettingsEnabled(comicId, sourceKey)) {
-      var comicValue = _data['comicSpecificSettings'][_comicSettingsKey(
-        comicId,
-        sourceKey,
-      )]?[key];
+      var comicValue =
+          _data['comicSpecificSettings'][_comicSettingsKey(
+            comicId,
+            sourceKey,
+          )]?[key];
       if (comicValue != null) {
         return comicValue;
       }

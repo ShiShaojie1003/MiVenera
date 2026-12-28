@@ -113,7 +113,6 @@ class SideBarRoute<T> extends PopupRoute<T> {
       decoration: BoxDecoration(
         borderRadius: panelRadius,
         color: miuix ? scheme.surfaceContainerLow : scheme.surfaceTint,
-        border: miuix ? miuixBorder : null,
         boxShadow: miuix
             ? [
                 BoxShadow(
@@ -133,6 +132,9 @@ class SideBarRoute<T> extends PopupRoute<T> {
               ]
             : null,
       ),
+      foregroundDecoration: miuixBorder == null
+          ? null
+          : BoxDecoration(borderRadius: panelRadius, border: miuixBorder),
       clipBehavior: Clip.antiAlias,
       constraints: BoxConstraints(maxWidth: sideBarWidth),
       height: MediaQuery.sizeOf(context).height,

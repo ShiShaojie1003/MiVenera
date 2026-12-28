@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/categories_page.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
@@ -6,6 +8,7 @@ import 'package:venera/pages/random_comic_draw_dialog.dart';
 import 'package:venera/pages/search_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/pages/tasks_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
 import '../components/components.dart';
@@ -29,6 +32,24 @@ class _MainPageState extends State<MainPage> {
 
   GlobalKey<NavigatorState>? _navigatorKey;
 
+  final _homeController = HomePageController();
+  final _syncController = HomeSyncController();
+
+  // Pages are constructed on demand: `NaviPane` calls `pageBuilder` only the
+  // first time a tab is visited, then keeps that page mounted offstage. This
+  // avoids building the heavy home/favorites/explore/categories subtrees at
+  // startup and keeps each page's state when switching back to it.
+  Widget _buildPage(int page) {
+    return switch (page) {
+      MainPage.favoritesIndex => const FavoritesPage(
+        key: PageStorageKey('favorites'),
+      ),
+      2 => const ExplorePage(key: PageStorageKey('explore')),
+      3 => const CategoriesPage(key: PageStorageKey('categories')),
+      _ => HomePage(controller: _homeController),
+    };
+  }
+
   void to(Widget Function() widget, {bool preventDuplicate = false}) async {
     if (preventDuplicate) {
       var page = widget();
@@ -47,20 +68,43 @@ class _MainPageState extends State<MainPage> {
     _navigatorKey = GlobalKey();
     App.mainNavigatorKey = _navigatorKey;
     index = int.tryParse(appdata.settings['initialPage'].toString()) ?? 0;
+    _homeController.addListener(_onHomeStateChanged);
+    _syncController.addListener(_onHomeStateChanged);
     super.initState();
   }
 
-  final _pages = [
-    const HomePage(),
-    const FavoritesPage(key: PageStorageKey('favorites')),
-    const ExplorePage(key: PageStorageKey('explore')),
-    const CategoriesPage(key: PageStorageKey('categories')),
-  ];
+  @override
+  void dispose() {
+    _homeController.removeListener(_onHomeStateChanged);
+    _syncController.removeListener(_onHomeStateChanged);
+    _homeController.dispose();
+    _syncController.dispose();
+    super.dispose();
+  }
+
+  void _onHomeStateChanged() {
+    if (!mounted) return;
+    // A descendant (HomePage) may report state from its build/initState; defer
+    // the rebuild so we never call setState during the build phase.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
 
   var index = 0;
 
   @override
   Widget build(BuildContext context) {
+    // Mirrors the condition NaviPane uses before drawing its Miuix overlay so
+    // plain MaterialApp harnesses keep the legacy header and behavior.
+    final miuixChrome =
+        isMiuixStyle && miuix.MiuixTheme.maybeOf(context) != null;
+    final editingHome = _homeController.isEditing;
     return NaviPane(
       initialPage: index,
       observer: _observer,
@@ -92,8 +136,17 @@ class _MainPageState extends State<MainPage> {
           index = i;
         });
       },
+      // Extra height of the shared gradient-blur band below the title row:
+      // home's search entry and edit/sync controls now live in the glass
+      // toolbar, favorites reserves its filter chips, and the browse tabs
+      // their capsule tab selector.
+      miuixHeaderExtent: (page) => switch (page) {
+        0 => 0,
+        1 => 56,
+        _ => 52,
+      },
       paneActions: [
-        if (index != 0)
+        if (index != 0 || isMiuixStyle)
           PaneActionEntry(
             icon: Icons.search,
             label: "Search".tl,
@@ -101,40 +154,76 @@ class _MainPageState extends State<MainPage> {
               to(() => const SearchPage(), preventDuplicate: true);
             },
           ),
-        PaneActionEntry(
-          icon: Icons.style_outlined,
-          label: 'Draw a comic'.tl,
-          onTap: () async {
-            final comic = await showRandomComicDrawDialog(context);
-            if (!mounted || comic == null) return;
-            to(
-              () => ComicPage(
-                id: comic.id,
-                sourceKey: comic.sourceKey,
-                cover: comic.cover,
-                title: comic.title,
-              ),
-            );
-          },
-        ),
-        PaneActionEntry(
-          icon: Icons.assignment_outlined,
-          label: "Tasks".tl,
-          onTap: () {
-            to(() => const TasksPage(), preventDuplicate: true);
-          },
-        ),
-        PaneActionEntry(
-          icon: Icons.settings,
-          label: "Settings".tl,
-          onTap: () {
-            to(() => const SettingsPage(), preventDuplicate: true);
-          },
-        ),
+        // Home used to keep edit and sync inside its glass search header.
+        // In Miuix those controls move into the shared overflow menu.
+        if (miuixChrome && index == 0) ...[
+          PaneActionEntry(
+            icon: editingHome ? Icons.check_rounded : Icons.tune_rounded,
+            label: editingHome ? 'Done'.tl : 'Edit Home'.tl,
+            miuixOverflow: true,
+            onTap: _homeController.toggleEditMode,
+          ),
+          if (_syncController.isConfigured)
+            PaneActionEntry(
+              icon: _syncController.hasError ? Icons.sync_problem : Icons.sync,
+              label: _syncController.isSyncing
+                  ? 'Syncing Data'.tl
+                  : _syncController.hasError
+                  ? 'Sync failed'.tl
+                  : _syncController.hasPendingChanges
+                  ? 'Changes pending upload'.tl
+                  : 'Sync Data'.tl,
+              miuixOverflow: true,
+              onTap: _syncController.sync,
+            ),
+          if (_homeController.holiday != null)
+            PaneActionEntry(
+              icon: Icons.card_giftcard_rounded,
+              label: 'Open holiday card'.tl,
+              miuixOverflow: true,
+              onTap: _homeController.openHolidayCard,
+            ),
+        ],
+        // In Miuix the favorites page puts its own folder actions in the
+        // trailing glass button of the filter row. Keep the shared toolbar to
+        // a single overflow button there instead of showing a second one.
+        if (!(isMiuixStyle && index == MainPage.favoritesIndex)) ...[
+          PaneActionEntry(
+            icon: Icons.style_outlined,
+            label: 'Draw a comic'.tl,
+            miuixOverflow: true,
+            onTap: () async {
+              final comic = await showRandomComicDrawDialog(context);
+              if (!mounted || comic == null) return;
+              to(
+                () => ComicPage(
+                  id: comic.id,
+                  sourceKey: comic.sourceKey,
+                  cover: comic.cover,
+                  title: comic.title,
+                ),
+              );
+            },
+          ),
+          PaneActionEntry(
+            icon: Icons.assignment_outlined,
+            label: "Tasks".tl,
+            miuixOverflow: true,
+            onTap: () {
+              to(() => const TasksPage(), preventDuplicate: true);
+            },
+          ),
+          PaneActionEntry(
+            icon: Icons.settings,
+            label: "Settings".tl,
+            miuixOverflow: true,
+            onTap: () {
+              to(() => const SettingsPage(), preventDuplicate: true);
+            },
+          ),
+        ],
       ],
-      pageBuilder: (index) {
-        return _pages[index];
-      },
+      pageBuilder: _buildPage,
     );
   }
 }

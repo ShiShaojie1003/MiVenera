@@ -128,7 +128,7 @@ void main() {
   });
 
   tearDown(() {
-    appdata.settings[kSystemStyleKey] = 'default';
+    appdata.settings[kSystemStyleKey] = 'material';
   });
 
   testWidgets(
@@ -309,7 +309,7 @@ void main() {
           of: settings,
           matching: find.byWidgetPredicate(
             (widget) =>
-                widget is ColoredBox && widget.color == const Color(0xFF000000),
+                widget is Material && widget.color == const Color(0xFF000000),
           ),
         ),
         findsWidgets,

@@ -100,18 +100,20 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
 
 /// Miuix gradient-blur top bar overlay.
 ///
-/// The widget spans the status bar, a [MiuixGradientBarDefaults.barHeight]
-/// title row and the fade overhang below it. Only [child] reacts to pointers,
-/// so content underneath keeps receiving scrolls and taps everywhere except on
-/// the interactive actions. Give the page the same [barHeight] as its top
-/// inset (plus the status bar) so its first item starts below the bar while the
-/// page background and scrolled content continue behind the band.
+/// The widget spans the status bar, a foreground band of [extent] (the title
+/// row plus any page-specific search or filter row) and the fade overhang
+/// below it. Only [child] reacts to pointers, so content underneath keeps
+/// receiving scrolls and taps everywhere except on the interactive actions.
+/// The page reserves the status bar plus [MiuixGradientBarDefaults.barHeight]
+/// as its top inset, so its first item starts below the title while the page
+/// background and scrolled content continue behind the taller band.
 class MiuixGradientTopBar extends StatelessWidget {
   const MiuixGradientTopBar({
     super.key,
     required this.color,
     required this.topInset,
     required this.child,
+    this.extent = MiuixGradientBarDefaults.barHeight,
   });
 
   /// Surface colour token painted into the band.
@@ -123,11 +125,17 @@ class MiuixGradientTopBar extends StatelessWidget {
   /// Title/action row, laid out at [MiuixGradientBarDefaults.barHeight].
   final Widget child;
 
+  /// Total height of the foreground band below [topInset], excluding the
+  /// fading [MiuixGradientBarDefaults.overhang]. The default is the title row
+  /// alone. Pages with a search field or filter chips placed just below that
+  /// row can reserve a taller band so the blur/tint continues behind them.
+  final double extent;
+
   @override
   Widget build(BuildContext context) {
     const barHeight = MiuixGradientBarDefaults.barHeight;
     return SizedBox(
-      height: topInset + barHeight + MiuixGradientBarDefaults.overhang,
+      height: topInset + extent + MiuixGradientBarDefaults.overhang,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,

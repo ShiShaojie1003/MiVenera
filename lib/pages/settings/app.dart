@@ -63,107 +63,78 @@ class _AppSettingsState extends State<AppSettings> {
   Widget _themeModes() {
     final colors = context.colorScheme;
     const modes = {'system': 'System', 'light': 'Light', 'dark': 'Dark'};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Theme Mode'.tl,
-          style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-        ),
-        const SizedBox(height: 9),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final mode in modes.entries) ...[
-                if (mode.key != modes.keys.first) const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    selected: appdata.settings['theme_mode'] == mode.key,
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.all(10),
-                        foregroundColor: colors.onSurface,
-                        backgroundColor:
-                            appdata.settings['theme_mode'] == mode.key
-                            ? colors.primaryContainer.withValues(alpha: 0.4)
-                            : colors.surfaceContainerLow,
-                        side: BorderSide(
-                          color: appdata.settings['theme_mode'] == mode.key
-                              ? colors.primary
-                              : colors.outlineVariant,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: () {
-                        setState(
-                          () => appdata.settings['theme_mode'] = mode.key,
-                        );
-                        appdata.saveData();
-                        App.forceRebuild();
-                      },
-                      child: Column(
-                        children: [
-                          ExcludeSemantics(
-                            child: mode.key == 'system'
-                                ? Row(
-                                    children: [
-                                      Expanded(child: _themeSample(false)),
-                                      const SizedBox(width: 2),
-                                      Expanded(child: _themeSample(true)),
-                                    ],
-                                  )
-                                : _themeSample(mode.key == 'dark'),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            mode.value.tl,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ],
-                      ),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final mode in modes.entries) ...[
+            if (mode.key != modes.keys.first) const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(
+                selected: appdata.settings['theme_mode'] == mode.key,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.all(10),
+                    foregroundColor: colors.onSurface,
+                    backgroundColor: appdata.settings['theme_mode'] == mode.key
+                        ? colors.primaryContainer.withValues(alpha: 0.4)
+                        : colors.surfaceContainerLow,
+                    side: BorderSide(
+                      color: appdata.settings['theme_mode'] == mode.key
+                          ? colors.primary
+                          : colors.outlineVariant,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
+                  onPressed: () {
+                    setState(() => appdata.settings['theme_mode'] = mode.key);
+                    appdata.saveData();
+                    App.forceRebuild();
+                  },
+                  child: Column(
+                    children: [
+                      ExcludeSemantics(
+                        child: mode.key == 'system'
+                            ? Row(
+                                children: [
+                                  Expanded(child: _themeSample(false)),
+                                  const SizedBox(width: 2),
+                                  Expanded(child: _themeSample(true)),
+                                ],
+                              )
+                            : _themeSample(mode.key == 'dark'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        mode.value.tl,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ],
-          ),
-        ),
-      ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
   Widget _systemStyles() {
-    final colors = context.colorScheme;
-    const styles = [AppSystemStyle.defaultStyle, AppSystemStyle.miuix];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final style in styles) ...[
-                if (style != styles.first) const SizedBox(width: 10),
-                Expanded(child: _buildSystemStyleCard(style)),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Miuix style brings HyperOS components, flat grouped cards, a floating liquid glass navigation capsule and Miuix page transitions.'
-              .tl,
-          style: TextStyle(
-            fontSize: 11.5,
-            height: 1.4,
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-      ],
+    const styles = [AppSystemStyle.miuix, AppSystemStyle.material];
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final style in styles) ...[
+            if (style != styles.first) const SizedBox(width: 10),
+            Expanded(child: _buildSystemStyleCard(style)),
+          ],
+        ],
+      ),
     );
   }
 
@@ -208,7 +179,7 @@ class _AppSettingsState extends State<AppSettings> {
                   borderRadius: BorderRadius.circular(9),
                   child: style == AppSystemStyle.miuix
                       ? const _MiuixStylePreview()
-                      : const _DefaultStylePreview(),
+                      : const _MaterialDesignPreview(),
                 ),
               ),
             ),
@@ -260,10 +231,21 @@ class _AppSettingsState extends State<AppSettings> {
           : 'Make the app look and feel right for you',
       section: section,
       onOpenSection: _openSection,
-      intro: widget.deviceOnly ? null : _themeModes(),
       sections: widget.deviceOnly
           ? _deviceSections()
           : [
+              _SettingsSection(
+                title: 'System style',
+                icon: Icons.auto_awesome,
+                common: true,
+                children: [_systemStyles()],
+              ),
+              _SettingsSection(
+                title: 'Theme Mode',
+                icon: Icons.brightness_6_outlined,
+                common: true,
+                children: [_themeModes()],
+              ),
               _SettingsSection(
                 title: 'Appearance',
                 common: true,
@@ -356,13 +338,6 @@ class _AppSettingsState extends State<AppSettings> {
                       },
                     ),
                 ],
-              ),
-              _SettingsSection(
-                title: 'System style',
-                subtitle: 'Choose the default look or Miuix / HyperOS 4',
-                icon: Icons.auto_awesome,
-                common: true,
-                children: [_systemStyles()],
               ),
             ],
     );
@@ -1861,8 +1836,8 @@ class _SkipSyncPageState extends State<_SkipSyncPage> {
   }
 }
 
-class _DefaultStylePreview extends StatelessWidget {
-  const _DefaultStylePreview();
+class _MaterialDesignPreview extends StatelessWidget {
+  const _MaterialDesignPreview();
 
   @override
   Widget build(BuildContext context) {

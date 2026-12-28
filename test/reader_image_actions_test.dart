@@ -576,48 +576,78 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
-  testWidgets('continuous recovery targets the failed next chapter', (tester) async {
-    tester.view.physicalSize = const Size(430, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final type = ComicType(source.intKey);
-    await drain(tester, () => LocalManager().add(LocalComic(
-      id: comicId, title: 'Image actions test', subtitle: '', tags: const [],
-      directory: '${temp.path}/missing-next-chapter', chapters: chapters,
-      cover: 'cover.png', comicType: type, downloadedChapters: const ['second'],
-      createdAt: DateTime.utc(2026),
-    )));
-    LocalManager().setNetworkBlocked(true);
-    final opened = await openReader(tester, mode: ReaderMode.continuousTopToBottom, seamless: true, initialPage: 4);
-    try {
-      final action = find.text('Download this chapter again');
-      for (var i = 0; i < 50 && action.evaluate().isEmpty; i++) { await pumpIo(tester); }
-      expect(action, findsOneWidget);
-      expect(opened.reader.chapter, 1);
-      await tester.ensureVisible(action);
-      await tester.pumpAndSettle();
-      await tester.tap(action);
-      for (var i = 0; i < 50 && LocalManager().downloadingTasks.isEmpty; i++) { await pumpIo(tester); }
-      final task = LocalManager().downloadingTasks.single as ImagesDownloadTask;
-      expect(task.redownload, isTrue);
-      expect(task.chapters, ['second']);
-      expect(tester.takeException(), isNull);
-    } finally {
-      LocalManager().cancelAll();
-      LocalManager().setNetworkBlocked(false);
-      await drain(tester, LocalManager().saveCurrentDownloadingTasks);
-      final saved = File('${temp.path}/downloading_tasks.json');
-      for (var i = 0; i < 100; i++) {
-        await pumpIo(tester);
-        if (saved.existsSync() && saved.readAsStringSync() == '[]' &&
-            !File('${saved.path}.tmp').existsSync()) {
-          break;
+  testWidgets(
+    'continuous recovery targets the failed next chapter',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final type = ComicType(source.intKey);
+      await drain(
+        tester,
+        () => LocalManager().add(
+          LocalComic(
+            id: comicId,
+            title: 'Image actions test',
+            subtitle: '',
+            tags: const [],
+            directory: '${temp.path}/missing-next-chapter',
+            chapters: chapters,
+            cover: 'cover.png',
+            comicType: type,
+            downloadedChapters: const ['second'],
+            createdAt: DateTime.utc(2026),
+          ),
+        ),
+      );
+      LocalManager().setNetworkBlocked(true);
+      final opened = await openReader(
+        tester,
+        mode: ReaderMode.continuousTopToBottom,
+        seamless: true,
+        initialPage: 4,
+      );
+      try {
+        final action = find.text('Download this chapter again');
+        for (var i = 0; i < 50 && action.evaluate().isEmpty; i++) {
+          await pumpIo(tester);
         }
+        expect(action, findsOneWidget);
+        expect(opened.reader.chapter, 1);
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        await tester.tap(action);
+        for (
+          var i = 0;
+          i < 50 && LocalManager().downloadingTasks.isEmpty;
+          i++
+        ) {
+          await pumpIo(tester);
+        }
+        final task =
+            LocalManager().downloadingTasks.single as ImagesDownloadTask;
+        expect(task.redownload, isTrue);
+        expect(task.chapters, ['second']);
+        expect(tester.takeException(), isNull);
+      } finally {
+        LocalManager().cancelAll();
+        LocalManager().setNetworkBlocked(false);
+        await drain(tester, LocalManager().saveCurrentDownloadingTasks);
+        final saved = File('${temp.path}/downloading_tasks.json');
+        for (var i = 0; i < 100; i++) {
+          await pumpIo(tester);
+          if (saved.existsSync() &&
+              saved.readAsStringSync() == '[]' &&
+              !File('${saved.path}.tmp').existsSync()) {
+            break;
+          }
+        }
+        LocalManager().remove(comicId, type);
+        await closeReader(tester, opened.history);
       }
-      LocalManager().remove(comicId, type);
-      await closeReader(tester, opened.history);
-    }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   Finder imageFinder(String chapter, int page) => find.byWidgetPredicate(
     (widget) =>
@@ -684,34 +714,42 @@ void main() {
   }
 
   for (final failure in ['empty', '500']) {
-    testWidgets('automatic page turns stop at a failed $failure chapter', (tester) async {
-      tester.view.physicalSize = const Size(430, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      failedChapter = 'second';
-      chapterFailure = failure;
-      appdata.settings['autoPageTurningMode'] = 'page';
-      appdata.settings['autoPageTurningInterval'] = 1;
-      final opened = await openReader(tester, mode: ReaderMode.continuousTopToBottom,
-          seamless: true, initialPage: 4);
-      try {
-        expect(chapterRequests.where((c) => c == 'second'), hasLength(1));
-        opened.reader.toggleAutoPageTurning();
-        for (var i = 0; i < 12 && opened.reader.autoPageTurning; i++) {
-          await tester.pump(const Duration(seconds: 2));
-          await pumpIo(tester);
+    testWidgets(
+      'automatic page turns stop at a failed $failure chapter',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        failedChapter = 'second';
+        chapterFailure = failure;
+        appdata.settings['autoPageTurningMode'] = 'page';
+        appdata.settings['autoPageTurningInterval'] = 1;
+        final opened = await openReader(
+          tester,
+          mode: ReaderMode.continuousTopToBottom,
+          seamless: true,
+          initialPage: 4,
+        );
+        try {
+          expect(chapterRequests.where((c) => c == 'second'), hasLength(1));
+          opened.reader.toggleAutoPageTurning();
+          for (var i = 0; i < 12 && opened.reader.autoPageTurning; i++) {
+            await tester.pump(const Duration(seconds: 2));
+            await pumpIo(tester);
+          }
+          expect(opened.reader.autoPageTurning, isFalse);
+          await tester.pump(const Duration(seconds: 10));
+          expect(chapterRequests.where((c) => c == 'second'), hasLength(1));
+          expect(opened.reader.chapter, 1);
+          expect(tester.takeException(), isNull);
+        } finally {
+          failedChapter = null;
+          chapterFailure = null;
+          await closeReader(tester, opened.history);
         }
-        expect(opened.reader.autoPageTurning, isFalse);
-        await tester.pump(const Duration(seconds: 10));
-        expect(chapterRequests.where((c) => c == 'second'), hasLength(1));
-        expect(opened.reader.chapter, 1);
-        expect(tester.takeException(), isNull);
-      } finally {
-        failedChapter = null;
-        chapterFailure = null;
-        await closeReader(tester, opened.history);
-      }
-    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
   }
 
   testWidgets(
@@ -981,7 +1019,14 @@ void main() {
             expect(opened.reader.showOriginalPages, original);
 
             await openChrome();
-            await tester.tap(find.byType(MenuButton));
+            final miuixMore = find.byKey(
+              const ValueKey('reader-miuix-top-more'),
+            );
+            await tester.tap(
+              miuixMore.evaluate().isNotEmpty
+                  ? miuixMore
+                  : find.byType(MenuButton),
+            );
             await tester.pumpAndSettle();
             expect(find.text('Re-translate this page'), findsOneWidget);
             await checkConfirmation();
@@ -1530,9 +1575,9 @@ void main() {
         await gesture.up();
         await tester.pumpAndSettle();
         expectActions(desktop: true);
-        expect(find.text('Settings'), findsOneWidget);
-        expect(find.text('Chapters'), findsOneWidget);
-        expect(find.text('Exit'), findsOneWidget);
+        expect(find.widgetWithText(MenuItemButton, 'Settings'), findsOneWidget);
+        expect(find.widgetWithText(MenuItemButton, 'Chapters'), findsOneWidget);
+        expect(find.widgetWithText(MenuItemButton, 'Exit'), findsOneWidget);
         opened.reader.toNextPage();
         await tester.pumpAndSettle();
         expect(opened.reader.pageImageRange, (2, 4));
@@ -1618,7 +1663,12 @@ void main() {
         expect(imageRect(tester, 'first', 1).contains(point), isFalse);
         expect(opened.view.getImageTargetByOffset(point), isNull);
         await openImageMenu(tester, point);
-        if (App.isDesktop) expect(find.text('Settings'), findsOneWidget);
+        if (App.isDesktop) {
+          expect(
+            find.widgetWithText(MenuItemButton, 'Settings'),
+            findsOneWidget,
+          );
+        }
         expect(find.text('Collect the image'), findsNothing);
         expect(find.text('Set as cover'), findsNothing);
         expect(ImageFavoriteManager().find(comicId, sourceKey), isNull);

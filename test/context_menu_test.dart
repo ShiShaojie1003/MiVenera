@@ -108,10 +108,13 @@ void main() {
         size: const Size(390, 844),
         header: true,
       );
-      expect(find.byType(BottomSheet), findsOneWidget);
+      // Miuix phones use a compact anchored glass panel instead of a tall
+      // bottom sheet.
+      expect(find.byType(AppGlassSurface), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
       expect(find.byType(SubmenuButton), findsNothing);
       expect(find.text('A comic'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Read now'), findsOneWidget);
+      expect(find.text('Read now'), findsOneWidget);
       expect(find.text('Favorite'), findsOneWidget);
       expect(find.text('Move to folder'), findsOneWidget);
       expect(find.text('Linked entries'), findsOneWidget);
@@ -119,6 +122,7 @@ void main() {
       await tester.tap(find.text('Move to folder'));
       await tester.pumpAndSettle();
       expect(moved, 1);
+      expect(find.byType(AppGlassSurface), findsNothing);
       expect(find.byType(BottomSheet), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -326,18 +330,27 @@ void main() {
       );
       final titleBounds = tester.getRect(find.text(title));
       expect(titleBounds.height, lessThan(60));
+      // The compact panel keeps the primary action directly below the header
+      // and lists the other actions after it, all within the screen.
       expect(
-        tester.getRect(find.text('Details')).bottom,
-        lessThan(tester.getRect(find.text('Continue reading')).top),
+        tester.getRect(find.text('Continue reading')).top,
+        greaterThan(titleBounds.bottom),
       );
-      final heights = [
-        for (final label in ['Favorited', 'In read later', 'Download'])
-          tester.getSize(find.widgetWithText(TextButton, label)).height,
-      ];
-      expect(heights.toSet(), hasLength(1));
+      for (final label in ['Favorited', 'In read later', 'Download']) {
+        final bounds = tester.getRect(find.text(label));
+        expect(bounds.bottom, lessThan(640));
+        final row = tester.getSize(
+          find
+              .ancestor(of: find.text(label), matching: find.byType(InkWell))
+              .first,
+        );
+        expect(row.height, greaterThanOrEqualTo(44));
+      }
+      expect(find.text('Details'), findsOneWidget);
       await tester.tap(find.text('Details'));
       await tester.pumpAndSettle();
       expect(openedDetails, isTrue);
+      expect(find.byType(AppGlassSurface), findsNothing);
       expect(find.byType(BottomSheet), findsNothing);
       expect(tester.takeException(), isNull);
     },

@@ -95,13 +95,13 @@ void main() {
     appdata.settings['language'] = 'en-US';
     appdata.settings['theme_mode'] = 'light';
     appdata.settings['color'] = 'blue';
-    appdata.settings[kSystemStyleKey] = 'default';
+    appdata.settings[kSystemStyleKey] = 'material';
     appdata.settings['deviceSpecificSettings'] = <String, dynamic>{};
     appdata.settings['comicSpecificSettings'] = <String, dynamic>{};
   });
 
   tearDown(() {
-    appdata.settings[kSystemStyleKey] = 'default';
+    appdata.settings[kSystemStyleKey] = 'material';
   });
 
   ThemeData miuixTheme({bool dark = false}) {
@@ -128,8 +128,35 @@ void main() {
       everyElement(isA<MiuixPageTransitionsBuilder>()),
     );
 
+    appdata.settings[kSystemStyleKey] = 'material';
+    expect(currentSystemStyle, AppSystemStyle.material);
+    expect(isMiuixStyle, isFalse);
+  });
+
+  test('system style defaults to Miuix and migrates the legacy value', () {
+    // No stored value (fresh installs and tests that never set the key).
+    appdata.settings[kSystemStyleKey] = null;
+    expect(currentSystemStyle, AppSystemStyle.miuix);
+    expect(isMiuixStyle, isTrue);
+    expect(AppSystemStyle.fromValue(null), AppSystemStyle.miuix);
+
+    // Current Miuix value.
+    expect(AppSystemStyle.fromValue('miuix'), AppSystemStyle.miuix);
+    expect(
+      AppSystemStyle.fromValue(AppSystemStyle.miuix.value),
+      AppSystemStyle.miuix,
+    );
+
+    // New MaterialDesign value and the legacy 'default' value both resolve to
+    // the Material style.
+    expect(AppSystemStyle.fromValue('material'), AppSystemStyle.material);
+    expect(AppSystemStyle.fromValue('default'), AppSystemStyle.material);
+    expect(AppSystemStyle.material.value, 'material');
+    expect(AppSystemStyle.material.label, 'MaterialDesign');
+    expect(AppSystemStyle.miuix.value, 'miuix');
+
     appdata.settings[kSystemStyleKey] = 'default';
-    expect(currentSystemStyle, AppSystemStyle.defaultStyle);
+    expect(currentSystemStyle, AppSystemStyle.material);
     expect(isMiuixStyle, isFalse);
   });
 
@@ -173,15 +200,36 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    final defaultCard = find.byKey(const ValueKey('system-style-default'));
+    final materialCard = find.byKey(const ValueKey('system-style-material'));
     final miuixCard = find.byKey(const ValueKey('system-style-miuix'));
-    await tester.scrollUntilVisible(miuixCard, 200, scrollable: scrollable);
+    await tester.scrollUntilVisible(materialCard, 200, scrollable: scrollable);
     await tester.pumpAndSettle();
-    expect(defaultCard, findsOneWidget);
+    expect(materialCard, findsOneWidget);
     expect(miuixCard, findsOneWidget);
-    expect(find.text('Default style'), findsOneWidget);
+    expect(find.text('MaterialDesign'), findsOneWidget);
     expect(find.text('Miuix / HyperOS 4 style'), findsOneWidget);
+    // System style is the first group, above Theme Mode.
+    expect(
+      tester.getTopLeft(find.text('System style')).dy,
+      lessThan(tester.getTopLeft(find.text('Theme Mode')).dy),
+    );
+    // Miuix is the left/first option and MaterialDesign the right/second one.
+    expect(
+      tester.getCenter(miuixCard).dx,
+      lessThan(tester.getCenter(materialCard).dx),
+    );
+    expect(
+      find.textContaining('Miuix style brings HyperOS components'),
+      findsNothing,
+    );
 
+    // Tapping the MaterialDesign card persists the new 'material' value.
+    await tester.tap(materialCard);
+    await tester.pumpAndSettle();
+    expect(appdata.settings[kSystemStyleKey], 'material');
+    expect(isMiuixStyle, isFalse);
+
+    // Tapping the Miuix card persists 'miuix'.
     await tester.runAsync(() async {
       await tester.tap(miuixCard);
       await appdata.saveData(false);
@@ -206,7 +254,10 @@ void main() {
     final bar = find.byType(miuix.MiuixGlassNavigationBar);
     expect(bar, findsOneWidget);
     expect(find.byType(miuix.MiuixGlassTopAppBar), findsNothing);
-    expect(find.byType(miuix.MiuixLayerBackdropCapture), findsOneWidget);
+    // The capsule blurs in real time instead of capturing the whole page
+    // every frame, so the old per-frame backdrop capture must stay gone.
+    expect(find.byType(miuix.MiuixLayerBackdropCapture), findsNothing);
+    expect(tester.widget<miuix.MiuixGlassNavigationBar>(bar).backdrop, isNull);
     // The top bar keeps the current page title, and the floating capsule
     // repeats the label only for the selected destination.
     expect(find.text('Home'), findsNWidgets(2));
@@ -228,9 +279,6 @@ void main() {
     );
 
     final rect = tester.getRect(bar);
-    final captureRect = tester.getRect(
-      find.byType(miuix.MiuixLayerBackdropCapture),
-    );
     final pageRect = tester.getRect(find.byKey(const ValueKey('page-0')));
     final pageContext = tester.element(find.byKey(const ValueKey('page-0')));
     expect(rect.height, 64);
@@ -243,10 +291,8 @@ void main() {
     // the content instead of reserving Column slots, so the page spans the
     // whole pane and scrolls beneath both.
     expect(find.byType(MiuixGradientTopBar), findsOneWidget);
-    expect(captureRect.top, 0);
-    expect(captureRect.bottom, 800);
-    expect(pageRect.top, captureRect.top);
-    expect(pageRect.bottom, captureRect.bottom);
+    expect(pageRect.top, 0);
+    expect(pageRect.bottom, 800);
     expect(pageRect.height, 800);
     expect(rect.top, greaterThan(pageRect.top));
     expect(rect.bottom, lessThanOrEqualTo(pageRect.bottom));
@@ -318,13 +364,8 @@ void main() {
     expect(rect.left, closeTo(80, 0.5));
     expect(rect.right, closeTo(520, 0.5));
     expect(rect.bottom, closeTo(788, 0.5));
-    final captureRect = tester.getRect(
-      find.byType(miuix.MiuixLayerBackdropCapture),
-    );
-    expect(captureRect.left, 0);
-    expect(captureRect.right, 600);
-    expect(captureRect.top, 0);
-    expect(captureRect.bottom, 800);
+    expect(find.byType(miuix.MiuixLayerBackdropCapture), findsNothing);
+    expect(tester.widget<miuix.MiuixGlassNavigationBar>(bar).backdrop, isNull);
     expect(tester.takeException(), isNull);
   });
 

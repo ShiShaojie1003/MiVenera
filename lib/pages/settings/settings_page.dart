@@ -15,6 +15,7 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/app_update.dart';
 import 'package:venera/foundation/update_delta.dart';
 import 'package:venera/foundation/update_manifest.dart';
+import 'package:venera/foundation/github_update.dart';
 import 'package:venera/foundation/guide_document.dart';
 import 'package:venera/foundation/auto_page_turning.dart';
 import 'package:venera/foundation/battery_optimization.dart';
@@ -48,6 +49,7 @@ import 'package:venera/foundation/portable_storage.dart';
 import 'package:venera/foundation/shortcuts.dart';
 import 'package:venera/foundation/tray.dart';
 import 'package:venera/network/app_dio.dart';
+import 'package:venera/network/app_dio_io.dart';
 import 'package:venera/network/app_update_download.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/pages/app_lock_setup.dart';
@@ -375,7 +377,9 @@ class _SettingsPageState extends State<SettingsPage> {
       return Material(color: colors.surfaceContainerLow, child: content);
     }
     // HyperOS uses a flat canvas so the grouped cards carry the hierarchy.
-    return ColoredBox(color: colors.surface, child: content);
+    // Keep a Material ancestor so list tiles (e.g. search results) paint their
+    // ink effects instead of asserting under a bare ColoredBox.
+    return Material(color: colors.surface, child: content);
   }
 
   Widget buildCategories() {

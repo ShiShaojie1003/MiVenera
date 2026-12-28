@@ -712,7 +712,6 @@ final _settingsSearchIndex = <_SettingsSearchEntry>[
     7,
     keywords: ["guide", "help", "manual", "how to", "usage"],
   ),
-  _SettingsSearchEntry("Repository", 7, keywords: ["github", "source"]),
   _SettingsSearchEntry("User Agreement & Disclaimer", 7),
   _SettingsSearchEntry(
     "App logs",

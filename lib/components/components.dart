@@ -76,5 +76,6 @@ part 'add_to_collection.dart';
 part 'swipe_action.dart';
 part 'source_migration.dart';
 part 'effects.dart';
+part 'miuix_glass_controls.dart';
 part 'gesture.dart';
 part 'code.dart';

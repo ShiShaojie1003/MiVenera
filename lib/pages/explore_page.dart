@@ -7,14 +7,61 @@ import 'package:venera/foundation/global_state.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/translations.dart';
+
+/// Frosted glass card used to host empty, loading and error states on Miuix.
+Widget _exploreGlassCard(
+  BuildContext context,
+  Widget child, {
+  EdgeInsetsGeometry margin = const EdgeInsets.all(24),
+}) {
+  return Center(
+    child: Padding(
+      padding: margin,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Theme(
+          // [NetworkError] paints an opaque Material; keep it transparent so
+          // the shared canvas and rounded glass surface show through.
+          data: Theme.of(context).copyWith(canvasColor: Colors.transparent),
+          child: AppGlassSurface(
+            radius: 28,
+            blur: 20,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
+}
+
+/// Height of the overlaid tab pill row (matches [AppTabBar]'s row height).
+const double _kExploreTabBarHeight = 48;
+
+/// Top inset for Explore tab content on Miuix. The page's MediaQuery top
+/// padding already includes the shared title row when the Miuix overlay header
+/// is active, so the first item starts below the glass pills while scrolled
+/// items continue underneath the pills and the shared blur band.
+double _exploreContentTopInset(BuildContext context) =>
+    MediaQuery.paddingOf(context).top + _kExploreTabBarHeight;
+
+/// Transparent leading sliver reserving the overlaid pill row on Miuix, so
+/// content starts below it yet can scroll behind it (and the shared gradient
+/// header blurs it).
+Widget _exploreTopInsetSliver(BuildContext context) {
+  return SliverToBoxAdapter(
+    child: SizedBox(height: _exploreContentTopInset(context)),
+  );
 }
 
 class _ExplorePageState extends State<ExplorePage>
@@ -98,19 +145,32 @@ class _ExplorePageState extends State<ExplorePage>
     GlobalState.find<_SingleExplorePageState>(currentPageId).refresh();
   }
 
-  Widget buildFAB() => Material(
-    color: Colors.transparent,
-    child: FloatingActionButton(
-      key: const Key("FAB"),
-      onPressed: refresh,
-      tooltip: "Refresh".tl,
-      elevation: 1,
-      hoverElevation: 2,
-      backgroundColor: context.colorScheme.surfaceContainerHigh,
-      foregroundColor: context.colorScheme.onSurfaceVariant,
-      child: const Icon(Icons.refresh),
-    ),
-  );
+  Widget buildFAB() {
+    if (isMiuixStyle) {
+      return AppGlassCircleButton(
+        key: const Key("FAB"),
+        icon: Icons.refresh,
+        tooltip: "Refresh".tl,
+        onPressed: refresh,
+        size: 56,
+        iconSize: 24,
+        blur: 20,
+      );
+    }
+    return Material(
+      color: Colors.transparent,
+      child: FloatingActionButton(
+        key: const Key("FAB"),
+        onPressed: refresh,
+        tooltip: "Refresh".tl,
+        elevation: 1,
+        hoverElevation: 2,
+        backgroundColor: context.colorScheme.surfaceContainerHigh,
+        foregroundColor: context.colorScheme.onSurfaceVariant,
+        child: const Icon(Icons.refresh),
+      ),
+    );
+  }
 
   ComicSource findSource(String page) {
     var comicSource = ComicSource.all().firstWhere(
@@ -129,8 +189,12 @@ class _ExplorePageState extends State<ExplorePage>
     );
   }
 
-  Widget buildBody(String i) =>
-      Material(child: _SingleExplorePage(i, key: PageStorageKey(i)));
+  Widget buildBody(String i) {
+    final page = _SingleExplorePage(i, key: PageStorageKey(i));
+    return isMiuixStyle
+        ? Material(type: MaterialType.transparency, child: page)
+        : Material(child: page);
+  }
 
   Widget buildEmpty() {
     var msg = "No Explore Pages".tl;
@@ -145,11 +209,29 @@ class _ExplorePageState extends State<ExplorePage>
       msg += "Please check your settings".tl;
       onTap = addPage;
     }
-    return NetworkError(
+    final error = NetworkError(
       message: msg,
       retry: onTap,
       withAppbar: false,
       buttonText: "Manage".tl,
+    );
+    if (!isMiuixStyle) {
+      return error;
+    }
+    final overlay = isUnderMiuixOverlayHeader(context);
+    // The shared blurred header covers the status bar, the title row and the
+    // extra 52px band reserved for this page's tab bar.
+    return _exploreGlassCard(
+      context,
+      error,
+      margin: overlay
+          ? EdgeInsets.fromLTRB(
+              24,
+              context.padding.top + 52 + 8,
+              24,
+              context.padding.bottom + 8,
+            )
+          : const EdgeInsets.all(24),
     );
   }
 
@@ -160,94 +242,122 @@ class _ExplorePageState extends State<ExplorePage>
       return buildEmpty();
     }
 
+    final miuix = isMiuixStyle;
     final selectorItems = pages.map(buildSelectorItem).toList();
-    Widget tabBar = Material(
-      child: AppTabBar(
-        key: PageStorageKey(pages.toString()),
-        tabs: List.generate(
-          pages.length,
-          (index) => Tab(
-            text: selectorItems[index].subtitle ?? selectorItems[index].label,
-            key: Key(pages[index]),
-          ),
-        ),
-        controller: controller,
-        trailing: TabPageSelectorButton(
-          controller: controller,
-          items: selectorItems,
-          onManage: addPage,
+    final bar = AppTabBar(
+      key: PageStorageKey(pages.toString()),
+      tabs: List.generate(
+        pages.length,
+        (index) => Tab(
+          text: selectorItems[index].subtitle ?? selectorItems[index].label,
+          key: Key(pages[index]),
         ),
       ),
-    ).paddingTop(context.padding.top);
+      controller: controller,
+      trailing: TabPageSelectorButton(
+        controller: controller,
+        items: selectorItems,
+        onManage: addPage,
+      ),
+    );
+    Widget tabBar =
+        (miuix
+                ? Material(type: MaterialType.transparency, child: bar)
+                : Material(child: bar))
+            .paddingTop(context.padding.top);
 
+    // On Miuix the top padding is intentionally kept on the tab view: each
+    // tab's scroll view reads it to inset its first item below the shared
+    // title row and the overlaid pill row, while scrolled content passes
+    // underneath both and is blurred by the shared gradient header band.
+    // Legacy MaterialDesign keeps the original clipped layout and removes it.
+    final tabView = NotificationListener<ScrollNotification>(
+      onNotification: (notifications) {
+        if (notifications.metrics.axis == Axis.horizontal) {
+          if (!showFB) {
+            setState(() {
+              showFB = true;
+            });
+          }
+          return true;
+        }
+
+        var current = notifications.metrics.pixels;
+        var overflow = notifications.metrics.outOfRange;
+        if (current > location && current != 0 && showFB) {
+          setState(() {
+            showFB = false;
+          });
+        } else if ((current < location - 50 || current == 0) && !showFB) {
+          setState(() {
+            showFB = true;
+          });
+        }
+        if ((current > location || current < location - 50) && !overflow) {
+          location = current;
+        }
+        return false;
+      },
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: !miuix,
+        child: TabBarView(
+          controller: controller,
+          children: pages.map((e) => buildBody(e)).toList(),
+        ),
+      ),
+    );
+
+    final fab = Positioned(
+      right: 16,
+      bottom:
+          16 +
+          (miuix && isUnderMiuixOverlayHeader(context)
+              ? context.padding.bottom
+              : 0),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 150),
+        reverseDuration: const Duration(milliseconds: 150),
+        child: showFB ? buildFAB() : const SizedBox(),
+        transitionBuilder: (widget, animation) {
+          var tween = Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: const Offset(0, 0),
+          );
+          return SlideTransition(
+            position: tween.animate(animation),
+            child: widget,
+          );
+        },
+      ),
+    );
+
+    if (!miuix) {
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: Column(
+              children: [
+                tabBar,
+                Expanded(child: tabView),
+              ],
+            ),
+          ),
+          fab,
+        ],
+      );
+    }
+
+    // Miuix: the pill row floats above the tab view at the bottom of the
+    // shared gradient header band. The tab view fills the pane, so its items
+    // scroll behind the title and the pills and are progressively blurred and
+    // tinted by the shared MiuixGradientTopBar instead of being clipped at an
+    // opaque strip under the pills.
     return Stack(
       children: [
-        Positioned.fill(
-          child: Column(
-            children: [
-              tabBar,
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (notifications) {
-                    if (notifications.metrics.axis == Axis.horizontal) {
-                      if (!showFB) {
-                        setState(() {
-                          showFB = true;
-                        });
-                      }
-                      return true;
-                    }
-
-                    var current = notifications.metrics.pixels;
-                    var overflow = notifications.metrics.outOfRange;
-                    if (current > location && current != 0 && showFB) {
-                      setState(() {
-                        showFB = false;
-                      });
-                    } else if ((current < location - 50 || current == 0) &&
-                        !showFB) {
-                      setState(() {
-                        showFB = true;
-                      });
-                    }
-                    if ((current > location || current < location - 50) &&
-                        !overflow) {
-                      location = current;
-                    }
-                    return false;
-                  },
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: TabBarView(
-                      controller: controller,
-                      children: pages.map((e) => buildBody(e)).toList(),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 150),
-            reverseDuration: const Duration(milliseconds: 150),
-            child: showFB ? buildFAB() : const SizedBox(),
-            transitionBuilder: (widget, animation) {
-              var tween = Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: const Offset(0, 0),
-              );
-              return SlideTransition(
-                position: tween.animate(animation),
-                child: widget,
-              );
-            },
-          ),
-        ),
+        Positioned.fill(child: tabView),
+        Positioned(top: 0, left: 0, right: 0, child: tabBar),
+        fab,
       ],
     );
   }
@@ -328,6 +438,10 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
         loadNext: data.loadNext,
         key: const PageStorageKey("comic_list"),
         controller: scrollController,
+        leadingSliver: isMiuixStyle ? _exploreTopInsetSliver(context) : null,
+        scrollbarTopPadding: isMiuixStyle
+            ? _exploreContentTopInset(context)
+            : 0,
         refreshHandlerCallback: (c) {
           refreshHandler = c;
         },
@@ -426,7 +540,9 @@ class _MixedExplorePageState
   Widget buildContent(BuildContext context, List<Object> data) {
     return SmoothCustomScrollView(
       controller: widget.controller,
+      scrollbarTopPadding: isMiuixStyle ? _exploreContentTopInset(context) : 0,
       slivers: [
+        if (isMiuixStyle) _exploreTopInsetSliver(context),
         ...buildSlivers(context, data),
         const SliverListLoadingIndicator(),
       ],
@@ -454,11 +570,12 @@ Iterable<Widget> _buildExplorePagePart(
   String sourceKey,
 ) sync* {
   Widget buildTitle(ExplorePagePart part) {
+    final miuix = isMiuixStyle;
     return SliverToBoxAdapter(
       child: SizedBox(
         height: 56,
         child: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 8),
+          padding: EdgeInsets.only(left: 16, right: miuix ? 12 : 8),
           child: Row(
             children: [
               Expanded(
@@ -466,29 +583,53 @@ Iterable<Widget> _buildExplorePagePart(
                   part.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ts.s18.copyWith(fontWeight: FontWeight.w600),
+                  style: ts.s18.copyWith(
+                    fontWeight: miuix ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
               ),
               if (part.viewMore != null)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: context.colorScheme.onSurfaceVariant,
+                if (miuix)
+                  AppGlassChip(
+                    label: "View more".tl,
+                    height: 34,
+                    blur: 14,
+                    padding: const EdgeInsets.only(
+                      left: 14,
+                      right: 8,
+                      top: 4,
+                      bottom: 4,
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: AppGlassColors.of(context).foreground,
+                    ),
+                    onTap: () {
+                      var context = App.mainNavigatorKey!.currentContext!;
+                      part.viewMore!.jump(context);
+                    },
+                  )
+                else
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      foregroundColor: context.colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () {
+                      var context = App.mainNavigatorKey!.currentContext!;
+                      part.viewMore!.jump(context);
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text("View more".tl),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
                   ),
-                  onPressed: () {
-                    var context = App.mainNavigatorKey!.currentContext!;
-                    part.viewMore!.jump(context);
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text("View more".tl),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right_rounded, size: 18),
-                    ],
-                  ),
-                ),
             ],
           ),
         ),
@@ -603,9 +744,23 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
   Widget build(BuildContext context) {
     if (loading) {
       load();
-      return const Center(child: CircularProgressIndicator());
+      if (!isMiuixStyle) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Center(
+        child: AppGlassSurface(
+          radius: 26,
+          blur: 18,
+          padding: const EdgeInsets.all(18),
+          child: const SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(strokeWidth: 2.6),
+          ),
+        ),
+      );
     } else if (message != null) {
-      return NetworkError(
+      final error = NetworkError(
         message: message!,
         retry: () {
           setState(() {
@@ -615,6 +770,10 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
         },
         withAppbar: false,
       );
+      if (!isMiuixStyle) {
+        return error;
+      }
+      return _exploreGlassCard(context, error);
     } else {
       return buildPage();
     }
@@ -624,7 +783,11 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
     return SmoothCustomScrollView(
       key: const PageStorageKey('scroll'),
       controller: widget.controller,
-      slivers: _buildPage(context).toList(),
+      scrollbarTopPadding: isMiuixStyle ? _exploreContentTopInset(context) : 0,
+      slivers: [
+        if (isMiuixStyle) _exploreTopInsetSliver(context),
+        ..._buildPage(context),
+      ],
     );
   }
 

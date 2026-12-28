@@ -5,10 +5,21 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/pages/ranking_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'comic_source_page.dart';
+
+/// Height of the overlaid tab pill row (matches [AppTabBar]'s row height).
+const double _kCategoriesTabBarHeight = 48;
+
+/// Top inset for category content on Miuix. The page's MediaQuery top padding
+/// already includes the shared title row when the Miuix overlay header is
+/// active, so the first section starts below the glass pills while scrolled
+/// items continue underneath the pills and the shared blur band.
+double _categoriesContentTopInset(BuildContext context) =>
+    MediaQuery.paddingOf(context).top + _kCategoriesTabBarHeight;
 
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
@@ -104,11 +115,24 @@ class _CategoriesPageState extends State<CategoriesPage>
       msg += "Please check your settings".tl;
       onTap = addPage;
     }
-    return NetworkError(
+    final error = NetworkError(
       message: msg,
       retry: onTap,
       withAppbar: false,
       buttonText: "Manage".tl,
+    );
+    if (!isMiuixStyle || !isUnderMiuixOverlayHeader(context)) {
+      return error;
+    }
+    // The shared blurred header covers the status bar, the title row and the
+    // extra 52px band reserved for this page's tab bar. Keep the empty state
+    // below it without painting a glass surface.
+    return Padding(
+      padding: EdgeInsets.only(
+        top: context.padding.top + 52 + 8,
+        bottom: context.padding.bottom + 8,
+      ),
+      child: error,
     );
   }
 
@@ -120,31 +144,54 @@ class _CategoriesPageState extends State<CategoriesPage>
     }
 
     final selectorItems = categories.map(buildSelectorItem).toList();
+    final bar = AppTabBar(
+      controller: controller,
+      key: PageStorageKey(categories.toString()),
+      tabs: List.generate(
+        categories.length,
+        (index) => Tab(
+          text: selectorItems[index].subtitle ?? selectorItems[index].label,
+          key: Key(categories[index]),
+        ),
+      ),
+      trailing: TabPageSelectorButton(
+        controller: controller,
+        items: selectorItems,
+        onManage: addPage,
+      ),
+    );
+    final pages = TabBarView(
+      controller: controller,
+      children: categories.map((e) => _CategoryPage(e)).toList(),
+    );
+    if (!isMiuixStyle) {
+      return Material(
+        child: Column(
+          children: [
+            bar.paddingTop(context.padding.top),
+            Expanded(child: pages),
+          ],
+        ),
+      );
+    }
+    // Miuix: the pill row floats above the category pages at the bottom of the
+    // shared gradient header band. The pages fill the pane and inset their
+    // first section below the pills, so scrolled tags pass behind the pills
+    // and the title row where the shared MiuixGradientTopBar blurs and tints
+    // them, instead of being clipped at a hard edge under the pills.
     return Material(
-      child: Column(
+      type: MaterialType.transparency,
+      child: Stack(
         children: [
-          AppTabBar(
-            controller: controller,
-            key: PageStorageKey(categories.toString()),
-            tabs: List.generate(
-              categories.length,
-              (index) => Tab(
-                text:
-                    selectorItems[index].subtitle ?? selectorItems[index].label,
-                key: Key(categories[index]),
-              ),
-            ),
-            trailing: TabPageSelectorButton(
-              controller: controller,
-              items: selectorItems,
-              onManage: addPage,
-            ),
-          ).paddingTop(context.padding.top),
-          Expanded(
-            child: TabBarView(
-              controller: controller,
-              children: categories.map((e) => _CategoryPage(e)).toList(),
-            ),
+          Positioned.fill(child: pages),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Material(
+              type: MaterialType.transparency,
+              child: bar,
+            ).paddingTop(context.padding.top),
           ),
         ],
       ),
@@ -223,6 +270,12 @@ class _CategoryPage extends StatelessWidget {
       }
     }
     return SingleChildScrollView(
+      padding: EdgeInsets.only(
+        top: isMiuixStyle ? _categoriesContentTopInset(context) : 0,
+        bottom: isMiuixStyle && isUnderMiuixOverlayHeader(context)
+            ? context.padding.bottom
+            : 0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,

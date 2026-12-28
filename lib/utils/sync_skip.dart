@@ -45,6 +45,7 @@ const syncSkipCategories = <SyncSkipCategory>[
     [
       "color",
       "theme_mode",
+      "systemStyle",
       "holidayEffects",
       "dismissedHoliday",
       "comicDisplayMode",
@@ -378,10 +379,9 @@ class SyncSkipSelection {
 
   SyncSkipSelection withoutOtherFields() {
     final other = otherFields.toSet();
-    return SyncSkipSelection._(
-      {..._categoryIds},
-      _fields.where((f) => !other.contains(f)).toSet(),
-    );
+    return SyncSkipSelection._({
+      ..._categoryIds,
+    }, _fields.where((f) => !other.contains(f)).toSet());
   }
 
   String serialize() => [

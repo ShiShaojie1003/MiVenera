@@ -114,7 +114,7 @@ To update, download the new AppImage and replace the old file. Application data 
 - [x] Abnormal-exit diagnostics and startup recovery: export redacted diagnostic reports and choose safe mode after repeated startup failures
 - [x] Long-press to reorder the home screen's function modules
 - [x] Redesigned selected pages with improved layouts and interactions
-- [x] New System style setting: choose Default style or Miuix / HyperOS 4 style. Miuix adds gradient and liquid-glass top bars, a floating glass bottom bar, a gradient sidebar with rounded selection and hover feedback, consistently rounded components, and Miuix page transitions
+- [x] Ships with Miuix / HyperOS 4 style by default, with MaterialDesign available as an alternative. Miuix adds gradient-blur top bars, liquid-glass buttons and floating bottom navigation, capsule-shaped tabs and cards, glass menus and sheets, a gradient sidebar, consistently rounded components, and Miuix page transitions
 - [x] New VeneraMi book-and-speech-bubble app icon across the launcher, adaptive Android icon and desktop icons
 
 </details>

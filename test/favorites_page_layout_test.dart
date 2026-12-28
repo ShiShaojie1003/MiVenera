@@ -8,6 +8,7 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
 void main() {
@@ -41,6 +42,8 @@ void main() {
 
   setUp(() {
     appdata.settings['language'] = 'en-US';
+    // This suite asserts the MaterialDesign layout of the favorites page.
+    appdata.settings[kSystemStyleKey] = 'material';
     for (final key in layoutKeys) {
       appdata.implicitData.remove(key);
     }

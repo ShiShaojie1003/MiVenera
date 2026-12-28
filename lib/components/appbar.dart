@@ -413,7 +413,7 @@ class _AppTabBarState extends State<AppTabBar> {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller.animation ?? _controller,
-      builder: buildTabBar,
+      builder: isMiuixStyle ? buildMiuixTabBar : buildTabBar,
     );
   }
 
@@ -485,6 +485,150 @@ class _AppTabBarState extends State<AppTabBar> {
             )
           : null,
       child: widget.tabs.isEmpty ? const SizedBox() : child,
+    );
+  }
+
+  /// HyperOS 4 style: a horizontally scrollable row of frosted glass pill
+  /// chips with an optional circular glass trailing action.
+  Widget buildMiuixTabBar(BuildContext context, Widget? _) {
+    final hasTrailing = widget.trailing != null;
+    final scrollable = SmoothScrollProvider(
+      controller: scrollController,
+      builder: (context, controller, physics) {
+        return SingleChildScrollView(
+          key: const PageStorageKey('scroll'),
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.only(left: 12, right: hasTrailing ? 4 : 12),
+          controller: controller,
+          physics: physics is BouncingScrollPhysics
+              ? const ClampingScrollPhysics()
+              : physics,
+          child: _TabRow(
+            callback: _tabLayoutCallback,
+            children: [
+              for (var i = 0; i < widget.tabs.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: buildMiuixTab(i),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    Widget child;
+    if (!hasTrailing) {
+      child = SizedBox(
+        key: scrollViewportKey,
+        width: double.infinity,
+        child: scrollable,
+      );
+    } else {
+      child = Row(
+        children: [
+          Expanded(key: scrollViewportKey, child: scrollable),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: widget.trailing,
+            ),
+          ),
+        ],
+      );
+    }
+    return SizedBox(
+      key: tabBarKey,
+      height: _kTabHeight,
+      width: double.infinity,
+      child: widget.tabs.isEmpty ? const SizedBox() : child,
+    );
+  }
+
+  Widget buildMiuixTab(int i) {
+    final selected =
+        i == (_controller.animation?.value.round() ?? _controller.index);
+    final colors = AppGlassColors.of(context);
+    final tab = widget.tabs[i];
+    final foreground = selected
+        ? colors.chipSelectedForeground
+        : colors.foreground;
+
+    // Keep a real [Tab] in the tree for a text-only tab so the public widget
+    // structure (and callers looking up `Tab` widgets) stays intact, but let
+    // the chip's [DefaultTextStyle] drive its color and weight.
+    final Widget label;
+    if (tab.icon == null && tab.text != null) {
+      label = SizedBox(
+        height: 20,
+        child: Tab(key: tab.key, text: tab.text, height: 20),
+      );
+    } else if (tab.child != null) {
+      label = tab.child!;
+    } else if (tab.icon != null && tab.text == null) {
+      label = IconTheme.merge(
+        data: IconThemeData(size: 18, color: foreground),
+        child: tab.icon!,
+      );
+    } else {
+      label = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tab.icon != null)
+            IconTheme.merge(
+              data: IconThemeData(size: 18, color: foreground),
+              child: tab.icon!,
+            ),
+          if (tab.icon != null && tab.text != null) const SizedBox(width: 6),
+          if (tab.text != null) Text(tab.text!),
+        ],
+      );
+    }
+
+    return AppGlassSurface(
+      borderRadius: BorderRadius.circular(999),
+      selected: selected,
+      tint: selected ? colors.chipSelectedBackground : null,
+      borderColor: selected ? colors.chipSelectedBorder : null,
+      blur: 16,
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => onTabClicked(i),
+          customBorder: const StadiumBorder(),
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return foreground.withValues(alpha: 0.12);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return foreground.withValues(alpha: 0.06);
+            }
+            return null;
+          }),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DefaultTextStyle(
+                    style: DefaultTextStyle.of(context).style.copyWith(
+                      color: foreground,
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.2,
+                    ),
+                    child: label,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -622,6 +766,16 @@ class TabPageSelectorButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      return AppGlassCircleButton(
+        icon: Icons.format_list_bulleted_rounded,
+        tooltip: 'Select Source'.tl,
+        onPressed: items.isEmpty ? null : () => _openSelector(context),
+        size: 42,
+        iconSize: 21,
+        enabled: items.isNotEmpty,
+      );
+    }
     return SizedBox.square(
       dimension: _AppTabBarState._kTabHeight,
       child: IconButton(

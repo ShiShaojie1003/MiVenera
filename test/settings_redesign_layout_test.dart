@@ -14,6 +14,7 @@ import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/sqlite_connection.dart';
 import 'package:venera/main.dart';
 import 'package:venera/pages/settings/settings_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -113,6 +114,7 @@ void main() {
     appdata.settings['enableReaderImageEnhance'] = false;
     appdata.settings['enableCustomImageProcessing'] = false;
     appdata.settings['einkFullRefresh'] = false;
+    appdata.settings[kSystemStyleKey] = AppSystemStyle.miuix.value;
   });
 
   tearDown(() {
@@ -221,6 +223,19 @@ void main() {
         await capture(tester, 'android-home-${size.width.toInt()}');
       }
       final tile = find.byKey(ValueKey('settings-category-$category'));
+      if (tile.evaluate().isEmpty) {
+        // The Miuix category list is lazy; bring off-screen entries into view.
+        await tester.scrollUntilVisible(
+          tile,
+          160,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+      }
       await tester.ensureVisible(tile);
       await tester.pumpAndSettle();
       await tester.tap(tile);
@@ -351,6 +366,11 @@ void main() {
     testWidgets(
       'wide $title entry fills its entire final row',
       (tester) async {
+        // This asserts the MaterialDesign group-card geometry.
+        appdata.settings[kSystemStyleKey] = AppSystemStyle.material.value;
+        addTearDown(
+          () => appdata.settings[kSystemStyleKey] = AppSystemStyle.miuix.value,
+        );
         await open(tester, category, const Size(1100, 900));
         final label = find.text(title.tl);
         await tester.ensureVisible(label);

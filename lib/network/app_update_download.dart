@@ -27,6 +27,61 @@ Future<void> removeStaleUpdateAttempts(
   }
 }
 
+const Set<int> _updateRedirectStatusCodes = {301, 302, 303, 307, 308};
+
+/// Fetches the streaming response, following redirects explicitly so callers
+/// can recompute headers per target (and avoid sending a token to a CDN host).
+Future<Response<ResponseBody>> _openUpdateStream({
+  required Dio dio,
+  required Uri uri,
+  required CancelToken cancelToken,
+  required Map<String, String> Function(Uri uri) headersForUri,
+  required int maxRedirects,
+}) async {
+  var current = uri;
+  for (var followed = 0; ; followed++) {
+    if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+    final response = await dio.get<ResponseBody>(
+      current.toString(),
+      cancelToken: cancelToken,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: headersForUri(current),
+        followRedirects: false,
+        validateStatus: (status) =>
+            status != null &&
+            ((status >= 200 && status < 300) ||
+                _updateRedirectStatusCodes.contains(status)),
+      ),
+    );
+    final status = response.statusCode;
+    if (status == null || !_updateRedirectStatusCodes.contains(status)) {
+      return response;
+    }
+    final location = response.headers.value(HttpHeaders.locationHeader)?.trim();
+    // Release the redirect response before opening the next connection.
+    try {
+      await response.data?.stream.drain<void>();
+    } catch (_) {}
+    if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+    if (location == null || location.isEmpty) {
+      throw const HttpException(
+        'Update download redirected without a location',
+      );
+    }
+    if (followed >= maxRedirects) {
+      throw const HttpException('Too many redirects while downloading update');
+    }
+    final next = current.resolve(location);
+    if (next.scheme != 'https') {
+      throw const HttpException(
+        'Update download redirected to an insecure address',
+      );
+    }
+    current = next;
+  }
+}
+
 /// Streams an update to disk, closing and removing incomplete files on failure.
 Future<void> downloadAppUpdate({
   required Dio dio,
@@ -35,14 +90,18 @@ Future<void> downloadAppUpdate({
   required CancelToken cancelToken,
   required ProgressCallback onProgress,
   Map<String, String> headers = const {},
+  Map<String, String> Function(Uri uri)? headersForUri,
+  int maxRedirects = 10,
   int expectedSize = 0,
 }) async {
   try {
     if (cancelToken.isCancelled) throw cancelToken.cancelError!;
-    final response = await dio.get<ResponseBody>(
-      url,
+    final response = await _openUpdateStream(
+      dio: dio,
+      uri: Uri.parse(url),
       cancelToken: cancelToken,
-      options: Options(responseType: ResponseType.stream, headers: headers),
+      headersForUri: headersForUri ?? ((_) => headers),
+      maxRedirects: maxRedirects,
     );
     if (cancelToken.isCancelled) throw cancelToken.cancelError!;
     final body = response.data!;

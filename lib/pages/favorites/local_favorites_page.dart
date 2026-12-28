@@ -380,86 +380,243 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
     });
   }
 
+  void _showFilterDialog() {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return _LocalFavoritesFilterDialog(
+          initReadFilterSelect: readFilterSelect,
+          initDownloadFilterSelect: downloadFilterSelect,
+          initSourceFilterSelect: sourceFilterSelect,
+          initTagFilterSelect: tagFilterSelect,
+          initAuthorFilterSelect: authorFilterSelect,
+          initTagMatchAll: tagMatchAll,
+          initAuthorMatchAll: authorMatchAll,
+          sourceFilterValues: sourceFilterValues,
+          sourceFilterLabel: sourceFilterLabel,
+          tagFilterValues: tagFilterValues,
+          authorFilterValues: authorFilterValues,
+          updateConfig:
+              (
+                readFilter,
+                downloadFilter,
+                sourceFilter,
+                tagFilter,
+                authorFilter,
+                newTagMatchAll,
+                newAuthorMatchAll,
+              ) {
+                setState(() {
+                  readFilterSelect = readFilter;
+                  downloadFilterSelect = downloadFilter;
+                  sourceFilterSelect = sourceFilter;
+                  tagFilterSelect = tagFilter;
+                  authorFilterSelect = authorFilter;
+                  tagMatchAll = newTagMatchAll;
+                  authorMatchAll = newAuthorMatchAll;
+                });
+                updateComics();
+              },
+        );
+      },
+    );
+  }
+
+  void _enterSearchMode() {
+    setState(() {
+      keyword = "";
+      searchMode = true;
+      updateSearchResult();
+    });
+  }
+
+  void _enterMultiSelectMode() {
+    if (isLoading || visibleComics.isEmpty) return;
+    setState(() {
+      selectedItems.clear();
+      lastSelectedIndex = null;
+      multiSelectMode = true;
+    });
+  }
+
+  List<MenuEntry> _menuEntries(BuildContext context) {
+    return [
+      if (networkSource != null && !isAllFolder)
+        MenuEntry(icon: Icons.sync, text: "Sync".tl, onClick: _showSyncDialog),
+      MenuEntry(
+        icon: Icons.hub_outlined,
+        text: "Auto link comic sources".tl,
+        onClick: _showAutoLinkSourcesDialog,
+      ),
+      // Both act on this folder's own comics only.
+      if (!isAggregated)
+        MenuEntry(
+          icon: Icons.reorder,
+          text: "Reorder".tl,
+          onClick: () {
+            context
+                .to(() {
+                  return _ReorderComicsPage(widget.folder, (comics) {
+                    this.comics = comics;
+                  });
+                })
+                .then((value) {
+                  if (mounted) {
+                    setState(() {});
+                  }
+                });
+          },
+        ),
+      if (!isAllFolder)
+        MenuEntry(
+          icon: Icons.upload_file,
+          text: "Export".tl,
+          onClick: () {
+            var json = LocalFavoritesManager().folderToJson(widget.folder);
+            saveFile(
+              data: utf8.encode(json),
+              filename: "${widget.folder}.json",
+            );
+          },
+        ),
+      if (!isAggregated)
+        MenuEntry(
+          icon: Icons.update,
+          text: "Update Comics Info".tl,
+          onClick: () => updateComicsInfo(context, widget.folder),
+        ),
+      if (!isAllFolder) ..._folderMenuEntries(context, favPage, widget.folder),
+    ];
+  }
+
+  /// Miuix (HyperOS) replacement for the local page's app-bar actions: a single
+  /// compact "More" panel holding sort, filter, search, multi-select, the
+  /// folder list and the regular overflow items. Nothing else is shown as a
+  /// round button besides this entry.
+  Future<void> _openMiuixMenu(BuildContext context) async {
+    final hasComics = !(isLoading || visibleComics.isEmpty);
+    await showAppGlassActionMenu(
+      context: context,
+      semanticLabel: 'more'.tl,
+      entries: [
+        MenuEntry(
+          icon: Icons.sort_rounded,
+          text: "Sort".tl,
+          isSelected: favSortType != LocalSortType.defaultSort,
+          onClick: showSortDialog,
+        ),
+        MenuEntry(
+          icon: Icons.filter_alt_outlined,
+          text: "Filter".tl,
+          isSelected: hasActiveFilters,
+          onClick: _showFilterDialog,
+        ),
+        MenuEntry(
+          icon: Icons.search_rounded,
+          text: "Search".tl,
+          onClick: _enterSearchMode,
+        ),
+        // Selection needs at least one visible comic; when there is none the
+        // legacy toolbar button was disabled as well, so omit it instead of
+        // offering an entry that cannot do anything.
+        if (hasComics)
+          MenuEntry(
+            icon: Icons.checklist_rounded,
+            text: "Multi-Select".tl,
+            onClick: _enterMultiSelectMode,
+          ),
+        MenuEntry(
+          icon: Icons.format_list_bulleted_rounded,
+          text: "Folders".tl,
+          onClick: favPage.showFolderSelector,
+        ),
+        ..._menuEntries(context),
+      ],
+    );
+  }
+
   void showSortDialog() {
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(builder: (context, setState) {
-          return ContentDialog(
-            title: "Sort".tl,
-            content: RadioGroup<LocalSortType>(
-              groupValue: favSortType,
-              onChanged: (v) {
-                setState(() {
-                  favSortType = v ?? favSortType;
-                });
-              },
-              child: Column(
-                children: [
-                  RadioListTile<LocalSortType>(
-                    title: Text("Default".tl),
-                    value: LocalSortType.defaultSort,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Name Asc".tl),
-                    value: LocalSortType.name,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Name Desc".tl),
-                    value: LocalSortType.nameDesc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Newest First".tl),
-                    value: LocalSortType.timeDesc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Oldest First".tl),
-                    value: LocalSortType.timeAsc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Author".tl),
-                    value: LocalSortType.author,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Last Read".tl),
-                    value: LocalSortType.lastRead,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  FavoriteFolderSort.setGlobal(
-                    appdata.implicitData,
-                    favSortType,
-                  );
-                  appdata.writeImplicitData();
-                  Navigator.pop(context);
-                  this.setState(() {
-                    updateFilteredComics();
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return ContentDialog(
+              title: "Sort".tl,
+              content: RadioGroup<LocalSortType>(
+                groupValue: favSortType,
+                onChanged: (v) {
+                  setState(() {
+                    favSortType = v ?? favSortType;
                   });
                 },
-                child: Text("Apply to All Folders".tl),
+                child: Column(
+                  children: [
+                    RadioListTile<LocalSortType>(
+                      title: Text("Default".tl),
+                      value: LocalSortType.defaultSort,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Name Asc".tl),
+                      value: LocalSortType.name,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Name Desc".tl),
+                      value: LocalSortType.nameDesc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Newest First".tl),
+                      value: LocalSortType.timeDesc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Oldest First".tl),
+                      value: LocalSortType.timeAsc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Author".tl),
+                      value: LocalSortType.author,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Last Read".tl),
+                      value: LocalSortType.lastRead,
+                    ),
+                  ],
+                ),
               ),
-              FilledButton(
-                onPressed: () {
-                  FavoriteFolderSort.setFolder(
-                    appdata.implicitData,
-                    widget.folder,
-                    favSortType,
-                  );
-                  appdata.writeImplicitData();
-                  Navigator.pop(context);
-                  this.setState(() {
-                    updateFilteredComics();
-                  });
-                },
-                child: Text("Confirm".tl),
-              ),
-            ],
-          );
-        });
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    FavoriteFolderSort.setGlobal(
+                      appdata.implicitData,
+                      favSortType,
+                    );
+                    appdata.writeImplicitData();
+                    Navigator.pop(context);
+                    this.setState(() {
+                      updateFilteredComics();
+                    });
+                  },
+                  child: Text("Apply to All Folders".tl),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    FavoriteFolderSort.setFolder(
+                      appdata.implicitData,
+                      widget.folder,
+                      favSortType,
+                    );
+                    appdata.writeImplicitData();
+                    Navigator.pop(context);
+                    this.setState(() {
+                      updateFilteredComics();
+                    });
+                  },
+                  child: Text("Confirm".tl),
+                ),
+              ],
+            );
+          },
+        );
       },
     );
   }
@@ -595,6 +752,8 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
     }
     final currentComics = visibleComics;
     final isInitialLoading = isLoading && comics.isEmpty;
+    final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    final showMiuixBar = miuix && !searchMode && !multiSelectMode;
 
     Widget body = SmoothCustomScrollView(
       // Keep the loading viewport from overwriting the folder's saved offset.
@@ -602,7 +761,22 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
       controller: scrollController,
       scrollbarTopPadding: context.padding.top + 56,
       slivers: [
-        if (!searchMode && !multiSelectMode)
+        if (showMiuixBar)
+          _miuixFavoritesBarSliver(
+            context,
+            favPage: favPage,
+            actions: [
+              AppGlassCircleButton(
+                key: const ValueKey('miuix_favorites_more_button'),
+                icon: Icons.more_horiz,
+                tooltip: 'more'.tl,
+                size: 40,
+                iconSize: 20,
+                onPressed: () => _openMiuixMenu(context),
+              ),
+            ],
+          ),
+        if (!searchMode && !multiSelectMode && !miuix)
           SliverAppbar(
             style: context.width < changePoint
                 ? AppbarStyle.shadow
@@ -628,60 +802,14 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                 child: IconButton(
                   icon: const Icon(Icons.filter_alt_outlined),
                   color: hasActiveFilters ? context.colorScheme.primary : null,
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) {
-                        return _LocalFavoritesFilterDialog(
-                          initReadFilterSelect: readFilterSelect,
-                          initDownloadFilterSelect: downloadFilterSelect,
-                          initSourceFilterSelect: sourceFilterSelect,
-                          initTagFilterSelect: tagFilterSelect,
-                          initAuthorFilterSelect: authorFilterSelect,
-                          initTagMatchAll: tagMatchAll,
-                          initAuthorMatchAll: authorMatchAll,
-                          sourceFilterValues: sourceFilterValues,
-                          sourceFilterLabel: sourceFilterLabel,
-                          tagFilterValues: tagFilterValues,
-                          authorFilterValues: authorFilterValues,
-                          updateConfig:
-                              (
-                                readFilter,
-                                downloadFilter,
-                                sourceFilter,
-                                tagFilter,
-                                authorFilter,
-                                newTagMatchAll,
-                                newAuthorMatchAll,
-                              ) {
-                                setState(() {
-                                  readFilterSelect = readFilter;
-                                  downloadFilterSelect = downloadFilter;
-                                  sourceFilterSelect = sourceFilter;
-                                  tagFilterSelect = tagFilter;
-                                  authorFilterSelect = authorFilter;
-                                  tagMatchAll = newTagMatchAll;
-                                  authorMatchAll = newAuthorMatchAll;
-                                });
-                                updateComics();
-                              },
-                        );
-                      },
-                    );
-                  },
+                  onPressed: _showFilterDialog,
                 ),
               ),
               Tooltip(
                 message: "Search".tl,
                 child: IconButton(
                   icon: const Icon(Icons.search),
-                  onPressed: () {
-                    setState(() {
-                      keyword = "";
-                      searchMode = true;
-                      updateSearchResult();
-                    });
-                  },
+                  onPressed: _enterSearchMode,
                 ),
               ),
               IconButton(
@@ -689,72 +817,9 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                 tooltip: "Multi-Select".tl,
                 onPressed: isLoading || currentComics.isEmpty
                     ? null
-                    : () {
-                        setState(() {
-                          selectedItems.clear();
-                          lastSelectedIndex = null;
-                          multiSelectMode = true;
-                        });
-                      },
+                    : _enterMultiSelectMode,
               ),
-              MenuButton(
-                entries: [
-                  if (networkSource != null && !isAllFolder)
-                    MenuEntry(
-                      icon: Icons.sync,
-                      text: "Sync".tl,
-                      onClick: _showSyncDialog,
-                    ),
-                  MenuEntry(
-                    icon: Icons.hub_outlined,
-                    text: "Auto link comic sources".tl,
-                    onClick: _showAutoLinkSourcesDialog,
-                  ),
-                  // Both act on this folder's own comics only.
-                  if (!isAggregated)
-                    MenuEntry(
-                      icon: Icons.reorder,
-                      text: "Reorder".tl,
-                      onClick: () {
-                        context
-                            .to(() {
-                              return _ReorderComicsPage(widget.folder, (
-                                comics,
-                              ) {
-                                this.comics = comics;
-                              });
-                            })
-                            .then((value) {
-                              if (mounted) {
-                                setState(() {});
-                              }
-                            });
-                      },
-                    ),
-                  if (!isAllFolder)
-                    MenuEntry(
-                      icon: Icons.upload_file,
-                      text: "Export".tl,
-                      onClick: () {
-                        var json = LocalFavoritesManager().folderToJson(
-                          widget.folder,
-                        );
-                        saveFile(
-                          data: utf8.encode(json),
-                          filename: "${widget.folder}.json",
-                        );
-                      },
-                    ),
-                  if (!isAggregated)
-                    MenuEntry(
-                      icon: Icons.update,
-                      text: "Update Comics Info".tl,
-                      onClick: () => updateComicsInfo(context, widget.folder),
-                    ),
-                  if (!isAllFolder)
-                    ..._folderMenuEntries(context, favPage, widget.folder),
-                ],
-              ),
+              MenuButton(entries: _menuEntries(context)),
             ],
           )
         else if (multiSelectMode)

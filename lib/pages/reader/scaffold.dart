@@ -413,6 +413,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               const SizedBox(width: 8),
               Builder(
                 builder: (buttonContext) => ReaderGlassCircleButton(
+                  key: const ValueKey('reader-miuix-top-more'),
                   icon: Icons.more_horiz_rounded,
                   tooltip: "more".tl,
                   onPressed: () {
@@ -1574,6 +1575,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       (
         Builder(
           builder: (_) => ReaderGlassCircleButton(
+            key: const ValueKey('reader-miuix-bottom-more'),
             icon: Icons.more_horiz_rounded,
             tooltip: "More".tl,
             onPressed: () {
@@ -1588,7 +1590,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   /// Secondary reader actions in a compact liquid-glass sheet. The stock menu
   /// helper draws a flat bottom sheet; on Miuix the overlay keeps the same
-  /// translucent, edge-lit material as the floating chrome and settings.
+  /// translucent, edge-lit material as the floating chrome and settings while
+  /// staying a phone-sized menu: at most 260dp wide and 56% of the screen
+  /// high, with 44dp rows and scrollable content for long labels.
   Future<void> _showMiuixBottomMoreMenu() async {
     final entries = _buildMiuixBottomMoreMenuEntries();
     if (entries.isEmpty) return;
@@ -1610,66 +1614,93 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             child: Align(
               alignment: Alignment.bottomCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
+                constraints: BoxConstraints(
+                  maxWidth: AppGlassMenuMetrics.maxWidth + 20,
+                  maxHeight:
+                      MediaQuery.sizeOf(sheetContext).height *
+                      AppGlassMenuMetrics.heightFactor,
+                ),
                 child: ReaderGlassSurface(
-                  borderRadius: BorderRadius.circular(30),
-                  blur: 24,
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  borderRadius: BorderRadius.circular(
+                    AppGlassMenuMetrics.radius,
+                  ),
+                  blur: AppGlassMenuMetrics.blur,
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 7),
                   child: Material(
                     color: Colors.transparent,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 36,
+                          width: 32,
                           height: 4,
                           decoration: BoxDecoration(
                             color: palette.foreground.withValues(alpha: 0.24),
                             borderRadius: BorderRadius.circular(999),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        for (final entry in entries)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => Navigator.of(sheetContext).pop(entry),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: palette.foreground.withValues(
-                                        alpha: 0.08,
+                        const SizedBox(height: 4),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final entry in entries)
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () =>
+                                        Navigator.of(sheetContext).pop(entry),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight:
+                                            AppGlassMenuMetrics.rowMinHeight,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 30,
+                                              height: 30,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: palette.foreground
+                                                    .withValues(alpha: 0.08),
+                                              ),
+                                              child: Icon(
+                                                entry.icon,
+                                                size: 17,
+                                                color: palette.foreground,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                entry.text,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: AppGlassMenuMetrics
+                                                      .labelFontSize,
+                                                  height: 1.25,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: palette.foreground,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                    child: Icon(
-                                      entry.icon,
-                                      size: 20,
-                                      color: palette.foreground,
-                                    ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      entry.text,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w500,
-                                        color: palette.foreground,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              ],
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ),

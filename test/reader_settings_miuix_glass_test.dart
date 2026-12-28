@@ -42,7 +42,7 @@ void main() {
     appdata.settings['imageMenuHaptics'] = true;
   });
   tearDown(() {
-    appdata.settings['systemStyle'] = AppSystemStyle.defaultStyle.value;
+    appdata.settings['systemStyle'] = AppSystemStyle.material.value;
   });
 
   Widget app({required Widget home, bool dark = true}) {

@@ -1,0 +1,831 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart' as fm;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
+import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/res.dart';
+import 'package:venera/pages/categories_page.dart';
+import 'package:venera/pages/explore_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
+import 'package:venera/utils/translations.dart';
+
+/// Builds a minimal [ComicSource] fixture: only the details these pages read
+/// (category pages and explore pages) are populated.
+ComicSource _fixtureSource({
+  required String key,
+  required String name,
+  CategoryData? categoryData,
+  List<ExplorePageData> explorePages = const [],
+}) {
+  return ComicSource(
+    name,
+    key,
+    null, // account
+    categoryData,
+    null, // categoryComicsData
+    null, // favoriteData
+    explorePages,
+    null, // searchPageData
+    null, // settings
+    null, // loadComicInfo
+    null, // loadComicThumbnail
+    null, // loadComicPages
+    null, // getImageLoadingConfig
+    null, // getThumbnailLoadingConfig
+    '', // filePath
+    '', // url
+    '1', // version
+    null, // commentsLoader
+    null, // sendCommentFunc
+    null, // chapterCommentsLoader
+    null, // sendChapterCommentFunc
+    null, // likeOrUnlikeComic
+    null, // voteCommentFunc
+    null, // likeCommentFunc
+    null, // idMatcher
+    null, // translations
+    null, // handleClickTagEvent
+    null, // onTagSuggestionSelected
+    null, // linkHandler
+    false, // enableTagsSuggestions
+    false, // enableTagsTranslate
+    null, // starRatingFunc
+    null, // archiveDownloader
+  );
+}
+
+ThemeData _baseTheme({bool dark = false}) {
+  return ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Colors.blue,
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ),
+  );
+}
+
+/// Pumps a bare [AppTabBar] (optionally with its selector trailing action) to
+/// exercise the shared widget without the surrounding pages.
+Future<TabController> _pumpTabBar(
+  WidgetTester tester, {
+  required List<String> labels,
+  Size size = const Size(390, 844),
+  bool dark = false,
+  bool miuix = true,
+  bool withSelector = false,
+  List<TabPageSelectorItem>? selectorItems,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+
+  final controller = TabController(
+    length: labels.length,
+    vsync: const TestVSync(),
+  );
+  addTearDown(controller.dispose);
+  final items =
+      selectorItems ??
+      [for (final label in labels) TabPageSelectorItem(label: label)];
+  final base = _baseTheme(dark: dark);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: miuix ? MiuixTheme.apply(base) : base,
+      home: Scaffold(
+        body: AppTabBar(
+          controller: controller,
+          tabs: [for (final label in labels) Tab(text: label)],
+          trailing: withSelector
+              ? TabPageSelectorButton(controller: controller, items: items)
+              : null,
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  return controller;
+}
+
+/// Pumps [page] inside the real [NaviPane] shell (mirroring MainPage) so the
+/// shared Miuix overlay header behaviour is exercised.
+Future<void> _pumpNaviPane(
+  WidgetTester tester, {
+  required Widget page,
+  Size size = const Size(390, 844),
+  bool dark = false,
+  bool miuix = true,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+
+  final navigator = GlobalKey<NavigatorState>();
+  App.mainNavigatorKey = navigator;
+  final base = _baseTheme(dark: dark);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      navigatorKey: App.rootNavigatorKey,
+      theme: miuix ? MiuixTheme.apply(base) : base,
+      builder: miuix
+          ? (context, child) => fm.MiuixTheme(
+              data: fm.MiuixThemeData(
+                colors: hyperOsMiuixColors(
+                  seed: Theme.of(context).colorScheme.primary,
+                  dark: Theme.of(context).brightness == Brightness.dark,
+                ),
+                textStyles: fm.defaultTextStyles(),
+                brightness: Theme.of(context).brightness,
+              ),
+              child: child!,
+            )
+          : null,
+      home: NaviPane(
+        navigatorKey: navigator,
+        observer: NaviObserver(),
+        paneItems: [
+          PaneItemEntry(
+            label: 'Browse',
+            icon: Icons.explore_outlined,
+            activeIcon: Icons.explore,
+          ),
+        ],
+        paneActions: const [],
+        miuixHeaderExtent: (page) => 52,
+        pageBuilder: (_) => page,
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+void main() {
+  late Directory dataDir;
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    dataDir = Directory.systemTemp.createTempSync('venera-browse-miuix-glass-');
+    App.dataPath = dataDir.path;
+    await AppTranslation.init();
+  });
+
+  setUp(() {
+    appdata.settings['systemStyle'] = 'miuix';
+    appdata.settings['language'] = 'en-US';
+    appdata.settings['explore_pages'] = <String>[];
+    appdata.settings['categories'] = <String>[];
+  });
+
+  tearDownAll(() async {
+    for (var attempt = 0; attempt < 20; attempt++) {
+      try {
+        dataDir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+    dataDir.deleteSync(recursive: true);
+  });
+
+  group('Miuix AppTabBar', () {
+    testWidgets('renders every tab as a glass chip and switches on tap', (
+      tester,
+    ) async {
+      const labels = ['All', 'Novel', 'Manga'];
+      final controller = await _pumpTabBar(tester, labels: labels);
+      expect(tester.takeException(), isNull);
+
+      final bar = find.byType(AppTabBar);
+      expect(bar, findsOneWidget);
+      for (final label in labels) {
+        expect(
+          find.descendant(of: bar, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+
+      final chips = find.descendant(
+        of: bar,
+        matching: find.byType(AppGlassSurface),
+      );
+      expect(chips, findsNWidgets(labels.length));
+      expect(tester.getSize(bar).height, 48);
+
+      final scrollable = find.descendant(
+        of: bar,
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(scrollable, findsOneWidget);
+      expect(
+        tester.widget<SingleChildScrollView>(scrollable).scrollDirection,
+        Axis.horizontal,
+      );
+
+      AppGlassSurface chipOf(String label) {
+        return tester.widget<AppGlassSurface>(
+          find.ancestor(
+            of: find.descendant(of: bar, matching: find.text(label)),
+            matching: find.byType(AppGlassSurface),
+          ),
+        );
+      }
+
+      expect(
+        tester
+            .getSize(
+              find.ancestor(
+                of: find.text('All'),
+                matching: find.byType(AppGlassSurface),
+              ),
+            )
+            .height,
+        greaterThanOrEqualTo(36),
+      );
+
+      expect(chipOf('All').selected, isTrue);
+      expect(chipOf('Novel').selected, isFalse);
+      expect(chipOf('Manga').selected, isFalse);
+      expect(chipOf('All').tint, isNotNull);
+      expect(chipOf('All').borderColor, isNotNull);
+      expect(chipOf('All').tint, isNot(chipOf('Novel').tint));
+
+      await tester.tap(find.descendant(of: bar, matching: find.text('Manga')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(controller.index, 2);
+      expect(chipOf('All').selected, isFalse);
+      expect(chipOf('Manga').selected, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'keeps the glass selector fixed, visible and usable on a 320px screen',
+      (tester) async {
+        final labels = [for (var i = 0; i < 10; i++) 'Category $i'];
+        final items = [
+          for (var i = 0; i < labels.length; i++)
+            TabPageSelectorItem(label: 'Source $i', subtitle: labels[i]),
+        ];
+        final controller = await _pumpTabBar(
+          tester,
+          labels: labels,
+          size: const Size(320, 640),
+          withSelector: true,
+          selectorItems: items,
+        );
+        expect(tester.takeException(), isNull);
+
+        final selector = find.byType(TabPageSelectorButton);
+        expect(selector, findsOneWidget);
+        expect(find.byTooltip('Select Source'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: selector,
+            matching: find.byType(AppGlassCircleButton),
+          ),
+          findsOneWidget,
+        );
+
+        final rect = tester.getRect(selector);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
+        expect(rect.width, greaterThan(0));
+        expect(rect.height, greaterThan(0));
+
+        final before = tester.getTopLeft(selector);
+        await tester.drag(
+          find.descendant(
+            of: find.byType(AppTabBar),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          const Offset(-600, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(selector), before);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        expect(find.text('Select Source'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'Source 2');
+        await tester.pump();
+        final target = find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Source 2'),
+        );
+        expect(target, findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+
+        expect(controller.index, 2);
+        expect(find.text('Select Source'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('keeps selected/unselected chips distinct in dark mode', (
+      tester,
+    ) async {
+      const labels = ['All', 'Novel'];
+      await _pumpTabBar(tester, labels: labels, dark: true, withSelector: true);
+      expect(tester.takeException(), isNull);
+
+      final bar = find.byType(AppTabBar);
+      AppGlassSurface chipOf(String label) {
+        return tester.widget<AppGlassSurface>(
+          find.ancestor(
+            of: find.descendant(of: bar, matching: find.text(label)),
+            matching: find.byType(AppGlassSurface),
+          ),
+        );
+      }
+
+      final selected = chipOf('All');
+      final unselected = chipOf('Novel');
+      expect(selected.selected, isTrue);
+      expect(unselected.selected, isFalse);
+      expect(selected.tint, isNotNull);
+      expect(selected.tint, isNot(unselected.tint));
+      expect(selected.borderColor, isNotNull);
+      expect(
+        find.descendant(
+          of: find.byType(TabPageSelectorButton),
+          matching: find.byType(AppGlassCircleButton),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('MaterialDesign keeps the original tab bar and selector', (
+    tester,
+  ) async {
+    appdata.settings['systemStyle'] = 'material';
+    await _pumpTabBar(
+      tester,
+      labels: const ['All', 'Novel'],
+      miuix: false,
+      withSelector: true,
+    );
+    expect(tester.takeException(), isNull);
+
+    final bar = find.byType(AppTabBar);
+    expect(bar, findsOneWidget);
+    expect(
+      find.descendant(of: bar, matching: find.byType(AppGlassSurface)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(TabPageSelectorButton),
+        matching: find.byType(AppGlassCircleButton),
+      ),
+      findsNothing,
+    );
+    expect(find.byTooltip('Select Source'), findsOneWidget);
+  });
+
+  group('Miuix ExplorePage', () {
+    testWidgets(
+      'places glass tabs under the shared header and keeps the glass FAB working',
+      (tester) async {
+        const key = 'browse_miuix_explore';
+        var loads = 0;
+        final source = _fixtureSource(
+          key: key,
+          name: 'Glass Source',
+          explorePages: [
+            ExplorePageData(
+              'Glass Explore A',
+              ExplorePageType.singlePageWithMultiPart,
+              null,
+              null,
+              () async {
+                loads++;
+                return Res(<ExplorePagePart>[]);
+              },
+              null,
+            ),
+            ExplorePageData(
+              'Glass Explore B',
+              ExplorePageType.singlePageWithMultiPart,
+              null,
+              null,
+              () async {
+                loads++;
+                return Res(<ExplorePagePart>[]);
+              },
+              null,
+            ),
+          ],
+        );
+        ComicSourceManager().add(source);
+        addTearDown(() => ComicSourceManager().remove(key));
+        appdata.settings['explore_pages'] = [
+          'Glass Explore A',
+          'Glass Explore B',
+        ];
+
+        await _pumpNaviPane(tester, page: const ExplorePage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        final tabBar = find.byType(AppTabBar);
+        expect(tabBar, findsOneWidget);
+        expect(
+          find.descendant(of: tabBar, matching: find.text('Glass Explore A')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: tabBar, matching: find.text('Glass Explore B')),
+          findsOneWidget,
+        );
+        // No second title bar: the page starts with its tab chips, aligned
+        // with the shared blurred header (status bar inset + 56px title row).
+        expect(
+          find.descendant(
+            of: find.byType(ExplorePage),
+            matching: find.byType(AppBar),
+          ),
+          findsNothing,
+        );
+        expect(tester.getTopLeft(tabBar).dy, 56);
+        expect(tester.getSize(tabBar).height, 48);
+
+        final selector = find.descendant(
+          of: tabBar,
+          matching: find.byType(TabPageSelectorButton),
+        );
+        expect(selector, findsOneWidget);
+        expect(find.byTooltip('Select Source'), findsOneWidget);
+
+        final fab = find.byKey(const Key('FAB'));
+        expect(fab, findsOneWidget);
+        expect(fab, findsOneWidget);
+        final fabButton = tester.widget<AppGlassCircleButton>(fab);
+        expect(fabButton.icon, Icons.refresh);
+        expect(fabButton.tooltip, 'Refresh');
+        expect(fabButton.onPressed, isNotNull);
+        expect(find.byTooltip('Refresh'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ExplorePage),
+            matching: find.byType(FloatingActionButton),
+          ),
+          findsNothing,
+        );
+
+        final before = loads;
+        await tester.tap(fab);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(loads, before + 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('renders a frosted glass card when no explore page is set', (
+      tester,
+    ) async {
+      await _pumpNaviPane(tester, page: const ExplorePage());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final empty = find.byType(NetworkError);
+      expect(empty, findsOneWidget);
+      final surface = find.ancestor(
+        of: empty,
+        matching: find.byType(AppGlassSurface),
+      );
+      expect(surface, findsOneWidget);
+      // The empty state sits below the shared title row + 52px tab band.
+      expect(tester.getTopLeft(surface).dy, greaterThan(56 + 52));
+    });
+
+    testWidgets('MaterialDesign keeps the FloatingActionButton', (
+      tester,
+    ) async {
+      appdata.settings['systemStyle'] = 'material';
+      const key = 'browse_material_explore';
+      var loads = 0;
+      ComicSourceManager().add(
+        _fixtureSource(
+          key: key,
+          name: 'Plain Source',
+          explorePages: [
+            ExplorePageData(
+              'Plain Explore',
+              ExplorePageType.singlePageWithMultiPart,
+              null,
+              null,
+              () async {
+                loads++;
+                return Res(<ExplorePagePart>[]);
+              },
+              null,
+            ),
+          ],
+        ),
+      );
+      addTearDown(() => ComicSourceManager().remove(key));
+      appdata.settings['explore_pages'] = ['Plain Explore'];
+
+      await _pumpNaviPane(tester, page: const ExplorePage(), miuix: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final fab = find.byKey(const Key('FAB'));
+      expect(fab, findsOneWidget);
+      expect(tester.widget(fab), isA<FloatingActionButton>());
+      final before = loads;
+      await tester.tap(fab);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(loads, before + 1);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Miuix CategoriesPage', () {
+    testWidgets(
+      'keeps glass top tabs while category tags use the plain Material style',
+      (tester) async {
+        const key = 'browse_miuix_category';
+        const categoryKey = 'browse_miuix_category_page';
+        var buttonTaps = 0;
+        final source = _fixtureSource(
+          key: key,
+          name: 'Glass Source',
+          categoryData: CategoryData(
+            title: 'Glass Category',
+            categories: const [
+              FixedCategoryPart('Popular', [
+                CategoryItem(
+                  'Action',
+                  PageJumpTarget('browse_miuix_category', 'category', {
+                    'category': 'Action',
+                  }),
+                ),
+                CategoryItem(
+                  'Romance',
+                  PageJumpTarget('browse_miuix_category', 'category', {
+                    'category': 'Romance',
+                  }),
+                ),
+              ]),
+              RandomCategoryPart('Shuffle', [
+                CategoryItem(
+                  'Sci-Fi',
+                  PageJumpTarget('browse_miuix_category', 'category', {
+                    'category': 'Sci-Fi',
+                  }),
+                ),
+              ], 1),
+            ],
+            enableRankingPage: false,
+            key: categoryKey,
+            buttons: [
+              CategoryButtonData(
+                label: 'Custom Action',
+                onTap: () {
+                  buttonTaps++;
+                },
+              ),
+            ],
+          ),
+        );
+        ComicSourceManager().add(source);
+        addTearDown(() => ComicSourceManager().remove(key));
+        appdata.settings['categories'] = [categoryKey];
+
+        await _pumpNaviPane(tester, page: const CategoriesPage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        final page = find.byType(CategoriesPage);
+        expect(page, findsOneWidget);
+        expect(
+          find.descendant(of: page, matching: find.byType(AppBar)),
+          findsNothing,
+        );
+
+        final tabBar = find.descendant(
+          of: page,
+          matching: find.byType(AppTabBar),
+        );
+        expect(tabBar, findsOneWidget);
+        expect(tester.getTopLeft(tabBar).dy, 56);
+        expect(tester.getSize(tabBar).height, 48);
+        expect(
+          find.descendant(of: tabBar, matching: find.text('Glass Category')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: tabBar,
+            matching: find.byType(TabPageSelectorButton),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: tabBar,
+            matching: find.byType(AppGlassCircleButton),
+          ),
+          findsOneWidget,
+        );
+
+        // Section titles keep the legacy 600 weight and default size.
+        final popularTitle = tester.widget<Text>(
+          find.descendant(of: page, matching: find.text('Popular')),
+        );
+        expect(popularTitle.style?.fontWeight, FontWeight.w600);
+        expect(popularTitle.style?.fontSize, isNot(18));
+
+        // Sub-tags fall back to plain Material/InkWell tags: no glass surface,
+        // chip or glass circle button anywhere in the category content area.
+        expect(
+          find.descendant(of: page, matching: find.byType(AppGlassChip)),
+          findsNothing,
+        );
+        final tabBarView = find.descendant(
+          of: page,
+          matching: find.byType(TabBarView),
+        );
+        expect(
+          find.descendant(
+            of: tabBarView,
+            matching: find.byType(AppGlassSurface),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: tabBarView,
+            matching: find.byType(AppGlassCircleButton),
+          ),
+          findsNothing,
+        );
+
+        final actionTag = find.ancestor(
+          of: find.text('Action'),
+          matching: find.byType(InkWell),
+        );
+        expect(actionTag, findsOneWidget);
+        final actionMaterial = find
+            .ancestor(of: find.text('Action'), matching: find.byType(Material))
+            .first;
+        final romanceMaterial = find
+            .ancestor(of: find.text('Romance'), matching: find.byType(Material))
+            .first;
+        final material = tester.widget<Material>(actionMaterial);
+        expect(
+          material.color,
+          Theme.of(
+            tester.element(actionMaterial),
+          ).colorScheme.surfaceContainerHigh,
+        );
+        expect(material.borderRadius, BorderRadius.circular(8));
+        expect(tester.getSize(actionMaterial).height, greaterThanOrEqualTo(44));
+        expect(
+          tester.getTopLeft(romanceMaterial).dx -
+              tester.getTopRight(actionMaterial).dx,
+          8,
+        );
+
+        // The random category section refresh stays a plain IconButton.
+        final refreshButton = find.descendant(
+          of: tabBarView,
+          matching: find.byType(IconButton),
+        );
+        expect(refreshButton, findsOneWidget);
+        await tester.tap(refreshButton);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // Buttons still fire through the plain InkWell.
+        await tester.tap(find.text('Custom Action'));
+        await tester.pump();
+        expect(buttonTaps, 1);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Sci-Fi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders the plain empty state below the Miuix overlay header',
+      (tester) async {
+        await _pumpNaviPane(tester, page: const CategoriesPage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        final empty = find.byType(NetworkError);
+        expect(empty, findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(CategoriesPage),
+            matching: find.byType(AppGlassSurface),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.ancestor(of: empty, matching: find.byType(AppGlassSurface)),
+          findsNothing,
+        );
+        // The empty state starts below the shared title row + 52px tab band.
+        expect(tester.getTopLeft(empty).dy, greaterThanOrEqualTo(56 + 52 + 8));
+      },
+    );
+  });
+
+  group('MaterialDesign CategoriesPage', () {
+    testWidgets('renders legacy tags without any glass widgets', (
+      tester,
+    ) async {
+      appdata.settings['systemStyle'] = 'material';
+      const key = 'browse_material_category';
+      const categoryKey = 'browse_material_category_page';
+      var buttonTaps = 0;
+      final source = _fixtureSource(
+        key: key,
+        name: 'Plain Source',
+        categoryData: CategoryData(
+          title: 'Plain Category',
+          categories: const [
+            FixedCategoryPart('Popular', [
+              CategoryItem(
+                'Action',
+                PageJumpTarget('browse_material_category', 'category', {
+                  'category': 'Action',
+                }),
+              ),
+            ]),
+          ],
+          enableRankingPage: false,
+          key: categoryKey,
+          buttons: [
+            CategoryButtonData(
+              label: 'Custom Action',
+              onTap: () {
+                buttonTaps++;
+              },
+            ),
+          ],
+        ),
+      );
+      ComicSourceManager().add(source);
+      addTearDown(() => ComicSourceManager().remove(key));
+      appdata.settings['categories'] = [categoryKey];
+
+      await _pumpNaviPane(tester, page: const CategoriesPage(), miuix: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final page = find.byType(CategoriesPage);
+      expect(page, findsOneWidget);
+      expect(
+        find.descendant(of: page, matching: find.byType(AppTabBar)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byType(AppGlassSurface)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byType(AppGlassChip)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byType(AppGlassCircleButton)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: find.text('Action'), matching: find.byType(InkWell)),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Custom Action'));
+      await tester.pump();
+      expect(buttonTaps, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders the empty state without glass', (tester) async {
+      appdata.settings['systemStyle'] = 'material';
+      await _pumpNaviPane(tester, page: const CategoriesPage(), miuix: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      expect(find.byType(NetworkError), findsOneWidget);
+      expect(find.byType(AppGlassSurface), findsNothing);
+    });
+  });
+}

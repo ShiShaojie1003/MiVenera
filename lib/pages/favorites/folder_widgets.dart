@@ -252,27 +252,43 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
     return SmoothCustomScrollView(
       scrollbarTopPadding: context.padding.top + 56,
       slivers: [
-        SliverAppbar(
-          style: context.width < changePoint
-              ? AppbarStyle.shadow
-              : AppbarStyle.blur,
-          leading: favPage.folderButton(context),
-          title: isUnderMiuixOverlayHeader(context)
-              ? const SizedBox.shrink()
-              : GestureDetector(
-                  onTap: favPage.onTitleTap(context),
-                  child: Text("Favorites".tl),
-                ),
-          actions: [
-            Tooltip(
-              message: "Create Folder".tl,
-              child: IconButton(
-                icon: const Icon(Icons.create_new_folder_outlined),
-                onPressed: () => favPage.createFolder(null),
+        if (isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null)
+          _miuixFavoritesBarSliver(
+            context,
+            favPage: favPage,
+            actions: [
+              AppGlassCircleButton(
+                key: const ValueKey('miuix_favorites_overview_more_button'),
+                icon: Icons.more_horiz,
+                tooltip: 'more'.tl,
+                size: 40,
+                iconSize: 20,
+                onPressed: () => _showMiuixOverviewMenu(context, favPage),
               ),
-            ),
-          ],
-        ),
+            ],
+          )
+        else
+          SliverAppbar(
+            style: context.width < changePoint
+                ? AppbarStyle.shadow
+                : AppbarStyle.blur,
+            leading: favPage.folderButton(context),
+            title: isUnderMiuixOverlayHeader(context)
+                ? const SizedBox.shrink()
+                : GestureDetector(
+                    onTap: favPage.onTitleTap(context),
+                    child: Text("Favorites".tl),
+                  ),
+            actions: [
+              Tooltip(
+                message: "Create Folder".tl,
+                child: IconButton(
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  onPressed: () => favPage.createFolder(null),
+                ),
+              ),
+            ],
+          ),
         SliverToBoxAdapter(child: _SectionTitle("Local".tl)),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 12),

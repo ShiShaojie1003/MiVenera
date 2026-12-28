@@ -218,7 +218,7 @@ void main() {
         appdata.settings[entry.key] = entry.value;
       }
       appdata.settings[kSystemStyleKey] = 'miuix';
-      addTearDown(() => appdata.settings[kSystemStyleKey] = 'default');
+      addTearDown(() => appdata.settings[kSystemStyleKey] = 'material');
       tester.view.physicalSize = const Size(800, 700);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

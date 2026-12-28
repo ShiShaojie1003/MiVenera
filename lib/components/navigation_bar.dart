@@ -21,10 +21,22 @@ class PaneActionEntry {
 
   VoidCallback onTap;
 
+  /// When true this action is not shown as its own toolbar button in the
+  /// Miuix layout; it is collected into the glass overflow menu instead.
+  ///
+  /// The MaterialDesign layout keeps rendering every action as before.
+  bool miuixOverflow;
+
+  /// Whether this action is currently available. Disabled actions still show
+  /// in the overflow menu, but are rendered dimmed and cannot be selected.
+  bool enabled;
+
   PaneActionEntry({
     required this.label,
     required this.icon,
     required this.onTap,
+    this.miuixOverflow = false,
+    this.enabled = true,
   });
 }
 
@@ -60,6 +72,7 @@ class NaviPane extends StatefulWidget {
     this.onPageChanged,
     required this.observer,
     required this.navigatorKey,
+    this.miuixHeaderExtent,
     super.key,
   });
 
@@ -76,6 +89,13 @@ class NaviPane extends StatefulWidget {
   final NaviObserver observer;
 
   final GlobalKey<NavigatorState> navigatorKey;
+
+  /// Extra blurred-header height, below the 56-pixel title row, for the given
+  /// page. Pages place their own search field or glass filter chips directly
+  /// under the title row; the gradient band extends behind them and fades out
+  /// after [MiuixGradientBarDefaults.overhang]. Their content inset remains
+  /// `topInset + barHeight`, so pages keep control over their first row.
+  final double Function(int page)? miuixHeaderExtent;
 
   @override
   State<NaviPane> createState() => NaviPaneState();
@@ -131,6 +151,56 @@ class NaviPaneState extends State<NaviPane>
 
   double get bottomBarHeight =>
       _kBottomBarHeight + MediaQuery.paddingOf(context).bottom;
+
+  double get currentMiuixHeaderExtent =>
+      math.max(0, widget.miuixHeaderExtent?.call(currentPage) ?? 0);
+
+  /// The single primary action shown as a glass circle in the Miuix toolbar.
+  List<PaneActionEntry> get miuixToolbarActions {
+    final visible = <PaneActionEntry>[];
+    for (final action in widget.paneActions) {
+      if (!action.miuixOverflow && visible.isEmpty) visible.add(action);
+    }
+    return visible;
+  }
+
+  /// Secondary actions collected into the glass overflow menu.
+  List<PaneActionEntry> get miuixOverflowActions {
+    final overflow = <PaneActionEntry>[];
+    var hasVisible = false;
+    for (final action in widget.paneActions) {
+      if (!action.miuixOverflow && !hasVisible) {
+        hasVisible = true;
+      } else {
+        overflow.add(action);
+      }
+    }
+    return overflow;
+  }
+
+  Future<void> showMiuixPaneActions() async {
+    final overflow = miuixOverflowActions;
+    if (overflow.isEmpty) return;
+    final selected = await showAppGlassMenu<int>(
+      context: context,
+      alignment: Alignment.topRight,
+      anchorOffset: const Offset(0, 44),
+      semanticLabel: "More".tl,
+      items: [
+        for (var i = 0; i < overflow.length; i++)
+          AppGlassMenuItem(
+            value: i,
+            label: overflow[i].label,
+            icon: overflow[i].icon,
+            enabled: overflow[i].enabled,
+          ),
+      ],
+    );
+    if (selected == null || selected < 0 || selected >= overflow.length) {
+      return;
+    }
+    overflow[selected].onTap();
+  }
 
   void onNavigatorStateChange() {
     onRebuild(context);
@@ -385,6 +455,29 @@ class NaviPaneState extends State<NaviPane>
   Widget buildMiuixTop() {
     final colors = miuix.MiuixTheme.of(context).colors;
     final safe = MediaQuery.paddingOf(context);
+    final visible = miuixToolbarActions;
+    final overflow = miuixOverflowActions;
+    final buttons = <Widget>[
+      for (final action in visible)
+        AppGlassCircleButton(
+          icon: action.icon,
+          tooltip: action.label,
+          size: 42,
+          iconSize: 21,
+          onPressed: action.onTap,
+        ),
+      if (overflow.isNotEmpty)
+        AppGlassCircleButton(
+          icon: Icons.more_horiz_rounded,
+          tooltip: "More".tl,
+          size: 42,
+          iconSize: 22,
+          onPressed: showMiuixPaneActions,
+        ),
+    ];
+    final trailingWidth = buttons.isEmpty
+        ? 0.0
+        : buttons.length * 42.0 + (buttons.length - 1) * 8.0;
     return SizedBox(
       height: MiuixGradientBarDefaults.barHeight,
       width: double.infinity,
@@ -392,34 +485,27 @@ class NaviPaneState extends State<NaviPane>
         padding: EdgeInsets.only(left: 16 + safe.left, right: 16 + safe.right),
         child: Row(
           children: [
+            SizedBox(width: trailingWidth),
             Expanded(
-              // Taps and scroll drags on the title fall through to the page
-              // below the overlay; the action buttons stay interactive.
-              child: IgnorePointer(
-                child: miuix.MiuixText(
-                  widget.paneItems[currentPage].label,
-                  color: colors.onSurface,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            for (final action in widget.paneActions)
-              Padding(
-                padding: const EdgeInsets.only(left: 2),
-                child: Tooltip(
-                  message: action.label,
-                  child: miuix.MiuixIconButton(
-                    minWidth: 40,
-                    minHeight: 40,
-                    backgroundColor: Colors.transparent,
-                    onPressed: action.onTap,
-                    child: Icon(action.icon, size: 22, color: colors.onSurface),
+              child: Center(
+                // Taps and scroll drags on the title fall through to the page
+                // below the overlay; the action buttons stay interactive.
+                child: IgnorePointer(
+                  child: miuix.MiuixText(
+                    widget.paneItems[currentPage].label,
+                    color: colors.onSurface,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
+            ),
+            for (var i = 0; i < buttons.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              buttons[i],
+            ],
           ],
         ),
       ),
@@ -427,17 +513,21 @@ class NaviPaneState extends State<NaviPane>
   }
 
   /// Floating liquid-glass capsule. The caller positions it over the page and
-  /// feeds the sampled content through [_backdrop].
-  Widget buildMiuixBottom(miuix.MiuixBackdrop backdrop) {
+  /// places a lightweight real-time blur behind it.
+  ///
+  /// The capsule intentionally does not take a [miuix.MiuixBackdrop]: that
+  /// path captures the whole page with `toImageSync` on every frame, which is
+  /// what made scrolling stutter. At a lower [alpha] the Miuix panel lets the
+  /// live blur behind it show through while keeping labels readable.
+  Widget buildMiuixBottom() {
     final colors = miuix.MiuixTheme.of(context).colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final materialColors = context.colorScheme;
     return miuix.MiuixGlassNavigationBar(
-      backdrop: backdrop,
       height: 64,
       selectedIndex: currentPage,
       onSelect: updatePage,
-      alpha: 0.94,
+      alpha: 0.62,
       shape: const miuix.MiuixGlassShape(cornerRadius: 999),
       material: miuix.MiuixGlassMaterials.puredThinGlass(dark),
       stroke: miuix.MiuixGlassStrokes.forTheme(dark),
@@ -1047,50 +1137,310 @@ class _NaviMainView extends StatefulWidget {
   State<_NaviMainView> createState() => _NaviMainViewState();
 }
 
-class _NaviMainViewState extends State<_NaviMainView> {
+class _NaviMainViewState extends State<_NaviMainView>
+    with SingleTickerProviderStateMixin {
   NaviPaneState get state => widget.state;
 
-  final _backdrop = miuix.MiuixLayerBackdrop();
+  /// Base duration for moving one full page width. Long enough to read as a
+  /// deliberate whole-page slide, short enough to feel attached to the tap.
+  static const _pageSwitchDuration = Duration(milliseconds: 300);
+
+  /// Multi-page / retargeted legs cover a different distance than a single tab
+  /// step, so their duration is scaled but kept inside a narrow range to stay
+  /// responsive during rapid taps.
+  static const _minDurationScale = 0.7;
+  static const _maxDurationScale = 1.3;
+
+  /// Decelerating curve: most of the distance is covered early, then the page
+  /// settles smoothly. No overshoot, no fade.
+  static const Curve _pageSwitchCurve = Curves.easeOutCubic;
+
+  late final AnimationController _slideController;
+
+  /// Target tab. Always equals `state.currentPage` between frames.
+  int _pageIndex = 0;
+
+  /// Tabs shown at least once. They stay mounted (offstage when inactive) so
+  /// returning is instant and preserves scroll offsets, text fields and other
+  /// page state instead of recreating the page.
+  final Set<int> _mountedPages = <int>{};
+
+  /// Page widgets returned by `pageBuilder`, built once per visited tab.
+  final Map<int, Widget> _pageWidgets = <int, Widget>{};
+
+  /// Rail slots for the pages taking part in the current slide. Slots are
+  /// contiguous integers; the viewport's left edge sits at `_railOffset` in
+  /// slot units and the page in slot `s` is painted at
+  /// `(s - _railOffset) * pageWidth` (mirrored in RTL). Adjacent slots tile
+  /// the viewport exactly, so a slide never shows a gap or a fade.
+  final Map<int, int> _railSlots = <int, int>{};
+
+  double _fromOffset = 0.0;
+  double _toOffset = 0.0;
+  Duration _slideDuration = _pageSwitchDuration;
 
   @override
   void initState() {
-    state.mainViewUpdateHandler = () {
-      setState(() {});
-    };
     super.initState();
+    _slideController = AnimationController(
+      vsync: this,
+      duration: _pageSwitchDuration,
+    )..addStatusListener(_handleSlideStatus);
+    state.mainViewUpdateHandler = _handlePageUpdate;
+    _pageIndex = state.currentPage;
+    _railSlots[_pageIndex] = 0;
+    _mountedPages.add(_pageIndex);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NaviMainView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      if (oldWidget.state.mainViewUpdateHandler == _handlePageUpdate) {
+        oldWidget.state.mainViewUpdateHandler = null;
+      }
+      state.mainViewUpdateHandler = _handlePageUpdate;
+      _snapToPage(state.currentPage);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (state.mainViewUpdateHandler == _handlePageUpdate) {
+      state.mainViewUpdateHandler = null;
+    }
+    _slideController.dispose();
+    super.dispose();
+  }
+
+  /// Tab taps arrive here (via [NaviPaneState.updatePage]) after the pane's
+  /// target page has changed.
+  void _handlePageUpdate() {
+    if (!mounted) return;
+    final target = state.currentPage;
+    if (target == _pageIndex) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _snapToPage(target));
+      return;
+    }
+    var animate = false;
+    setState(() {
+      animate = _prepareSlide(target);
+    });
+    if (animate) _startSlide();
+  }
+
+  void _ensurePageWidget(int index) {
+    if (_pageWidgets.containsKey(index)) return;
+    // `buildMainViewContent()` always builds the pane's current target, so
+    // the widget must be captured the moment the tab becomes that target.
+    assert(index == state.currentPage);
+    _mountedPages.add(index);
+    _pageWidgets[index] = state.buildMainViewContent();
+  }
+
+  /// Current viewport offset in rail slots, expressed in page widths.
+  double get _currentRailOffset {
+    if (_fromOffset == _toOffset) return _toOffset;
+    final t = _pageSwitchCurve.transform(_slideController.value);
+    return _fromOffset + (_toOffset - _fromOffset) * t;
+  }
+
+  Duration _durationFor(double distance) {
+    final scale = distance.clamp(_minDurationScale, _maxDurationScale);
+    return Duration(
+      milliseconds: (_pageSwitchDuration.inMilliseconds * scale).round(),
+    );
+  }
+
+  /// Sets up a new slide leg towards [target] starting where the rail
+  /// currently is. Returns whether there is any distance to animate.
+  bool _prepareSlide(int target) {
+    final currentOffset = _currentRailOffset;
+    _ensurePageWidget(target);
+    int targetSlot;
+    final existingSlot = _railSlots[target];
+    if (existingSlot != null) {
+      // The target is already on the rail (e.g. tapping the page that is
+      // sliding out, or a page visited earlier in a chain of rapid taps).
+      targetSlot = existingSlot;
+    } else {
+      var minSlot = _railSlots.values.first;
+      var maxSlot = minSlot;
+      for (final slot in _railSlots.values) {
+        if (slot < minSlot) minSlot = slot;
+        if (slot > maxSlot) maxSlot = slot;
+      }
+      // Direction follows tab order relative to the last target: a later tab
+      // enters from the right (left in RTL), an earlier tab from the other
+      // side. The new page is placed right next to the rail so all visible
+      // pages tile the viewport without gaps or overlap.
+      targetSlot = target > _pageIndex ? maxSlot + 1 : minSlot - 1;
+      _railSlots[target] = targetSlot;
+    }
+    _pageIndex = target;
+    _fromOffset = currentOffset;
+    _toOffset = targetSlot.toDouble();
+    final distance = (_toOffset - _fromOffset).abs();
+    _slideDuration = _durationFor(distance);
+    return distance > 0.001;
+  }
+
+  void _startSlide() {
+    _slideController.duration = _slideDuration;
+    _slideController.forward(from: 0);
+  }
+
+  void _handleSlideStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    // Settle exactly on the target: keep only its layer on the rail, centered,
+    // and mark every other visited page offstage (still mounted).
+    setState(() {
+      _railSlots
+        ..clear()
+        ..[_pageIndex] = 0;
+      _fromOffset = 0.0;
+      _toOffset = 0.0;
+    });
+  }
+
+  /// Instantly shows [target], cancelling any running slide. Used for reduced
+  /// motion and as a safety net when the pane's current page changed without
+  /// going through [NaviPaneState.updatePage].
+  void _snapToPage(int target) {
+    assert(target == state.currentPage);
+    _slideController.stop();
+    _ensurePageWidget(target);
+    _pageIndex = target;
+    _railSlots
+      ..clear()
+      ..[target] = 0;
+    _fromOffset = 0.0;
+    _toOffset = 0.0;
+  }
+
+  Widget _buildPageLayer({
+    required int index,
+    required double railOffset,
+    required double rtlSign,
+    required bool reduceMotion,
+  }) {
+    final page = _pageWidgets[index]!;
+    final slot = _railSlots[index];
+    final isCurrent = index == _pageIndex;
+    final double dx;
+    final bool onstage;
+    if (slot == null) {
+      dx = 0.0;
+      onstage = false;
+    } else {
+      // Positive dx moves right in both LTR and RTL; multiply by the direction
+      // sign so RTL mirrors the travel (a later tab enters from the left).
+      dx = (slot - railOffset) * rtlSign;
+      onstage = dx > -1.0 && dx < 1.0;
+    }
+    // RepaintBoundary sits inside the translation so the page is rasterized
+    // once and only its layer transform changes per frame.
+    Widget content = RepaintBoundary(child: page);
+    if (!reduceMotion) {
+      content = FractionalTranslation(
+        key: ValueKey<String>('nav-page-slide-$index'),
+        translation: Offset(dx, 0.0),
+        child: content,
+      );
+    }
+    // Visited pages stay mounted in this stack at a stable position (keyed by
+    // tab index). Only the current and sliding pages are onstage; everything
+    // else is offstage with tickers muted and no pointer/semantics/focus.
+    return Positioned.fill(
+      key: ValueKey<String>('nav-page-layer-$index'),
+      child: Offstage(
+        offstage: !onstage,
+        child: TickerMode(
+          enabled: onstage,
+          child: ExcludeSemantics(
+            excluding: !isCurrent,
+            child: ExcludeFocus(
+              excluding: !isCurrent,
+              child: IgnorePointer(ignoring: !isCurrent, child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageStack(BuildContext context, bool reduceMotion) {
+    final rtlSign = Directionality.of(context) == TextDirection.rtl
+        ? -1.0
+        : 1.0;
+    // The rail offset only drives the translation of mounted layer wrappers;
+    // the page widgets themselves are cached and never rebuilt per frame.
+    final railOffset = reduceMotion ? 0.0 : _currentRailOffset;
+    final indices = _mountedPages.toList()..sort();
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        for (final index in indices)
+          _buildPageLayer(
+            index: index,
+            railOffset: railOffset,
+            rtlSign: rtlSign,
+            reduceMotion: reduceMotion,
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
-    // Keep the page slot tight to the main pane width.  The default
-    // AnimatedSwitcher layout is intentionally intrinsic/centered; without
-    // an explicit width constraint a page whose content has a natural max
-    // width can leave a large unused area on wide desktop windows (the home
-    // feed is the most visible example).
+    // Safety net for an external `currentPage` change that bypassed the
+    // update handler. Such a change is snapped instead of animated.
+    if (state.currentPage != _pageIndex) {
+      _snapToPage(state.currentPage);
+    }
+    // The initial page is claimed in initState; build its widget lazily here
+    // (the page builder is not invoked from initState).
+    _ensurePageWidget(_pageIndex);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion &&
+        (_railSlots.length != 1 ||
+            _railSlots[_pageIndex] != 0 ||
+            _fromOffset != _toOffset)) {
+      // Reduced motion got enabled mid-slide: finish it at once.
+      _slideController.stop();
+      _railSlots
+        ..clear()
+        ..[_pageIndex] = 0;
+      _fromOffset = 0.0;
+      _toOffset = 0.0;
+    }
+    // Keep the page slot tight to the main pane width. Every page layer is
+    // Positioned.fill inside this clipped viewport, so pages whose content
+    // has a natural max width still fill the whole pane and slide the full
+    // pane width.
     final rawContent = SizedBox.expand(
-      child: AnimatedSwitcher(
-        duration: _fastAnimationDuration,
-        switchInCurve: miuix.MiuixMotion.standardDecelerate,
-        switchOutCurve: miuix.MiuixMotion.standardDecelerate,
-        transitionBuilder: (child, animation) {
-          final offset = Tween<Offset>(
-            begin: const Offset(0, 0.012),
-            end: Offset.zero,
-          ).animate(animation);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(position: offset, child: child),
-          );
-        },
-        child: state.buildMainViewContent(),
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _slideController,
+          builder: (context, _) => _buildPageStack(context, reduceMotion),
+        ),
       ),
     );
 
-    if (isMiuixStyle && shouldShowAppBar) {
+    // Plain MaterialApp harnesses/tests can opt into the Miuix style without
+    // installing MiuixTheme; only take the glass overlay path when the theme
+    // data is actually available.
+    if (isMiuixStyle &&
+        shouldShowAppBar &&
+        miuix.MiuixTheme.maybeOf(context) != null) {
       final colors = miuix.MiuixTheme.of(context).colors;
       final mediaQuery = MediaQuery.of(context);
       final topInset = mediaQuery.padding.top;
+      final headerExtent =
+          MiuixGradientBarDefaults.barHeight + state.currentMiuixHeaderExtent;
       // The Miuix top bar is a gradient-blur overlay: the page fills the whole
       // pane (including the status bar area) and scrolls underneath the band.
       // Reserve the status bar plus the bar row through MediaQuery so every
@@ -1105,19 +1455,14 @@ class _NaviMainViewState extends State<_NaviMainView> {
       return Stack(
         children: [
           Positioned.fill(
-            child: miuix.MiuixLayerBackdropCapture(
-              backdrop: _backdrop,
-              child: MediaQuery(
-                data: contentMediaQuery,
-                child: _MiuixOverlayScope(
-                  active: true,
-                  child: ColoredBox(color: colors.surface, child: rawContent),
-                ),
+            child: MediaQuery(
+              data: contentMediaQuery,
+              child: _MiuixOverlayScope(
+                active: true,
+                child: ColoredBox(color: colors.surface, child: rawContent),
               ),
             ),
           ),
-          // The band sits outside the backdrop capture so the floating glass
-          // capsule samples only the page, never the blurred bar itself.
           Positioned(
             left: 0,
             right: 0,
@@ -1125,6 +1470,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
             child: MiuixGradientTopBar(
               color: colors.surface,
               topInset: topInset,
+              extent: headerExtent,
               child: state.buildMiuixTop(),
             ),
           ),
@@ -1140,7 +1486,31 @@ class _NaviMainViewState extends State<_NaviMainView> {
                   heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 440),
-                    child: state.buildMiuixBottom(_backdrop),
+                    child: Stack(
+                      // Keep the panel shadow visible outside the capsule.
+                      clipBehavior: Clip.none,
+                      children: [
+                        // A real-time blur covers only the small capsule area
+                        // instead of capturing the whole page every frame.
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: BackdropFilter(
+                                key: const ValueKey('miuix-nav-capsule-blur'),
+                                filter: ui.ImageFilter.blur(
+                                  sigmaX: _kMiuixCapsuleBlurSigma,
+                                  sigmaY: _kMiuixCapsuleBlurSigma,
+                                  tileMode: ui.TileMode.mirror,
+                                ),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
+                        ),
+                        state.buildMiuixBottom(),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1166,3 +1536,6 @@ class _NaviMainViewState extends State<_NaviMainView> {
     );
   }
 }
+
+/// Blur radius behind the floating Miuix capsule.
+const _kMiuixCapsuleBlurSigma = 18.0;

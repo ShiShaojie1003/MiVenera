@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:venera/components/components.dart';
 import 'package:venera/components/holiday_card.dart';
 import 'package:venera/components/holiday_decorations.dart';
@@ -34,12 +35,20 @@ import 'package:venera/pages/image_favorites_page/image_favorites_page.dart';
 import 'package:venera/pages/reading_statistics_page.dart';
 import 'package:venera/pages/search_page.dart';
 import 'package:venera/pages/translated_comics_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/import_comic.dart';
 import 'package:venera/utils/tags_translation.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'local_comics_page.dart';
+
+/// The Home glass visuals accompany the real Miuix theme installed by
+/// `main.dart`. Plain MaterialApp harnesses that only flip [isMiuixStyle] keep
+/// the legacy builder path, matching the condition NaviPane uses before drawing
+/// its gradient-blur header.
+bool _useMiuixHome(BuildContext context) =>
+    isMiuixStyle && miuix.MiuixTheme.maybeOf(context) != null;
 
 Size _homeComicTileSize(BuildContext context) {
   final width = context.width;
@@ -51,17 +60,67 @@ Size _homeComicTileSize(BuildContext context) {
   return Size(tileWidth, tileWidth * 136 / 98);
 }
 
-TextStyle _homeSectionTitleStyle(BuildContext context) {
-  return Theme.of(
-    context,
-  ).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w600);
+TextStyle _homeSectionTitleStyle(BuildContext context, {bool legacy = false}) {
+  final base = Theme.of(context).textTheme.titleMedium!;
+  if (!legacy && _useMiuixHome(context)) {
+    return base.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
+      height: 1.25,
+      color: Theme.of(context).colorScheme.onSurface,
+    );
+  }
+  return base.copyWith(fontWeight: FontWeight.w600);
 }
 
-Widget _homeSectionIcon(BuildContext context, IconData icon) {
-  return Icon(icon, size: 20, color: context.colorScheme.onSurfaceVariant);
+Widget _homeSectionIcon(
+  BuildContext context,
+  IconData icon, {
+  bool legacy = false,
+}) {
+  if (legacy || !_useMiuixHome(context)) {
+    return Icon(icon, size: 20, color: context.colorScheme.onSurfaceVariant);
+  }
+  final scheme = context.colorScheme;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return Container(
+    width: 32,
+    height: 32,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: scheme.primary.withValues(alpha: dark ? 0.22 : 0.10),
+    ),
+    child: Icon(icon, size: 18, color: scheme.primary),
+  );
 }
 
-Widget _homeChevron(BuildContext context) {
+Widget _homeChevron(BuildContext context, {bool legacy = false}) {
+  if (!legacy && _useMiuixHome(context)) {
+    final scheme = context.colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SizedBox(
+      width: 32,
+      height: 56,
+      child: Center(
+        child: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: scheme.primary.withValues(alpha: dark ? 0.20 : 0.09),
+          ),
+          child: Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: scheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
   return SizedBox(
     width: 32,
     height: 56,
@@ -87,12 +146,23 @@ Comic _collectionAsComic(ComicCollection collection) => Comic(
 );
 
 class _HomeSectionSurface extends StatelessWidget {
-  const _HomeSectionSurface({required this.child});
+  const _HomeSectionSurface({
+    super.key,
+    required this.child,
+    this.legacy = false,
+  });
 
   final Widget child;
+  final bool legacy;
 
   @override
   Widget build(BuildContext context) {
+    if (!legacy && _useMiuixHome(context)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2, 0, 10),
+        child: Material(type: MaterialType.transparency, child: child),
+      );
+    }
     final radius = BorderRadius.circular(8);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -113,12 +183,36 @@ class _HomeSectionSurface extends StatelessWidget {
 }
 
 class _HomeCountBadge extends StatelessWidget {
-  const _HomeCountBadge(this.count);
+  const _HomeCountBadge(this.count, {this.legacy = false});
 
   final int count;
+  final bool legacy;
 
   @override
   Widget build(BuildContext context) {
+    if (!legacy && _useMiuixHome(context)) {
+      final scheme = context.colorScheme;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 22),
+        child: Container(
+          height: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: dark ? 0.24 : 0.12),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Text(
+            count.toString(),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 22),
       child: Container(
@@ -139,10 +233,15 @@ class _HomeCountBadge extends StatelessWidget {
 }
 
 class _HomeSectionTitle extends StatelessWidget {
-  const _HomeSectionTitle({required this.title, this.count});
+  const _HomeSectionTitle({
+    required this.title,
+    this.count,
+    this.legacy = false,
+  });
 
   final String title;
   final int? count;
+  final bool legacy;
 
   @override
   Widget build(BuildContext context) {
@@ -152,14 +251,14 @@ class _HomeSectionTitle extends StatelessWidget {
           Flexible(
             child: Text(
               title,
-              style: _homeSectionTitleStyle(context),
+              style: _homeSectionTitleStyle(context, legacy: legacy),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           if (count != null) ...[
             const SizedBox(width: 8),
-            _HomeCountBadge(count!),
+            _HomeCountBadge(count!, legacy: legacy),
           ],
         ],
       ),
@@ -167,19 +266,85 @@ class _HomeSectionTitle extends StatelessWidget {
   }
 }
 
+/// Miuix feed cards keep the shared [SimpleComicTile] behaviour (tap, long
+/// press, hero, badges) and only soften the outer silhouette to the larger
+/// HyperOS corner radius.
+class _HomeComicCard extends StatelessWidget {
+  const _HomeComicCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_useMiuixHome(context)) return child;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.now = DateTime.now});
+  const HomePage({super.key, this.now = DateTime.now, this.controller});
 
   final DateTime Function() now;
+  final HomePageController? controller;
 
   @override
   State<HomePage> createState() => _HomePageState();
+}
+
+/// Bridges home-feed state to controls that live outside [HomePage] — the main
+/// pane's Miuix overflow menu toggles edit mode and opens the seasonal card
+/// through this controller.
+class HomePageController extends ChangeNotifier {
+  _HomePageState? _state;
+
+  /// Whether the home feed is currently in edit mode.
+  bool get isEditing => _state?.editMode ?? false;
+
+  /// The active seasonal card entry, or null when no card is available.
+  Holiday? get holiday {
+    final state = _state;
+    if (state == null || !state.mounted || state._suspended) return null;
+    return state._holiday?.holiday;
+  }
+
+  void toggleEditMode() {
+    final state = _state;
+    if (state == null || !state.mounted) return;
+    if (state.editMode) {
+      state._exitEditMode();
+    } else {
+      state._enterEditMode();
+    }
+  }
+
+  void openHolidayCard() {
+    final state = _state;
+    if (state == null || !state.mounted || state._suspended) return;
+    if (state._holiday == null) return;
+    state._openHolidayCard();
+  }
+
+  void _attach(_HomePageState state) {
+    _state = state;
+    notifyListeners();
+  }
+
+  void _detach(_HomePageState state) {
+    if (identical(_state, state)) _state = null;
+  }
+
+  void _stateChanged() => notifyListeners();
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool editMode = false;
 
   late List<HomeSectionConfig> layout;
+
   HolidayOccurrence? _holiday;
   Timer? _holidayTimer;
   DialogRoute<void>? _holidayCard;
@@ -189,6 +354,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    widget.controller?._attach(this);
     layout = normalizeHomeLayout();
     appdata.settings.addListener(_onSettingsChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -197,6 +363,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.controller?._detach(this);
     WidgetsBinding.instance.removeObserver(this);
     _holidayTimer?.cancel();
     final card = _holidayCard;
@@ -244,6 +411,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (next == _holiday) return;
     setState(() => _holiday = next);
+    widget.controller?._stateChanged();
     if (next?.holiday == Holiday.christmas) {
       _snow.show();
     } else if (_snow.isShowing) {
@@ -343,11 +511,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       layout = normalizeHomeLayout();
       editMode = true;
     });
+    widget.controller?._stateChanged();
   }
 
   void _exitEditMode() {
     saveHomeLayout(layout);
     setState(() => editMode = false);
+    widget.controller?._stateChanged();
   }
 
   void _resetLayout() {
@@ -367,15 +537,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _holiday != null &&
         _holidayCard == null &&
         (ModalRoute.isCurrentOf(context) ?? true);
+    final miuixHome = _useMiuixHome(context);
+    final visible = layout.where((e) => e.visible).toList();
     var slivers = <Widget>[
       SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
-      _SearchBar(
-        editing: editMode,
-        onEdit: editMode ? _exitEditMode : _enterEditMode,
-        holiday: _holiday?.holiday,
-        animateHoliday: animateHoliday,
-        onOpenCard: _openHolidayCard,
-      ),
+      // Miuix gets its search entry from the pane's primary glass action; the
+      // header row is reserved for the Material design.
+      if (!miuixHome)
+        _SearchBar(
+          editing: editMode,
+          onEdit: editMode ? _exitEditMode : _enterEditMode,
+          holiday: _holiday?.holiday,
+          animateHoliday: animateHoliday,
+          onOpenCard: _openHolidayCard,
+        ),
     ];
     if (editMode) {
       slivers.add(
@@ -398,14 +573,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           },
         ),
       );
+    } else if (visible.isEmpty) {
+      slivers.add(_AllHiddenHint(onEdit: _enterEditMode));
     } else {
-      var visible = layout.where((e) => e.visible).toList();
-      if (visible.isEmpty) {
-        slivers.add(_AllHiddenHint(onEdit: _enterEditMode));
-      } else {
-        for (var config in visible) {
-          slivers.add(_sectionWidget(config));
-        }
+      for (var config in visible) {
+        slivers.add(_sectionWidget(config));
       }
     }
     slivers.add(
@@ -763,38 +935,26 @@ class _SearchBar extends StatelessWidget {
   }
 }
 
-class _SyncButton extends StatefulWidget {
-  const _SyncButton({required this.height});
-
-  final double height;
-
-  @override
-  State<_SyncButton> createState() => _SyncButtonState();
-}
-
-class _SyncButtonState extends State<_SyncButton> with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    DataSync().addListener(update);
+/// Shared sync state for the home sync action. Material mode renders it inside
+/// the legacy header button; Miuix mode exposes it from the main pane overflow.
+class HomeSyncController extends ChangeNotifier with WidgetsBindingObserver {
+  HomeSyncController() {
+    DataSync().addListener(_onSyncChanged);
     WidgetsBinding.instance.addObserver(this);
     lastCheck = DateTime.now();
   }
 
-  void update() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-    DataSync().removeListener(update);
-    WidgetsBinding.instance.removeObserver(this);
-  }
-
   late DateTime lastCheck;
+
+  bool get isConfigured => DataSync().isConfigured;
+
+  bool get isSyncing => DataSync().isUploading || DataSync().isDownloading;
+
+  bool get hasError => DataSync().lastError != null;
+
+  bool get hasPendingChanges => DataSync().hasPendingChanges;
+
+  void _onSyncChanged() => notifyListeners();
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -804,7 +964,7 @@ class _SyncButtonState extends State<_SyncButton> with WidgetsBindingObserver {
       // a cheap readDir and only pulls when the server holds newer data; the
       // per-device tier governs uploads only (those settle points live inside
       // DataSync's own lifecycle observer).
-      if (!DataSync().isConfigured || DataSync().initialRestoreDeferred) return;
+      if (!isConfigured || DataSync().initialRestoreDeferred) return;
       if (DateTime.now().difference(lastCheck) > const Duration(minutes: 10)) {
         lastCheck = DateTime.now();
         DataSync().downloadData();
@@ -812,17 +972,76 @@ class _SyncButtonState extends State<_SyncButton> with WidgetsBindingObserver {
     }
   }
 
+  /// Triggers a sync, or surfaces the last error with a retry action.
+  void sync() {
+    if (!isConfigured || isSyncing) return;
+    if (hasError) {
+      showDialog(
+        context: App.rootContext,
+        builder: (context) => ContentDialog(
+          title: "Error".tl,
+          tone: DialogTone.error,
+          // A background op may clear lastError between the tap
+          // and this dialog building — don't null-assert.
+          content: Text(
+            DataSync().lastError ?? "Error".tl,
+          ).paddingHorizontal(16),
+          actions: [
+            Button.text(onPressed: context.pop, child: Text("OK".tl)),
+            Button.filled(
+              onPressed: () {
+                context.pop();
+                DataSync().syncData();
+              },
+              child: Text("Retry".tl),
+            ),
+          ],
+        ),
+      );
+    } else {
+      maybePromptBatteryOptimization();
+      DataSync().syncData();
+    }
+  }
+
+  @override
+  void dispose() {
+    DataSync().removeListener(_onSyncChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+}
+
+class _SyncButton extends StatefulWidget {
+  const _SyncButton({required this.height});
+
+  final double height;
+
+  @override
+  State<_SyncButton> createState() => _SyncButtonState();
+}
+
+class _SyncButtonState extends State<_SyncButton> {
+  final _controller = HomeSyncController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (!DataSync().isConfigured) {
+    final controller = _controller;
+    if (!controller.isConfigured) {
       return const SizedBox.shrink();
     }
 
-    var syncing = DataSync().isUploading || DataSync().isDownloading;
-    var hasError = DataSync().lastError != null;
+    var syncing = controller.isSyncing;
+    var hasError = controller.hasError;
     // Deferred-tier account still open — surface it so "did my changes reach
     // the cloud yet" is answerable at a glance (#114).
-    var pending = DataSync().hasPendingChanges;
+    var pending = controller.hasPendingChanges;
 
     Widget icon;
     if (syncing) {
@@ -859,40 +1078,7 @@ class _SyncButtonState extends State<_SyncButton> with WidgetsBindingObserver {
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: syncing
-              ? null
-              : () {
-                  if (hasError) {
-                    showDialog(
-                      context: App.rootContext,
-                      builder: (context) => ContentDialog(
-                        title: "Error".tl,
-                        tone: DialogTone.error,
-                        // A background op may clear lastError between the tap
-                        // and this dialog building — don't null-assert.
-                        content: Text(
-                          DataSync().lastError ?? "Error".tl,
-                        ).paddingHorizontal(16),
-                        actions: [
-                          Button.text(
-                            onPressed: context.pop,
-                            child: Text("OK".tl),
-                          ),
-                          Button.filled(
-                            onPressed: () {
-                              context.pop();
-                              DataSync().syncData();
-                            },
-                            child: Text("Retry".tl),
-                          ),
-                        ],
-                      ),
-                    );
-                  } else {
-                    maybePromptBatteryOptimization();
-                    DataSync().syncData();
-                  }
-                },
+          onTap: syncing ? null : controller.sync,
           child: Tooltip(
             message: tooltip,
             child: SizedBox(
@@ -949,12 +1135,18 @@ class _HistoryState extends State<_History> {
   @override
   Widget build(BuildContext context) {
     final tileSize = _homeComicTileSize(context);
+    // The history section intentionally keeps the v3.1.3 card presentation
+    // (bordered surface, plain icon/chevron, grouped tiles) rather than the
+    // Miuix section styling used by the other home sections.
     return SliverToBoxAdapter(
       child: _HomeSectionSurface(
+        key: const Key('home-history-section'),
+        legacy: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             InkWell(
+              key: const Key('home-history-header'),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(8),
               ),
@@ -963,10 +1155,18 @@ class _HistoryState extends State<_History> {
                 height: 56,
                 child: Row(
                   children: [
-                    _homeSectionIcon(context, Icons.history_rounded),
+                    _homeSectionIcon(
+                      context,
+                      Icons.history_rounded,
+                      legacy: true,
+                    ),
                     const SizedBox(width: 12),
-                    _HomeSectionTitle(title: 'History'.tl, count: count),
-                    _homeChevron(context),
+                    _HomeSectionTitle(
+                      title: 'History'.tl,
+                      count: count,
+                      legacy: true,
+                    ),
+                    _homeChevron(context, legacy: true),
                   ],
                 ).paddingHorizontal(16),
               ),
@@ -1023,7 +1223,7 @@ class _HistoryState extends State<_History> {
                     Expanded(
                       child: Text('Reading Statistics'.tl, style: ts.s14),
                     ),
-                    _homeChevron(context),
+                    _homeChevron(context, legacy: true),
                   ],
                 ).paddingHorizontal(16),
               ),
@@ -1084,51 +1284,64 @@ class _ReadLaterState extends State<_ReadLater> {
 
   Widget _readLaterBody(BuildContext context) {
     return SliverToBoxAdapter(
-      child: _HomeSectionSurface(child: _readLaterInk(context)),
+      child: _HomeSectionSurface(
+        key: const Key('home-read-later-section'),
+        legacy: true,
+        child: _readLaterInk(context),
+      ),
     );
   }
 
   Widget _readLaterInk(BuildContext context) {
     final tileSize = _homeComicTileSize(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: () {
-        context.to(() => const ReadLaterPage());
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          key: const Key('home-read-later-header'),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          onTap: () {
+            context.to(() => const ReadLaterPage());
+          },
+          child: SizedBox(
             height: 56,
             child: Row(
               children: [
-                _homeSectionIcon(context, Icons.bookmark_added_outlined),
+                _homeSectionIcon(
+                  context,
+                  Icons.bookmark_added_outlined,
+                  legacy: true,
+                ),
                 const SizedBox(width: 12),
-                _HomeSectionTitle(title: 'Read Later'.tl, count: count),
-                _homeChevron(context),
+                _HomeSectionTitle(
+                  title: 'Read Later'.tl,
+                  count: count,
+                  legacy: true,
+                ),
+                _homeChevron(context, legacy: true),
               ],
             ),
           ).paddingHorizontal(16),
-          if (widget.showThumbnails)
-            SizedBox(
-              height: tileSize.height + 4,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final heroID =
-                      'home:readLater:${items[index].type.value}:${items[index].id}';
-                  return SimpleComicTile(
-                    comic: items[index],
-                    heroID: heroID,
-                    width: tileSize.width,
-                    height: tileSize.height,
-                  ).paddingHorizontal(8).paddingVertical(2);
-                },
-              ),
-            ).paddingHorizontal(8).paddingBottom(16),
-        ],
-      ),
+        ),
+        if (widget.showThumbnails)
+          SizedBox(
+            height: tileSize.height + 4,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final heroID =
+                    'home:readLater:${items[index].type.value}:${items[index].id}';
+                return SimpleComicTile(
+                  comic: items[index],
+                  heroID: heroID,
+                  width: tileSize.width,
+                  height: tileSize.height,
+                ).paddingHorizontal(8).paddingVertical(2);
+              },
+            ),
+          ).paddingHorizontal(8).paddingBottom(16),
+      ],
     );
   }
 }
@@ -1245,17 +1458,20 @@ class _TranslatedComicsState extends State<_TranslatedComics> {
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       var item = items[index];
-                      return SimpleComicTile(
-                        comic: _asComic(item),
-                        heroID: Object.hash(
-                          item.sourceKey,
-                          item.comicId,
-                          item.sourceLang,
-                          item.targetLang,
+                      return _HomeComicCard(
+                        child: SimpleComicTile(
+                          comic: _asComic(item),
+                          heroID: Object.hash(
+                            item.sourceKey,
+                            item.comicId,
+                            item.sourceLang,
+                            item.targetLang,
+                          ),
+                          width: tileSize.width,
+                          height: tileSize.height,
+                          onTap: () =>
+                              openTranslatedChaptersPage(context, item),
                         ),
-                        width: tileSize.width,
-                        height: tileSize.height,
-                        onTap: () => openTranslatedChaptersPage(context, item),
                       ).paddingHorizontal(8).paddingVertical(2);
                     },
                   ),
@@ -1424,22 +1640,24 @@ class _LocalState extends State<_Local> {
                     itemBuilder: (context, index) {
                       final heroID =
                           'home:local:${local[index].comicType.value}:${local[index].id}';
-                      return SimpleComicTile(
-                        comic: local[index],
-                        heroID: heroID,
-                        width: tileSize.width,
-                        height: tileSize.height,
-                        onTap: () {
-                          context.to(
-                            () => ComicPage(
-                              id: local[index].id,
-                              sourceKey: local[index].sourceKey,
-                              cover: local[index].cover,
-                              title: local[index].title,
-                              heroID: heroID,
-                            ),
-                          );
-                        },
+                      return _HomeComicCard(
+                        child: SimpleComicTile(
+                          comic: local[index],
+                          heroID: heroID,
+                          width: tileSize.width,
+                          height: tileSize.height,
+                          onTap: () {
+                            context.to(
+                              () => ComicPage(
+                                id: local[index].id,
+                                sourceKey: local[index].sourceKey,
+                                cover: local[index].cover,
+                                title: local[index].title,
+                                heroID: heroID,
+                              ),
+                            );
+                          },
+                        ),
                       ).paddingHorizontal(8).paddingVertical(2);
                     },
                   ),
@@ -1924,9 +2142,15 @@ class _CollectionsState extends State<_Collections> {
     final shown = collections.take(maxRows).toList();
     return SliverToBoxAdapter(
       child: _HomeSectionSurface(
+        key: const Key('home-collections-section'),
+        legacy: true,
         child: Column(
           children: [
             InkWell(
+              key: const Key('home-collections-header'),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(8),
+              ),
               onTap: () => context.to(() => const ComicCollectionsPage()),
               child: SizedBox(
                 height: 56,
@@ -1935,13 +2159,15 @@ class _CollectionsState extends State<_Collections> {
                     _homeSectionIcon(
                       context,
                       Icons.collections_bookmark_outlined,
+                      legacy: true,
                     ),
                     const SizedBox(width: 12),
                     _HomeSectionTitle(
                       title: 'Collections'.tl,
                       count: collections.length,
+                      legacy: true,
                     ),
-                    _homeChevron(context),
+                    _homeChevron(context, legacy: true),
                   ],
                 ),
               ).paddingHorizontal(16),
@@ -2038,8 +2264,11 @@ class _ComicSourceWidgetState extends State<_ComicSourceWidget> {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: _HomeSectionSurface(
+        key: const Key('home-comic-source-section'),
+        legacy: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          key: const Key('home-comic-source-header'),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
           onTap: () {
             context.to(() => const ComicSourcePage());
           },
@@ -2047,11 +2276,16 @@ class _ComicSourceWidgetState extends State<_ComicSourceWidget> {
             height: 56,
             child: Row(
               children: [
-                _homeSectionIcon(context, Icons.extension_outlined),
+                _homeSectionIcon(
+                  context,
+                  Icons.extension_outlined,
+                  legacy: true,
+                ),
                 const SizedBox(width: 12),
                 _HomeSectionTitle(
                   title: 'Comic Source'.tl,
                   count: comicSources.length,
+                  legacy: true,
                 ),
                 if (_availableUpdates > 0)
                   Container(
@@ -2080,7 +2314,7 @@ class _ComicSourceWidgetState extends State<_ComicSourceWidget> {
                     ),
                   ),
                 if (_availableUpdates > 0) const SizedBox(width: 8),
-                _homeChevron(context),
+                _homeChevron(context, legacy: true),
               ],
             ),
           ).paddingHorizontal(16),
