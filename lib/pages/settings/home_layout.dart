@@ -42,6 +42,48 @@ class _HomeLayoutSettingsState extends State<HomeLayoutSettings> {
 
   @override
   Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      final topInset = MediaQuery.paddingOf(context).top;
+      final contentTop =
+          topInset +
+          MiuixGradientBarDefaults.barHeight +
+          MiuixRollingHeaderDefaults.titleExtent +
+          4;
+      return _MiuixReaderSurface(
+        child: _MiuixRollingSettingsScaffold(
+          title: "Home Page Layout".tl,
+          onBack: () => context.pop(),
+          trailing: _MiuixReaderRoundButton(
+            icon: Icons.restart_alt,
+            tooltip: "Reset to Default".tl,
+            onTap: _reset,
+          ),
+          body: ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            padding: EdgeInsets.only(
+              top: contentTop,
+              bottom: MediaQuery.paddingOf(context).bottom + 24,
+            ),
+            header: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                "Long press and drag to reorder.".tl,
+                style: ts.s12.copyWith(
+                  color: context.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            itemCount: layout.length,
+            onReorderItem: _onReorder,
+            itemBuilder: (context, index) {
+              var config = layout[index];
+              var meta = homeSectionMetaById(config.id)!;
+              return _buildTile(context, config, meta, index);
+            },
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: Appbar(
         title: Text("Home Page Layout".tl),
@@ -192,6 +234,54 @@ class _ImageFavoritesTabsSettingsState
 
   @override
   Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      final topInset = MediaQuery.paddingOf(context).top;
+      final contentTop =
+          topInset +
+          MiuixGradientBarDefaults.barHeight +
+          MiuixRollingHeaderDefaults.titleExtent +
+          4;
+      return _MiuixReaderSurface(
+        child: _MiuixRollingSettingsScaffold(
+          title: "Image Favorites Tabs".tl,
+          onBack: () => context.pop(),
+          trailing: _MiuixReaderRoundButton(
+            icon: Icons.restart_alt,
+            tooltip: "Reset to Default".tl,
+            onTap: _reset,
+          ),
+          body: ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            padding: EdgeInsets.only(
+              top: contentTop,
+              bottom: MediaQuery.paddingOf(context).bottom + 24,
+            ),
+            header: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                "Long press and drag to reorder.".tl,
+                style: ts.s12.copyWith(
+                  color: context.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            itemCount: tabs.length,
+            onReorderItem: _onReorder,
+            itemBuilder: (context, index) {
+              var config = tabs[index];
+              var meta = imageFavoritesTabMetaById(config.id)!;
+              return _ImageFavoritesTabTile(
+                key: ValueKey(config.id),
+                meta: meta,
+                visible: config.visible,
+                index: index,
+                onToggle: () => _toggle(config.id),
+              );
+            },
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: Appbar(
         title: Text("Image Favorites Tabs".tl),

@@ -134,20 +134,9 @@ class _MiuixFavoritesBarDelegate extends SliverPersistentHeaderDelegate {
 /// The collapse notifier is listened to directly (no `setState`), so every
 /// drag step of the outer scroll view moves the bar in the same frame.
 Widget _miuixCollapsingBar(BuildContext context, Widget bar) {
-  final collapse = MiuixRollingHeaderScope.collapseOf(context);
-  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
-    return bar;
-  }
-  return AnimatedBuilder(
-    animation: collapse,
+  return MiuixCollapsingHeaderBar(
+    key: const ValueKey('favorites-collapsing-filter-bar'),
     child: bar,
-    builder: (context, child) {
-      final t = collapse.value.clamp(0.0, 1.0).toDouble();
-      return Transform.translate(
-        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
-        child: child,
-      );
-    },
   );
 }
 
@@ -179,22 +168,12 @@ Widget _miuixFavoritesBarHost(
       child: bar,
     );
   }
-  // This non-scrolling host has no scroll offset of its own, so the layout
-  // itself follows the page's retained collapse progress: the bar and the
-  // content right below it both move up by the collapsed title height instead
-  // of leaving an empty 56dp gap.
-  return AnimatedBuilder(
-    animation: collapse,
-    child: bar,
-    builder: (context, child) {
-      final t = collapse.value.clamp(0.0, 1.0).toDouble();
-      return Padding(
-        padding: EdgeInsets.only(
-          top: topInset - MiuixRollingHeaderDefaults.titleExtent * t,
-        ),
-        child: child,
-      );
-    },
+  // Keep the bar's layout origin at the resting pill top so the shared
+  // collapsing header can paint its gradient backdrop from the pane's top
+  // edge while translating the capsules with the collapse/overscroll state.
+  return Padding(
+    padding: EdgeInsets.only(top: topInset),
+    child: _miuixCollapsingBar(context, bar),
   );
 }
 

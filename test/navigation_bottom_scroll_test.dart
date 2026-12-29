@@ -214,7 +214,7 @@ void main() {
     appdata.settings[kSystemStyleKey] = 'material';
   });
 
-  testWidgets('rests at its usual place and ignores sub-threshold scrolls', (
+  testWidgets('rests at its usual place and hides on forward scroll', (
     tester,
   ) async {
     final log = _TapLog();
@@ -225,74 +225,39 @@ void main() {
     expect(_barExcludesSemantics(tester), isFalse);
     expect(_bottomInset(tester), _contentBottomInset);
 
-    // 8 px down is below the 12 px hide threshold.
-    await _scrollDown(tester, _list(0), 8);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-    expect(_barIgnoresPointer(tester), isFalse);
-
-    // A 6 px reversal below the 8 px show threshold must not reveal anything.
-    await _scrollUp(tester, _list(0), 6);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-    expect(_barIgnoresPointer(tester), isFalse);
-
-    // Another 8 px down: still only 8 px accumulated in this direction.
-    await _scrollDown(tester, _list(0), 8);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-
-    // 6 more px in the same direction crosses 12 px and hides the capsule.
-    await _scrollDown(tester, _list(0), 6);
+    // Matches Explore's refresh FAB: any forward page scroll hides it at once.
+    await _scrollDown(tester, _list(0), 100);
     await tester.pump();
     await tester.pumpAndSettle();
     expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
     expect(_barTop(tester), closeTo(_restingTop + _capsuleTravel, 0.01));
     expect(_barIgnoresPointer(tester), isTrue);
     expect(_barExcludesSemantics(tester), isTrue);
+
+    // Scrolling back up less than 50px keeps it hidden.
+    await _scrollUp(tester, _list(0), 40);
+    await tester.pumpAndSettle();
+    expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
+    expect(_barIgnoresPointer(tester), isTrue);
   });
 
-  testWidgets('tiny reversals around a rest point never toggle the capsule', (
+  testWidgets('reveals after 50px upward travel like the Explore FAB', (
     tester,
   ) async {
     final log = _TapLog();
     await _pumpPane(tester, log);
+    await _scrollDown(tester, _list(0), 100);
+    await tester.pumpAndSettle();
+    expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
 
-    // Scrolling up while resting visible only resets the hidden-direction
-    // accumulator; it has nothing to reveal.
+    // 40px up is still below the 50px reveal threshold.
     await _scrollUp(tester, _list(0), 40);
     await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-    expect(_barIgnoresPointer(tester), isFalse);
-
-    await _scrollDown(tester, _list(0), 8);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-
-    // 6 px up below the 8 px show threshold: still visible, accumulator reset.
-    await _scrollUp(tester, _list(0), 6);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-
-    // Back down: accumulation restarts from zero, 8 px is not enough.
-    await _scrollDown(tester, _list(0), 8);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), 0.0);
-
-    await _scrollDown(tester, _list(0), 6);
-    await tester.pump();
-    await tester.pumpAndSettle();
     expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
     expect(_barIgnoresPointer(tester), isTrue);
 
-    // While hidden, 5 px up below the 8 px show threshold keeps it hidden.
-    await _scrollUp(tester, _list(0), 5);
-    await tester.pumpAndSettle();
-    expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
-    expect(_barIgnoresPointer(tester), isTrue);
-
-    // 5 more px up crosses 8 px and reveals it again.
-    await _scrollUp(tester, _list(0), 5);
+    // 20 more px up crosses 50px and reveals it again.
+    await _scrollUp(tester, _list(0), 20);
     await tester.pump();
     await tester.pumpAndSettle();
     expect(_barDy(tester), 0.0);
@@ -358,8 +323,8 @@ void main() {
       expect(tester.getRect(find.byKey(_ignoreKey)), ignoreRect);
       expect(_bottomInset(tester), _contentBottomInset);
 
-      // Reveal: show duration is 180 ms.
-      await _scrollUp(tester, _list(0), 40);
+      // Reveal: show duration is 180 ms (60px up crosses the 50px threshold).
+      await _scrollUp(tester, _list(0), 60);
       await tester.pump();
       expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
       expect(_barIgnoresPointer(tester), isTrue);
@@ -453,7 +418,7 @@ void main() {
   );
 
   testWidgets(
-    'horizontal TabBarView swipes and chip rows never move it; nested vertical lists do',
+    'horizontal TabBarView swipes, chip rows and nested vertical lists never move it',
     (tester) async {
       final log = _TapLog();
       await _pumpPane(tester, log);
@@ -491,13 +456,13 @@ void main() {
       expect(_barDy(tester), 0.0);
       expect(_barIgnoresPointer(tester), isFalse);
 
-      // Vertical scrolling of the nested list (depth > 0) hides the capsule.
+      // Vertical scrolling of a nested list (depth > 0) must not move the
+      // main capsule; only the page's outermost vertical scroll may hide it.
       await _scrollDown(tester, _nestedList(1, 'b'), 120);
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
-      expect(_barTop(tester), greaterThan(_pageHeight));
-      expect(_barIgnoresPointer(tester), isTrue);
+      expect(_barDy(tester), 0.0);
+      expect(_barIgnoresPointer(tester), isFalse);
     },
   );
 
@@ -528,7 +493,7 @@ void main() {
     expect(_barIgnoresPointer(tester), isTrue);
 
     // Real upward scrolling from the edge reveals it.
-    await _scrollUp(tester, _list(0), 40);
+    await _scrollUp(tester, _list(0), 80);
     await tester.pump();
     await tester.pumpAndSettle();
     expect(_barDy(tester), 0.0);
@@ -599,7 +564,7 @@ void main() {
   );
 
   testWidgets(
-    'filter pager swipe reveals a hidden capsule without switching main tab',
+    'filter pager swipe keeps the capsule visible without switching main tab',
     (tester) async {
       final log = _TapLog();
       await _pumpPane(tester, log);
@@ -608,11 +573,13 @@ void main() {
       expect(_nestedList(3, 'a'), findsOneWidget);
       expect(_barDy(tester), 0.0);
 
+      // A nested vertical list inside the horizontal filter pager cannot hide
+      // the main capsule.
       await _scrollDown(tester, _nestedList(3, 'a'), 120);
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(_barDy(tester), closeTo(_capsuleTravel, 0.01));
-      expect(_barIgnoresPointer(tester), isTrue);
+      expect(_barDy(tester), 0.0);
+      expect(_barIgnoresPointer(tester), isFalse);
 
       await tester.drag(_nestedList(3, 'a'), const Offset(-260, 0));
       await tester.pump();
@@ -679,7 +646,7 @@ void main() {
     expect(_barIgnoresPointer(tester), isTrue);
     expect(_barExcludesSemantics(tester), isTrue);
 
-    await _scrollUp(tester, _list(0), 40);
+    await _scrollUp(tester, _list(0), 80);
     await tester.pump();
     expect(_barDy(tester), 0.0);
     expect(_barIgnoresPointer(tester), isFalse);

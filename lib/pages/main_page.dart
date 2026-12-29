@@ -8,6 +8,7 @@ import 'package:venera/pages/random_comic_draw_dialog.dart';
 import 'package:venera/pages/search_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/pages/tasks_page.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -231,10 +232,10 @@ class _MainPageState extends State<MainPage> {
               () => const SettingsPage(),
               preventDuplicate: true,
               transitionDuration: isMiuixStyle
-                  ? const Duration(milliseconds: 680)
+                  ? MiuixMotion.settingsPush
                   : null,
               reverseTransitionDuration: isMiuixStyle
-                  ? const Duration(milliseconds: 420)
+                  ? MiuixMotion.settingsPop
                   : null,
             );
           },

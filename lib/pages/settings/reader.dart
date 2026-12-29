@@ -70,8 +70,8 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
     onPopWithResult: (_) => _navigator.currentState!.pop(),
     child: Navigator(
       key: _navigator,
-      onGenerateRoute: (_) =>
-          MaterialPageRoute<void>(builder: (_) => widget.child),
+      onGenerateRoute: (settings) =>
+          AppPageRoute<void>(settings: settings, builder: (_) => widget.child),
     ),
   );
 }
@@ -2316,6 +2316,227 @@ class _MiuixGradientHeaderScaffold extends StatelessWidget {
   }
 }
 
+/// Miuix settings page shell with the same rolling large-title header as the
+/// main pages.
+///
+/// At rest the title is large and left-aligned in a 56dp title band directly
+/// below the circular back button. Scrolling the body up shrinks and moves the
+/// title into the centre of the action row while the gradient band follows
+/// the canonical [MiuixHeaderController] progress. The body starts below the
+/// expanded title band, so the top bar's blur never covers the first rows.
+class _MiuixRollingSettingsScaffold extends StatefulWidget {
+  const _MiuixRollingSettingsScaffold({
+    required this.title,
+    required this.body,
+    this.onBack,
+    this.backTooltip = 'Back',
+    this.trailing,
+  });
+
+  final String title;
+  final Widget body;
+  final VoidCallback? onBack;
+  final String backTooltip;
+  final Widget? trailing;
+
+  @override
+  State<_MiuixRollingSettingsScaffold> createState() =>
+      _MiuixRollingSettingsScaffoldState();
+}
+
+class _MiuixRollingSettingsScaffoldState
+    extends State<_MiuixRollingSettingsScaffold> {
+  final MiuixHeaderController _collapse = MiuixHeaderController();
+
+  @override
+  void dispose() {
+    _collapse.dispose();
+    super.dispose();
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    const barHeight = MiuixGradientBarDefaults.barHeight;
+    const titleExtent = MiuixRollingHeaderDefaults.titleExtent;
+    final colors = Theme.of(context).colorScheme;
+    final safe = MediaQuery.paddingOf(context);
+    final systemScaler = MediaQuery.textScalerOf(context);
+    final titleScaler = TextScaler.linear(
+      math.min(
+        systemScaler.scale(MiuixRollingHeaderDefaults.titleFontSize) /
+            MiuixRollingHeaderDefaults.titleFontSize,
+        1.3,
+      ),
+    );
+    final style = TextStyle(
+      color: colors.onSurface,
+      fontSize: MiuixRollingHeaderDefaults.titleFontSize,
+      fontWeight: FontWeight.w700,
+      height: 1.15,
+      letterSpacing: -0.3,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxTitleWidth = math.max(
+          0.0,
+          width - safe.left - safe.right - 48,
+        );
+        final painter = TextPainter(
+          text: TextSpan(text: widget.title, style: style),
+          maxLines: 1,
+          ellipsis: '…',
+          textDirection: Directionality.of(context),
+          textScaler: titleScaler,
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: maxTitleWidth);
+        final titleSize = painter.size;
+        final expandedCenter = Offset(
+          24 + safe.left + titleSize.width / 2,
+          barHeight + titleExtent / 2,
+        );
+        final collapsedCenter = Offset(width / 2, barHeight / 2);
+        const collapsedFontScale =
+            MiuixRollingHeaderDefaults.collapsedTitleFontSize /
+            MiuixRollingHeaderDefaults.titleFontSize;
+        final leftReserve = 60 + safe.left;
+        final rightReserve = 16 + safe.right;
+        final collapsedWidthLimit = math.max(
+          0.0,
+          width - 2 * math.max(leftReserve, rightReserve),
+        );
+        final collapsedScale = titleSize.width <= 0
+            ? collapsedFontScale
+            : math.min(
+                collapsedFontScale,
+                collapsedWidthLimit / titleSize.width,
+              );
+        return AnimatedBuilder(
+          animation: _collapse.visuals,
+          builder: (context, _) {
+            final t = _collapse.collapseProgress;
+            final overscroll = _collapse.overscrollOffset;
+            final center =
+                Offset.lerp(expandedCenter, collapsedCenter, t)! +
+                Offset(0, overscroll);
+            final scale = 1 - (1 - collapsedScale) * t;
+            return Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: barHeight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      10 + safe.left,
+                      6,
+                      14 + safe.right,
+                      6,
+                    ),
+                    child: Row(
+                      children: [
+                        if (widget.onBack != null)
+                          _MiuixReaderRoundButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: widget.backTooltip,
+                            onTap: widget.onBack!,
+                          ),
+                        const Spacer(),
+                        if (widget.trailing != null) widget.trailing!,
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: IgnorePointer(
+                    child: Transform.translate(
+                      offset: center,
+                      child: FractionalTranslation(
+                        translation: const Offset(-0.5, -0.5),
+                        child: RepaintBoundary(
+                          child: Transform.scale(
+                            scale: scale,
+                            alignment: Alignment.center,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: maxTitleWidth,
+                              ),
+                              child: MediaQuery(
+                                data: MediaQuery.of(
+                                  context,
+                                ).copyWith(textScaler: titleScaler),
+                                child: Text(
+                                  widget.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  softWrap: false,
+                                  style: style,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final topInset = media.padding.top;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: MiuixRollingHeaderScope(
+              collapse: _collapse,
+              pageIndex: 0,
+              child: MiuixRollingHeaderScrollListener(child: widget.body),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: AnimatedBuilder(
+            animation: _collapse.visuals,
+            builder: (context, child) {
+              return MiuixGradientTopBar(
+                color: dark ? const Color(0xFF141519) : Colors.white,
+                topInset: topInset,
+                extent:
+                    MiuixGradientBarDefaults.barHeight +
+                    _collapse.contentTopInset,
+                overhang: 0,
+                progress: _collapse.blurProgress,
+                childHeight:
+                    MiuixGradientBarDefaults.barHeight +
+                    MiuixRollingHeaderDefaults.titleExtent,
+                child: child!,
+              );
+            },
+            child: _buildHeader(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Rounded grouped card used for every settings block in the Miuix panel.
 class _MiuixReaderGlassCard extends StatelessWidget {
   const _MiuixReaderGlassCard({
@@ -2857,8 +3078,11 @@ class _MiuixReaderSettingsView extends StatelessWidget {
           }
 
           final topInset = MediaQuery.paddingOf(context).top;
+          final expandedHeader =
+              MiuixGradientBarDefaults.barHeight +
+              MiuixRollingHeaderDefaults.titleExtent;
           final contentTop =
-              topInset + (showTopBar ? _kMiuixSettingsHeaderExtent : 0.0) + 4;
+              topInset + (showTopBar ? expandedHeader : 0.0) + 4;
           final scrollView = SmoothCustomScrollView(
             scrollbarTopPadding: 0,
             slivers: [
@@ -2875,13 +3099,10 @@ class _MiuixReaderSettingsView extends StatelessWidget {
           );
           if (showTopBar) {
             final page = _MiuixReaderSurface(
-              child: _MiuixGradientHeaderScaffold(
-                header: _MiuixReaderTopBar(
-                  title: (detail?.title ?? title).tl,
-                  onBack: back,
-                  backTooltip: 'Back'.tl,
-                ),
-                headerExtent: _kMiuixSettingsHeaderExtent,
+              child: _MiuixRollingSettingsScaffold(
+                title: (detail?.title ?? title).tl,
+                onBack: back,
+                backTooltip: 'Back'.tl,
                 body: scrollView,
               ),
             );

@@ -29,20 +29,9 @@ double _categoriesContentTopInset(BuildContext context) =>
 /// Plain Miuix without the overlay header and MaterialDesign keep the static
 /// in-column layout untouched.
 Widget _categoriesCollapsingTabBar(BuildContext context, Widget tabBar) {
-  final collapse = MiuixRollingHeaderScope.collapseOf(context);
-  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
-    return tabBar;
-  }
-  return AnimatedBuilder(
-    animation: collapse,
+  return MiuixCollapsingHeaderBar(
+    key: const ValueKey('categories-collapsing-tab-bar'),
     child: tabBar,
-    builder: (context, child) {
-      final t = collapse.value.clamp(0.0, 1.0).toDouble();
-      return Transform.translate(
-        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
-        child: child,
-      );
-    },
   );
 }
 
@@ -247,11 +236,15 @@ class _CategoriesPageState extends State<CategoriesPage>
         children: _categoryPageChildren(),
       ),
     );
+    final barSurface = Material(
+      type: MaterialType.transparency,
+      child: bar,
+    );
     if (!isMiuixStyle) {
       return Material(
         child: Column(
           children: [
-            bar.paddingTop(context.padding.top),
+            barSurface.paddingTop(context.padding.top),
             Expanded(child: pages),
           ],
         ),
@@ -268,16 +261,10 @@ class _CategoriesPageState extends State<CategoriesPage>
         children: [
           Positioned.fill(child: pages),
           Positioned(
-            top: 0,
+            top: context.padding.top,
             left: 0,
             right: 0,
-            child: _categoriesCollapsingTabBar(
-              context,
-              Material(
-                type: MaterialType.transparency,
-                child: bar,
-              ).paddingTop(context.padding.top),
-            ),
+            child: _categoriesCollapsingTabBar(context, barSurface),
           ),
         ],
       ),

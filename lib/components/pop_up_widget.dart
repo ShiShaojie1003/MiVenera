@@ -50,8 +50,10 @@ class PopUpWidget<T> extends PopupRoute<T> {
             onPopWithResult: (_) => _navigator.currentState?.maybePop(),
             child: Navigator(
               key: _navigator,
-              onGenerateRoute: (settings) =>
-                  MaterialPageRoute(builder: (context) => widget),
+              onGenerateRoute: (settings) => AppPageRoute(
+                settings: settings,
+                builder: (context) => widget,
+              ),
             ),
           ),
         ),

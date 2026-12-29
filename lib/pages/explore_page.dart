@@ -81,20 +81,9 @@ Widget _exploreTopInsetSliver(BuildContext context) {
 /// Plain Miuix without the overlay header and MaterialDesign keep the static
 /// in-column layout untouched.
 Widget _exploreCollapsingTabBar(BuildContext context, Widget tabBar) {
-  final collapse = MiuixRollingHeaderScope.collapseOf(context);
-  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
-    return tabBar;
-  }
-  return AnimatedBuilder(
-    animation: collapse,
+  return MiuixCollapsingHeaderBar(
+    key: const ValueKey('explore-collapsing-tab-bar'),
     child: tabBar,
-    builder: (context, child) {
-      final t = collapse.value.clamp(0.0, 1.0).toDouble();
-      return Transform.translate(
-        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
-        child: child,
-      );
-    },
   );
 }
 
@@ -173,14 +162,29 @@ class _ExplorePageState extends State<ExplorePage>
     ];
   }
 
+  /// Keeps the refresh FAB and the shell's floating bottom capsule on the
+  /// exact same visibility signal. Explore scrolls inside a horizontal tab
+  /// pager, so its vertical notifications never reach the shell at depth 0.
+  void _syncBottomBarVisibility(bool visible) {
+    if (!mounted) return;
+    if (showFB != visible) {
+      setState(() => showFB = visible);
+    }
+    naviPane?.setMiuixBottomBarVisible(visible, pageContext: context);
+  }
+
   void onNaviItemTapped(int index) {
-    // Only scroll an already visible Explore page back to top. When the pane
-    // switches to Explore from another tab, keep the scroll offset so the
-    // collapsed header/capsule row is shown in place on the first frame.
-    if (index == 2 && naviPane?.currentPage == 2) {
+    if (index != 2) return;
+    // Re-tapping the visible Explore tab scrolls the current source to top.
+    // Entering Explore from another tab keeps the scroll offset, and the shell
+    // resets its bottom capsule to visible; keep the refresh FAB in sync by
+    // restoring it as well so both follow the same visible/hidden state.
+    if (naviPane?.currentPage == 2) {
       int page = controller.index;
       String currentPageId = pages[page];
       GlobalState.find<_SingleExplorePageState>(currentPageId).toTop();
+    } else if (!showFB) {
+      setState(() => showFB = true);
     }
   }
 
@@ -348,11 +352,10 @@ class _ExplorePageState extends State<ExplorePage>
               onManage: addPage,
             ),
     );
-    Widget tabBar =
-        (miuix
-                ? Material(type: MaterialType.transparency, child: bar)
-                : Material(child: bar))
-            .paddingTop(context.padding.top);
+    Widget barSurface = miuix
+        ? Material(type: MaterialType.transparency, child: bar)
+        : Material(child: bar);
+    Widget tabBar = barSurface.paddingTop(context.padding.top);
 
     // On Miuix the top padding is intentionally kept on the tab view: each
     // tab's scroll view reads it to inset its first item below the shared
@@ -362,11 +365,7 @@ class _ExplorePageState extends State<ExplorePage>
     final tabView = NotificationListener<ScrollNotification>(
       onNotification: (notifications) {
         if (notifications.metrics.axis == Axis.horizontal) {
-          if (!showFB) {
-            setState(() {
-              showFB = true;
-            });
-          }
+          _syncBottomBarVisibility(true);
           // Keep horizontal pager notifications bubbling so the shell knows
           // a filter swipe owns the gesture and does not also switch the
           // main bottom tab.
@@ -376,13 +375,9 @@ class _ExplorePageState extends State<ExplorePage>
         var current = notifications.metrics.pixels;
         var overflow = notifications.metrics.outOfRange;
         if (current > location && current != 0 && showFB) {
-          setState(() {
-            showFB = false;
-          });
+          _syncBottomBarVisibility(false);
         } else if ((current < location - 50 || current == 0) && !showFB) {
-          setState(() {
-            showFB = true;
-          });
+          _syncBottomBarVisibility(true);
         }
         if ((current > location || current < location - 50) && !overflow) {
           location = current;
@@ -450,10 +445,10 @@ class _ExplorePageState extends State<ExplorePage>
       children: [
         Positioned.fill(child: tabView),
         Positioned(
-          top: 0,
+          top: context.padding.top,
           left: 0,
           right: 0,
-          child: _exploreCollapsingTabBar(context, tabBar),
+          child: _exploreCollapsingTabBar(context, barSurface),
         ),
         fab,
       ],

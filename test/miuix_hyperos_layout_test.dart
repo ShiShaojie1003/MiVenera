@@ -372,6 +372,73 @@ void main() {
   );
 
   testWidgets(
+    'settings detail title rolls from left below back into the centred bar',
+    (tester) async {
+      await _pumpMiuixSettings(tester);
+      final row = find.byKey(const ValueKey('settings-category-8'));
+      final scrollable = find
+          .descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(row, 120, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      final title = find.text('AI Translation');
+      expect(title, findsOneWidget);
+      final expanded = tester.getRect(title);
+      expect(expanded.left, lessThan(60));
+      expect(expanded.center.dy, greaterThan(56));
+
+      final pageScroll = find.byType(SmoothCustomScrollView).first;
+      await tester.drag(pageScroll, const Offset(0, -140));
+      await tester.pumpAndSettle();
+      final collapsed = tester.getRect(title);
+      expect(collapsed.center.dx, closeTo(195, 12));
+      expect(collapsed.center.dy, closeTo(28, 8));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'wide settings category switch animates with the Miuix side push',
+    (tester) async {
+      await _pumpMiuixSettings(tester, size: const Size(1100, 900));
+      expect(find.text('Page animation'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('settings-category-5')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final proxy = find.text('Proxy');
+      expect(proxy, findsOneWidget);
+      final transition = find
+          .ancestor(of: proxy, matching: find.byType(FractionalTranslation))
+          .first;
+      final dx = tester
+          .widget<FractionalTranslation>(transition)
+          .translation
+          .dx;
+      expect(dx, greaterThan(0));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FractionalTranslation>(
+              find
+                  .ancestor(
+                    of: proxy,
+                    matching: find.byType(FractionalTranslation),
+                  )
+                  .first,
+            )
+            .translation
+            .dx,
+        closeTo(0, 0.001),
+      );
+      expect(find.text('Proxy'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Miuix category rows scroll, open their detail page and return back',
     (tester) async {
       await _pumpMiuixSettings(tester);

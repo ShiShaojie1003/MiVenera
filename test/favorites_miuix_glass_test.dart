@@ -64,6 +64,7 @@ void main() {
   });
 
   setUp(() {
+    MiuixGradientBarDefaults.debugForceFallback = true;
     appdata.settings['language'] = 'en-US';
     appdata.settings[kSystemStyleKey] = 'miuix';
     for (final key in layoutKeys) {
@@ -75,6 +76,7 @@ void main() {
   });
 
   tearDown(() {
+    MiuixGradientBarDefaults.debugForceFallback = false;
     appdata.settings[kSystemStyleKey] = 'material';
   });
 
@@ -489,16 +491,20 @@ void main() {
       final topBar = tester.widget<MiuixGradientTopBar>(band);
       expect(topBar.extent, 112);
       expect(topBar.overhang, 0);
+      expect(topBar.showBackdrop, isFalse);
       final bandRect = tester.getRect(band);
       expect(bandRect.top, 0);
       expect(bandRect.bottom, closeTo(pillsTop, 0.01));
-      // The band tint and blur mask both fade to fully transparent, so the
-      // band cannot end in a hard clipped strip under the pills.
-      final backdrop = find.descendant(
-        of: band,
-        matching: find.byType(MiuixGradientBarBackdrop),
-      );
+      // The full gradient backdrop sits behind the pill row and keeps fading
+      // below the capsules, while the capsules themselves paint above it.
+      final backdrop = find.byType(MiuixGradientBarBackdrop);
       expect(backdrop, findsOneWidget);
+      final backdropRect = tester.getRect(backdrop);
+      expect(backdropRect.top, 0);
+      expect(
+        backdropRect.bottom,
+        closeTo(pillsBottom + MiuixGradientBarDefaults.overhang, 0.01),
+      );
       final gradients = find
           .descendant(of: backdrop, matching: find.byType(DecoratedBox))
           .evaluate()
@@ -510,15 +516,15 @@ void main() {
       expect(gradients, isNotEmpty);
       expect(gradients.first.colors.last.a, 0);
       expect(
-        find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
-        findsNothing,
-      );
-      expect(
         find
             .descendant(of: backdrop, matching: find.byType(BackdropFilter))
             .evaluate()
             .length,
-        greaterThanOrEqualTo(2),
+        1,
+      );
+      expect(
+        find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
+        findsOneWidget,
       );
       expect(MiuixGradientBarDefaults.blurHold, .55);
 
@@ -605,10 +611,7 @@ void main() {
           pillsBottom - MiuixRollingHeaderDefaults.titleExtent;
       expect(collapsedChipRect.top, greaterThanOrEqualTo(collapsedPillsTop));
       expect(collapsedChipRect.bottom, lessThanOrEqualTo(collapsedPillsBottom));
-      expect(
-        tester.getRect(band).bottom,
-        closeTo(collapsedPillsTop, 0.05),
-      );
+      expect(tester.getRect(band).bottom, closeTo(collapsedPillsTop, 0.05));
       final scrollable = tester.state<ScrollableState>(
         find.descendant(of: scroll, matching: find.byType(Scrollable)).first,
       );

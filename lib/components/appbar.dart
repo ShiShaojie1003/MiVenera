@@ -29,7 +29,10 @@ class Appbar extends StatefulWidget implements PreferredSizeWidget {
 
 class _AppbarState extends State<Appbar> {
   ScrollNotificationObserverState? _scrollNotificationObserver;
-  bool _scrolledUnder = false;
+
+  /// Continuous scroll-under progress (0..1) used to interpolate blur and
+  /// elevation instead of switching them with a boolean.
+  double _scrollUnderProgress = 0.0;
 
   @override
   void didChangeDependencies() {
@@ -49,30 +52,27 @@ class _AppbarState extends State<Appbar> {
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
-    if (notification is ScrollUpdateNotification &&
-        defaultScrollNotificationPredicate(notification)) {
-      final bool oldScrolledUnder = _scrolledUnder;
-      final ScrollMetrics metrics = notification.metrics;
-      switch (metrics.axisDirection) {
-        case AxisDirection.up:
-          // Scroll view is reversed
-          _scrolledUnder = metrics.extentAfter > 0;
-        case AxisDirection.down:
-          _scrolledUnder = metrics.extentBefore > 0;
-        case AxisDirection.right:
-        case AxisDirection.left:
-          // Scrolled under is only supported in the vertical axis, and should
-          // not be altered based on horizontal notifications of the same
-          // predicate since it could be a 2D scroller.
-          break;
-      }
-
-      if (_scrolledUnder != oldScrolledUnder) {
-        setState(() {
-          // React to a change in MaterialState.scrolledUnder
-        });
-      }
+    if (notification is! ScrollMetricsNotification &&
+        notification is! ScrollUpdateNotification) {
+      return;
     }
+    if (!defaultScrollNotificationPredicate(notification)) return;
+    final ScrollMetrics metrics = notification.metrics;
+    double? extent;
+    switch (metrics.axisDirection) {
+      case AxisDirection.up:
+        extent = metrics.extentAfter;
+      case AxisDirection.down:
+        extent = metrics.extentBefore;
+      case AxisDirection.right:
+      case AxisDirection.left:
+        return;
+    }
+    final next = (extent / MiuixRollingHeaderDefaults.collapseDistance)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    if ((next - _scrollUnderProgress).abs() <= 0.005) return;
+    setState(() => _scrollUnderProgress = next);
   }
 
   @override
@@ -121,11 +121,11 @@ class _AppbarState extends State<Appbar> {
     if (widget.style == AppbarStyle.shadow) {
       return Material(
         color: backgroundColor,
-        elevation: _scrolledUnder ? 2 : 0,
+        elevation: 2 * _scrollUnderProgress,
         child: content,
       );
     } else {
-      return BlurEffect(blur: _scrolledUnder ? 15 : 0, child: content);
+      return BlurEffect(blur: 15 * _scrollUnderProgress, child: content);
     }
   }
 }

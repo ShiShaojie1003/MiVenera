@@ -92,6 +92,76 @@ abstract final class MiuixRollingHeaderDefaults {
   static const double collapsedTitleFontSize = 22;
 }
 
+/// Canonical continuous state for one page's rolling Miuix header.
+///
+/// Every visual property of the shared header is derived from [value] so the
+/// title, blur/tint band and content top inset cannot drift apart while a
+/// scroll gesture, overscroll bounce or filter switch is in flight. It extends
+/// [ValueNotifier] to stay source-compatible with the existing page scopes
+/// that listen to `collapse` directly.
+class MiuixHeaderController extends ValueNotifier<double> {
+  MiuixHeaderController([double value = 0.0])
+    : super(value.clamp(0.0, 1.0).toDouble());
+
+  static const double _epsilon = 0.0005;
+
+  /// Downward pull distance at the top edge (positive while overscrolling).
+  ///
+  /// The title and floating filter bar translate down by this amount so a
+  /// bouncing/ballistic pull moves the whole header together with the list
+  /// instead of stopping at the expanded state and opening a gap. Kept as a
+  /// separate notifier so the canonical collapse progress stays 0..1.
+  final ValueNotifier<double> overscroll = ValueNotifier<double>(0.0);
+
+  /// Combined listenable for widgets that paint both collapse and overscroll.
+  late final Listenable visuals = Listenable.merge([this, overscroll]);
+
+  double get overscrollOffset => overscroll.value;
+
+  void updateOverscroll(double next) {
+    final clamped = next.clamp(0.0, 200.0).toDouble();
+    if ((clamped - overscroll.value).abs() <= _epsilon) return;
+    overscroll.value = clamped;
+  }
+
+  @override
+  void dispose() {
+    overscroll.dispose();
+    super.dispose();
+  }
+
+  double get collapseProgress => value.clamp(0.0, 1.0).toDouble();
+
+  /// Blur strength progress (same canonical progress, eased for sampling).
+  double get blurProgress => collapseProgress;
+
+  /// Surface tint progress (same canonical progress).
+  double get tintProgress => collapseProgress;
+
+  /// Title travel / scale progress (same canonical progress).
+  double get titleProgress => collapseProgress;
+
+  /// Remaining height of the rolling title band above the content.
+  double get contentTopInset =>
+      MiuixRollingHeaderDefaults.titleExtent * (1 - collapseProgress);
+
+  bool get isExpanded => collapseProgress <= _epsilon;
+
+  bool get isCollapsed => collapseProgress >= 1 - _epsilon;
+
+  /// Updates the canonical progress while guaranteeing the 0..1 bounds and
+  /// reporting whether a visible change happened.
+  bool update(double next, {bool exact = false}) {
+    final clamped = next.clamp(0.0, 1.0).toDouble();
+    if (!exact && (clamped - collapseProgress).abs() <= _epsilon) {
+      return false;
+    }
+    if (exact && clamped == collapseProgress) return false;
+    value = clamped;
+    return true;
+  }
+}
+
 /// Exposes one page's rolling-header progress to the scrollables inside it.
 ///
 /// Installed by the Miuix pane around every page layer, so each tab keeps its
@@ -107,7 +177,7 @@ class MiuixRollingHeaderScope extends InheritedWidget {
   });
 
   /// Progress from 0 (expanded, at rest) to 1 (collapsed in the action row).
-  final ValueNotifier<double> collapse;
+  final MiuixHeaderController collapse;
 
   /// Index of the page in the hosting [NaviPane].
   final int pageIndex;
@@ -115,7 +185,7 @@ class MiuixRollingHeaderScope extends InheritedWidget {
   static MiuixRollingHeaderScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MiuixRollingHeaderScope>();
 
-  static ValueNotifier<double>? collapseOf(BuildContext context) =>
+  static MiuixHeaderController? collapseOf(BuildContext context) =>
       maybeOf(context)?.collapse;
 
   /// Publishes the page's overflow entries (for example favorite folder
@@ -171,7 +241,7 @@ class _MiuixRollingHeaderScrollListenerState
   static const double _distance = MiuixRollingHeaderDefaults.collapseDistance;
   static const double _epsilon = 0.0005;
 
-  ValueNotifier<double>? _collapse;
+  MiuixHeaderController? _collapse;
 
   /// Virtual scroll coordinate (px) of this scrollable, where the header
   /// progress is `clamp(virtual / collapseDistance, 0, 1)`.
@@ -243,11 +313,14 @@ class _MiuixRollingHeaderScrollListenerState
     _virtual = next.toDouble();
     _pixels = physicalPixels;
     final target = (next / _distance).clamp(0.0, 1.0).toDouble();
-    _seenCollapse = collapse.value.clamp(0.0, 1.0).toDouble();
-    if ((collapse.value - target).abs() > _epsilon) {
-      collapse.value = target;
-    }
-    _seenCollapse = collapse.value;
+    _seenCollapse = collapse.collapseProgress;
+    collapse.update(target, exact: target <= 0.0 || target >= 1.0);
+    _seenCollapse = collapse.collapseProgress;
+  }
+
+  /// Publishes the physical overscroll distance to the header visuals.
+  void _syncOverscroll(double pixels) {
+    _collapse?.updateOverscroll(pixels < 0.0 ? -pixels : 0.0);
   }
 
   /// Layout-driven metrics (first layout, restored offset, content extent
@@ -261,6 +334,7 @@ class _MiuixRollingHeaderScrollListenerState
     final collapse = _collapse;
     if (collapse == null) return false;
     final pixels = notification.metrics.pixels;
+    _syncOverscroll(pixels);
     if (_virtual == null) {
       final shared = collapse.value.clamp(0.0, 1.0).toDouble();
       final target = (pixels / _distance).clamp(0.0, 1.0).toDouble();
@@ -268,10 +342,8 @@ class _MiuixRollingHeaderScrollListenerState
         _virtual = pixels;
         _pixels = pixels;
         _seenCollapse = shared;
-        if ((collapse.value - target).abs() > _epsilon) {
-          collapse.value = target;
-        }
-        _seenCollapse = collapse.value;
+        collapse.update(target, exact: target <= 0.0 || target >= 1.0);
+        _seenCollapse = collapse.collapseProgress;
         return false;
       }
       _virtual = _anchor(shared, pixels);
@@ -289,11 +361,42 @@ class _MiuixRollingHeaderScrollListenerState
       return false;
     }
     final pixels = notification.metrics.pixels;
+    _syncOverscroll(pixels);
     if (notification is ScrollStartNotification) {
       _syncWithShared(pixels);
       return false;
     }
+    if (notification is UserScrollNotification) {
+      // A new user scroll owns the header; old ballistic notifications from a
+      // previous gesture must not keep driving the progress.
+      return false;
+    }
+    if (notification is ScrollEndNotification) {
+      _pixels = pixels;
+      _syncOverscroll(pixels);
+      final collapse = _collapse!;
+      final virtual = _virtual;
+      if (virtual != null) {
+        if (pixels <= 0.0 && virtual <= _epsilon) {
+          _seenCollapse = collapse.collapseProgress;
+          collapse.update(0.0, exact: true);
+          _seenCollapse = collapse.collapseProgress;
+        } else if (pixels >= _distance) {
+          _seenCollapse = collapse.collapseProgress;
+          collapse.update(1.0, exact: true);
+          _seenCollapse = collapse.collapseProgress;
+        } else if (pixels > 0.0 && (virtual - pixels).abs() <= _epsilon) {
+          final target = (pixels / _distance).clamp(0.0, 1.0).toDouble();
+          _seenCollapse = collapse.collapseProgress;
+          collapse.update(target, exact: target <= 0.0 || target >= 1.0);
+          _seenCollapse = collapse.collapseProgress;
+        }
+      }
+      return false;
+    }
     if (notification is ScrollUpdateNotification) {
+      // Ignore stale ballistic frames that arrive after a different user drag
+      // ended; the current drag will send its own update next.
       final scrollDelta =
           notification.scrollDelta ?? (pixels - (_pixels ?? pixels));
       if (scrollDelta == 0.0) {
@@ -302,8 +405,25 @@ class _MiuixRollingHeaderScrollListenerState
       }
       // Rebounding from a top overscroll is not user scrolling and must not
       // collapse the title again while the list springs back to offset 0.
-      if (notification.dragDetails == null &&
-          (pixels <= 0.0 || pixels - scrollDelta < 0.0)) {
+      // A programmatic jump from a positive offset to 0 is NOT an overscroll
+      // bounce and must restore the expanded header.
+      final previousPixels = _pixels;
+      // A ballistic frame moving deeper into a top overscroll (pixels going
+      // more negative) is still part of the list's inertia and must keep
+      // driving the header. Only the spring-back towards offset 0 is ignored
+      // for collapse progress; its distance is published through overscroll
+      // so the title and pills follow the rebound back to rest.
+      final overscrollInertia =
+          notification.dragDetails == null &&
+          scrollDelta < 0.0 &&
+          pixels <= 0.0;
+      final bouncedFromOverscroll =
+          notification.dragDetails == null &&
+          !overscrollInertia &&
+          (pixels < 0.0 ||
+              (previousPixels != null && previousPixels < 0.0) ||
+              pixels - scrollDelta < 0.0);
+      if (bouncedFromOverscroll) {
         _syncWithShared(pixels);
         return false;
       }
@@ -320,6 +440,7 @@ class _MiuixRollingHeaderScrollListenerState
       return false;
     }
     if (notification is OverscrollNotification) {
+      _syncOverscroll(pixels);
       if (notification.overscroll == 0.0) {
         _pixels = pixels;
         return false;
@@ -339,6 +460,15 @@ class _MiuixRollingHeaderScrollListenerState
   }
 
   @override
+  void dispose() {
+    _collapse = null;
+    _virtual = null;
+    _seenCollapse = null;
+    _pixels = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (_collapse == null) return widget.child;
     return NotificationListener<ScrollMetricsNotification>(
@@ -347,6 +477,77 @@ class _MiuixRollingHeaderScrollListenerState
         onNotification: _handleScroll,
         child: widget.child,
       ),
+    );
+  }
+}
+
+/// Moves a page's filter / search / secondary bar up with the shared rolling
+/// header collapse progress in the same frame as the drag.
+///
+/// Only pages rendered beneath the Miuix overlay header move their bar; plain
+/// Miuix without the overlay and MaterialDesign keep the bar in its static
+/// position. The collapse controller is listened to directly (no setState), so
+/// every drag step moves the bar by paint transform only.
+class MiuixCollapsingHeaderBar extends StatelessWidget {
+  const MiuixCollapsingHeaderBar({
+    super.key,
+    required this.child,
+    this.height = 48.0,
+  });
+
+  final Widget child;
+
+  /// Height of the floating bar itself (excluding the status/action inset).
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final collapse = MiuixRollingHeaderScope.collapseOf(context);
+    if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
+      return child;
+    }
+    final colors = miuix.MiuixTheme.maybeOf(context)?.colors;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final overhang = MiuixGradientBarDefaults.overhang;
+    final titleExtent = MiuixRollingHeaderDefaults.titleExtent;
+    return AnimatedBuilder(
+      animation: collapse.visuals,
+      child: child,
+      builder: (context, child) {
+        final t = collapse.collapseProgress;
+        final bounce = collapse.overscrollOffset;
+        final offset = -titleExtent * t + bounce;
+        // The whole stack is translated so the collapsed pill row keeps its
+        // hit-test region outside the resting layout box. The backdrop is
+        // compensated back to screen coordinates inside the same stack: it
+        // starts at the pane's physical top edge and fades out below the
+        // capsules, while the capsule child paints above it.
+        final visualTop = topInset + offset;
+        final backdropTop = -visualTop;
+        final bandHeight = visualTop + height + overhang;
+        return Transform.translate(
+          offset: Offset(0, offset),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (colors != null && bandHeight > 0)
+                Positioned(
+                  top: backdropTop,
+                  left: 0,
+                  right: 0,
+                  height: math.max(0.0, bandHeight),
+                  child: IgnorePointer(
+                    child: MiuixGradientBarBackdrop(
+                      color: colors.surface,
+                      progress: collapse.blurProgress,
+                    ),
+                  ),
+                ),
+              child!,
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -390,7 +591,7 @@ class _MiuixHeaderPendingInsetState extends State<MiuixHeaderPendingInset> {
   static const double _distance = MiuixRollingHeaderDefaults.collapseDistance;
   static const double _epsilon = 0.001;
 
-  ValueNotifier<double>? _collapse;
+  MiuixHeaderController? _collapse;
   ScrollPosition? _position;
   double _pending = 0.0;
 
@@ -423,8 +624,12 @@ class _MiuixHeaderPendingInsetState extends State<MiuixHeaderPendingInset> {
     // the shared collapse shrinks by the same distance, so `collapsed - pixels`
     // stays at the full pending distance and the content remains glued to the
     // capsule bottom throughout the pull and its spring-back.
+    // The physical pull-down (negative pixels) is shared with the header's
+    // overscroll translation, so the leading inset only pays back positive
+    // scrolling. Both the pills and the content then bounce together instead
+    // of opening a gap below the capsule row.
     final pixels = position != null && position.hasPixels
-        ? position.pixels
+        ? math.max(0.0, position.pixels)
         : 0.0;
     return (collapsed - pixels).clamp(0.0, _distance).toDouble();
   }
@@ -526,12 +731,22 @@ class NaviPaneState extends State<NaviPane>
 
   void Function()? mainViewUpdateHandler;
 
+  /// Set by the active [_NaviMainView] so pages can mirror their own
+  /// visibility logic (for example Explore's refresh FAB) onto the floating
+  /// bottom capsule.
+  void Function(bool visible, BuildContext? pageContext)?
+  _mainViewBottomBarHandler;
+
+  void setMiuixBottomBarVisible(bool visible, {BuildContext? pageContext}) {
+    _mainViewBottomBarHandler?.call(visible, pageContext);
+  }
+
   late AnimationController controller;
 
   final _naviItemTapListeners = <NaviItemTapListener>[];
 
   /// Per-page rolling-header progress (0 expanded, 1 collapsed).
-  final Map<int, ValueNotifier<double>> _miuixHeaderCollapse = {};
+  final Map<int, MiuixHeaderController> _miuixHeaderCollapse = {};
 
   /// Overflow entries contributed by each page (for example favorite folder
   /// actions). They are listed after the pane's own overflow actions in the
@@ -548,8 +763,8 @@ class NaviPaneState extends State<NaviPane>
 
   /// Rolling-header progress of [page]. Each page owns its notifier so tab
   /// switches keep every tab's title where its own scroll offset left it.
-  ValueNotifier<double> miuixHeaderCollapseFor(int page) =>
-      _miuixHeaderCollapse.putIfAbsent(page, () => ValueNotifier<double>(0));
+  MiuixHeaderController miuixHeaderCollapseFor(int page) =>
+      _miuixHeaderCollapse.putIfAbsent(page, () => MiuixHeaderController());
 
   /// Replaces the overflow entries [page] contributes to the shared More
   /// menu. Called by pages from `build`; the header rebuild is deferred when
@@ -1000,10 +1215,16 @@ class NaviPaneState extends State<NaviPane>
           height: barHeight + titleExtent,
           width: double.infinity,
           child: AnimatedBuilder(
-            animation: Listenable.merge([collapse, _miuixPageActionRevision]),
+            animation: Listenable.merge([
+              collapse.visuals,
+              _miuixPageActionRevision,
+            ]),
             builder: (context, _) {
               final t = collapse.value.clamp(0.0, 1.0).toDouble();
-              final center = Offset.lerp(expandedCenter, collapsedCenter, t)!;
+              final overscroll = collapse.overscrollOffset;
+              final center =
+                  Offset.lerp(expandedCenter, collapsedCenter, t)! +
+                  Offset(0, overscroll);
               // Pages publish their overflow entries during their own build,
               // after this header was first built, so the overflow button is
               // decided here where the revision notifier can reveal it.
@@ -1153,6 +1374,7 @@ class NaviPaneState extends State<NaviPane>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final materialColors = context.colorScheme;
     return miuix.MiuixGlassNavigationBar(
+      key: const ValueKey('miuix-bottom-navigation-bar'),
       height: 64,
       selectedIndex: currentPage,
       onSelect: updatePage,
@@ -1171,11 +1393,14 @@ class NaviPaneState extends State<NaviPane>
       items: [
         for (var i = 0; i < widget.paneItems.length; i++)
           miuix.MiuixGlassNavigationItem(
-            icon: Icon(
-              i == currentPage
-                  ? widget.paneItems[i].activeIcon
-                  : widget.paneItems[i].icon,
-              size: 24,
+            icon: KeyedSubtree(
+              key: ValueKey('miuix-nav-item-icon-$i'),
+              child: Icon(
+                i == currentPage
+                    ? widget.paneItems[i].activeIcon
+                    : widget.paneItems[i].icon,
+                size: 24,
+              ),
             ),
             label: i == currentPage ? widget.paneItems[i].label : null,
             contentDescription: widget.paneItems[i].label,
@@ -1757,6 +1982,22 @@ class _NaviPopScope extends StatelessWidget {
   }
 }
 
+/// Identifies which page layer produced a scroll notification so the shared
+/// headers and bottom capsule can reject notifications from offstage tabs.
+class _NaviPageScope extends InheritedWidget {
+  const _NaviPageScope({required this.index, required super.child});
+
+  final int index;
+
+  static _NaviPageScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_NaviPageScope>();
+
+  @override
+  bool updateShouldNotify(_NaviPageScope oldWidget) => index != oldWidget.index;
+}
+
+enum _BottomBarPhase { visible, hiding, hidden, showing }
+
 class _NaviMainView extends StatefulWidget {
   const _NaviMainView({required this.state});
 
@@ -1787,9 +2028,9 @@ class _NaviMainViewState extends State<_NaviMainView>
   /// Motion of the floating bottom capsule: it slides down out of view while
   /// the page scrolls down and back up to its resting place while scrolling
   /// up. Layout height and the bottom safe-area reservation never change.
-  static const _bottomBarHideDuration = Duration(milliseconds: 220);
-  static const _bottomBarShowDuration = Duration(milliseconds: 180);
-  static const Curve _bottomBarCurve = Curves.easeOutCubic;
+  static const _bottomBarHideDuration = MiuixMotion.bottomBarHide;
+  static const _bottomBarShowDuration = MiuixMotion.bottomBarShow;
+  static const Curve _bottomBarCurve = MiuixMotion.capsule;
 
   /// Capsule height, its resting gap above the bottom safe area and a small
   /// overshoot so the capsule shadow leaves the viewport as well.
@@ -1797,19 +2038,23 @@ class _NaviMainViewState extends State<_NaviMainView>
   static const _bottomBarBottomGap = 12.0;
   static const _bottomBarHideOvershoot = 16.0;
 
-  /// Scroll distances that must accumulate in one direction before toggling,
-  /// so tiny reversals around a gesture's rest point do not flicker the bar.
-  static const _bottomBarHideThreshold = 12.0;
-  static const _bottomBarShowThreshold = 8.0;
-  static const _bottomBarBoundsTolerance = 0.5;
+  /// Matches Explore's refresh FAB gesture logic: any forward page scroll
+  /// hides the capsule, and an upward movement of this distance (or reaching
+  /// the top) reveals it again.
+  static const double _bottomBarRevealThreshold = 50.0;
 
   late final AnimationController _slideController;
   late final AnimationController _bottomBarController;
 
-  /// 0 = resting visible, 1 = fully translated below the viewport.
-  bool _bottomBarHidden = false;
-  int _bottomBarAccumulatedDirection = 0;
-  double _bottomBarAccumulatedDistance = 0.0;
+  /// 0 = resting visible, 1 = fully translated below the viewport. This is the
+  /// only source of truth for translation, hit-testing and semantics.
+  bool get _bottomBarHidden =>
+      _bottomBarPhase == _BottomBarPhase.hidden ||
+      _bottomBarPhase == _BottomBarPhase.hiding;
+  _BottomBarPhase _bottomBarPhase = _BottomBarPhase.visible;
+
+  /// Last scroll position sampled by the FAB-style show/hide logic.
+  double? _bottomBarScrollAnchor;
 
   /// Pointer currently tracked for a horizontal page-swipe gesture.
   int? _pageSwipePointer;
@@ -1864,11 +2109,25 @@ class _NaviMainViewState extends State<_NaviMainView>
     _bottomBarController = AnimationController(
       vsync: this,
       duration: _bottomBarHideDuration,
-    );
+    )..addStatusListener(_handleBottomBarStatus);
     state.mainViewUpdateHandler = _handlePageUpdate;
+    state._mainViewBottomBarHandler = _handleExternalBottomBarVisibility;
     _pageIndex = state.currentPage;
     _railSlots[_pageIndex] = 0;
     _mountedPages.add(_pageIndex);
+  }
+
+  void _handleBottomBarStatus(AnimationStatus status) {
+    if (!mounted) return;
+    if (status == AnimationStatus.completed) {
+      if (_bottomBarPhase == _BottomBarPhase.hiding) {
+        _bottomBarPhase = _BottomBarPhase.hidden;
+      }
+    } else if (status == AnimationStatus.dismissed) {
+      if (_bottomBarPhase == _BottomBarPhase.showing) {
+        _bottomBarPhase = _BottomBarPhase.visible;
+      }
+    }
   }
 
   @override
@@ -1878,7 +2137,12 @@ class _NaviMainViewState extends State<_NaviMainView>
       if (oldWidget.state.mainViewUpdateHandler == _handlePageUpdate) {
         oldWidget.state.mainViewUpdateHandler = null;
       }
+      if (oldWidget.state._mainViewBottomBarHandler ==
+          _handleExternalBottomBarVisibility) {
+        oldWidget.state._mainViewBottomBarHandler = null;
+      }
       state.mainViewUpdateHandler = _handlePageUpdate;
+      state._mainViewBottomBarHandler = _handleExternalBottomBarVisibility;
       _snapToPage(state.currentPage);
       _scheduleBottomBarReset();
     }
@@ -1888,6 +2152,10 @@ class _NaviMainViewState extends State<_NaviMainView>
   void dispose() {
     if (state.mainViewUpdateHandler == _handlePageUpdate) {
       state.mainViewUpdateHandler = null;
+    }
+    if (state._mainViewBottomBarHandler ==
+        _handleExternalBottomBarVisibility) {
+      state._mainViewBottomBarHandler = null;
     }
     _slideController.dispose();
     _bottomBarController.dispose();
@@ -2124,16 +2392,19 @@ class _NaviMainViewState extends State<_NaviMainView>
 
   /// Brings the floating capsule back to its resting position.
   void _resetBottomBar({required bool animate}) {
-    _bottomBarHidden = false;
-    _bottomBarAccumulatedDirection = 0;
-    _bottomBarAccumulatedDistance = 0.0;
+    _bottomBarScrollAnchor = null;
     final controller = _bottomBarController;
     if (!animate) {
       controller.stop();
       controller.value = 0.0;
+      _bottomBarPhase = _BottomBarPhase.visible;
       return;
     }
-    if (controller.value == 0.0 && !controller.isAnimating) return;
+    if (controller.value == 0.0 && !controller.isAnimating) {
+      _bottomBarPhase = _BottomBarPhase.visible;
+      return;
+    }
+    _bottomBarPhase = _BottomBarPhase.showing;
     controller.animateTo(
       0.0,
       duration: _bottomBarShowDuration,
@@ -2141,14 +2412,47 @@ class _NaviMainViewState extends State<_NaviMainView>
     );
   }
 
+  /// Mirrors an explicit page-owned show/hide signal (currently Explore's
+  /// refresh FAB controller) onto the shared floating capsule. Only the page
+  /// that is currently on stage can move it, so offstage tabs and restored
+  /// scroll positions cannot fight the active page.
+  void _handleExternalBottomBarVisibility(
+    bool visible,
+    BuildContext? pageContext,
+  ) {
+    if (!mounted) return;
+    if (pageContext != null) {
+      final scope = _NaviPageScope.maybeOf(pageContext);
+      if (scope != null && scope.index != _pageIndex) return;
+    }
+    void apply() {
+      if (!mounted) return;
+      if (!visible) {
+        _bottomBarScrollAnchor = null;
+        _setBottomBarHidden(true);
+      } else {
+        _resetBottomBar(animate: !MediaQuery.disableAnimationsOf(context));
+      }
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    } else {
+      apply();
+    }
+  }
+
   /// Defers the reset until after the frame when it is requested from build
   /// or didUpdateWidget, where notifying animation listeners is unsafe.
   void _scheduleBottomBarReset() {
-    _bottomBarHidden = false;
-    _bottomBarAccumulatedDirection = 0;
-    _bottomBarAccumulatedDistance = 0.0;
+    _bottomBarPhase = _BottomBarPhase.showing;
+    _bottomBarScrollAnchor = null;
     final controller = _bottomBarController;
-    if (controller.value == 0.0 && !controller.isAnimating) return;
+    if (controller.value == 0.0 && !controller.isAnimating) {
+      _bottomBarPhase = _BottomBarPhase.visible;
+      return;
+    }
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -2158,15 +2462,16 @@ class _NaviMainViewState extends State<_NaviMainView>
 
   void _setBottomBarHidden(bool hidden) {
     if (_bottomBarHidden == hidden) return;
-    _bottomBarHidden = hidden;
-    _bottomBarAccumulatedDirection = 0;
-    _bottomBarAccumulatedDistance = 0.0;
     final controller = _bottomBarController;
     if (MediaQuery.disableAnimationsOf(context)) {
       controller.stop();
       controller.value = hidden ? 1.0 : 0.0;
+      _bottomBarPhase = hidden
+          ? _BottomBarPhase.hidden
+          : _BottomBarPhase.visible;
       return;
     }
+    _bottomBarPhase = hidden ? _BottomBarPhase.hiding : _BottomBarPhase.showing;
     controller.animateTo(
       hidden ? 1.0 : 0.0,
       duration: hidden ? _bottomBarHideDuration : _bottomBarShowDuration,
@@ -2174,38 +2479,36 @@ class _NaviMainViewState extends State<_NaviMainView>
     );
   }
 
-  /// Hides the floating bottom capsule while the page scrolls down (content
-  /// moves up, `scrollDelta > 0`) and brings it back while scrolling up. Only
-  /// vertical scrolling counts, so horizontal tab swipes and horizontal chip
-  /// rows never move it. Reversals must accumulate in the new direction
-  /// before toggling, which avoids flicker around a gesture's rest point.
+  /// Hides the floating bottom capsule while the page scrolls forward and
+  /// brings it back while scrolling up, using the same positional rule as
+  /// Explore's refresh FAB: hide as soon as the outer list moves forward;
+  /// reveal after 50px of upward travel or when it reaches the top. Only the
+  /// current page's outermost vertical scroll may drive it, so nested lists,
+  /// horizontal tab swipes and chip rows are ignored.
   bool _handleBottomBarScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final notificationContext = notification.context;
+    if (notificationContext != null) {
+      final scope = _NaviPageScope.maybeOf(notificationContext);
+      if (scope != null && scope.index != _pageIndex) return false;
+    }
     if (notification is! ScrollUpdateNotification) return false;
     final metrics = notification.metrics;
     if (metrics.axis != Axis.vertical || !metrics.hasPixels) return false;
-    final delta = notification.scrollDelta;
-    if (delta == null || delta == 0.0) return false;
-    // Bouncing overscroll and edge rebounds are not page scrolling.
-    if (metrics.pixels < metrics.minScrollExtent - _bottomBarBoundsTolerance ||
-        metrics.pixels > metrics.maxScrollExtent + _bottomBarBoundsTolerance) {
-      return false;
+    final current = metrics.pixels;
+    final overflow = metrics.outOfRange;
+    final anchor = _bottomBarScrollAnchor ??= 0.0;
+    if (current > anchor && current > 0 && !overflow && !_bottomBarHidden) {
+      _setBottomBarHidden(true);
+    } else if ((current < anchor - _bottomBarRevealThreshold ||
+            current <= 0) &&
+        _bottomBarHidden) {
+      _setBottomBarHidden(false);
     }
-    final direction = delta > 0.0 ? 1 : -1;
-    // Any reversal drops the pending distance of the previous direction, even
-    // when the new direction has nothing to toggle (e.g. scrolling up while
-    // the capsule is already visible).
-    if (_bottomBarAccumulatedDirection != direction) {
-      _bottomBarAccumulatedDirection = direction;
-      _bottomBarAccumulatedDistance = 0.0;
-    }
-    if (direction > 0 && _bottomBarHidden) return false;
-    if (direction < 0 && !_bottomBarHidden) return false;
-    _bottomBarAccumulatedDistance += delta.abs();
-    final threshold = direction > 0
-        ? _bottomBarHideThreshold
-        : _bottomBarShowThreshold;
-    if (_bottomBarAccumulatedDistance >= threshold) {
-      _setBottomBarHidden(direction > 0);
+    if (current >= 0 &&
+        !overflow &&
+        (current > anchor || current < anchor - _bottomBarRevealThreshold)) {
+      _bottomBarScrollAnchor = current;
     }
     return false;
   }
@@ -2276,12 +2579,12 @@ class _NaviMainViewState extends State<_NaviMainView>
 
   void _handleSlideStatus(AnimationStatus status) {
     if (!mounted) return;
-    if (status == AnimationStatus.dismissed && _pageSwipeTarget == null) {
-      if (_railSlots.length != 1 ||
-          _railSlots[_pageIndex] != 0 ||
-          _linearRail) {
-        _finishCancelledDrag();
-      }
+    // `forward(from: 0)` briefly reports dismissed while retargeting a normal
+    // tab slide; only a cancelled drag may clear the rail here.
+    if (status == AnimationStatus.dismissed &&
+        _linearRail &&
+        _pageSwipeTarget == null) {
+      _finishCancelledDrag();
       return;
     }
     if (status != AnimationStatus.completed) return;
@@ -2338,10 +2641,13 @@ class _NaviMainViewState extends State<_NaviMainView>
     // once and only its layer transform changes per frame. The rolling-header
     // scope gives each page its own collapse progress for the shared title.
     Widget content = RepaintBoundary(
-      child: MiuixRollingHeaderScope(
-        collapse: state.miuixHeaderCollapseFor(index),
-        pageIndex: index,
-        child: page,
+      child: _NaviPageScope(
+        index: index,
+        child: MiuixRollingHeaderScope(
+          collapse: state.miuixHeaderCollapseFor(index),
+          pageIndex: index,
+          child: page,
+        ),
       ),
     );
     if (!reduceMotion) {
@@ -2487,34 +2793,28 @@ class _NaviMainViewState extends State<_NaviMainView>
             right: 0,
             top: 0,
             child: AnimatedBuilder(
-              animation: state.miuixHeaderCollapseFor(state.currentPage),
+              animation: state.miuixHeaderCollapseFor(state.currentPage).visuals,
               // The foreground window is independent of the band height and
               // keeps the full action-row + title extent so the rolling title
               // never gets clipped while the band shrinks.
               child: state.buildMiuixTop(),
               builder: (context, child) {
-                final collapse = state
-                    .miuixHeaderCollapseFor(state.currentPage)
-                    .value
-                    .clamp(0.0, 1.0)
-                    .toDouble();
-                // The band stops exactly at the bottom of the title band
-                // because the page's floating capsule row starts there (or
-                // at the action row bottom once the title has collapsed).
-                // Keeping the overlay above that edge means it can never
-                // cover or wash out the interactive pills; the progressive
-                // blur/tint has already faded smoothly to zero by then.
+                final header = state.miuixHeaderCollapseFor(state.currentPage);
+                // Pages with a floating capsule row paint the full gradient
+                // backdrop behind that row inside [MiuixCollapsingHeaderBar],
+                // so the fade continues below the capsules while they stay
+                // sharp above it. Home keeps the standard overlay backdrop
+                // with its fade tail extended during overscroll.
                 final hasPillRow = state.currentMiuixHeaderExtent > 0;
                 final bandExtent =
-                    MiuixGradientBarDefaults.barHeight +
-                    MiuixRollingHeaderDefaults.titleExtent * (1 - collapse);
+                    MiuixGradientBarDefaults.barHeight + header.contentTopInset;
                 return MiuixGradientTopBar(
                   color: colors.surface,
                   topInset: topInset,
                   extent: bandExtent,
-                  overhang: hasPillRow
-                      ? 0.0
-                      : MiuixGradientBarDefaults.overhang,
+                  progress: header.blurProgress,
+                  showBackdrop: !hasPillRow,
+                  overhang: hasPillRow ? 0.0 : MiuixGradientBarDefaults.overhang,
                   childHeight:
                       MiuixGradientBarDefaults.barHeight +
                       MiuixRollingHeaderDefaults.titleExtent,

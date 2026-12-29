@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 /// HyperOS 4 top bar: a sigma-24 blur under a surface tint of about 73 %, both
 /// fading completely over an overhang below the bar row.
 abstract final class MiuixGradientBarDefaults {
+  /// Test-only switch that forces the non-shader fallback path so tests can
+  /// assert both progressive rendering paths deterministically.
+  @visibleForTesting
+  static bool debugForceFallback = false;
+
   /// Height of the title/actions row, excluding the status bar inset.
   static const double barHeight = 56;
 
@@ -22,11 +27,6 @@ abstract final class MiuixGradientBarDefaults {
   /// Fraction of the band that keeps the full blur strength. The rest fades
   /// progressively to sharp.
   static const double blurHold = 0.55;
-
-  /// Number of clipped blur bands used by the fallback when custom shader
-  /// image filters are unavailable (Skia/web). Impeller uses a smooth
-  /// variable-radius Gaussian shader instead, so no bands are visible there.
-  static const int blurFadeBands = 12;
 }
 
 /// Lazily loads the progressive blur shader once for the process.
@@ -70,6 +70,7 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
     required this.color,
     this.blurSigma = MiuixGradientBarDefaults.blurSigma,
     this.tintAlpha = MiuixGradientBarDefaults.tintAlpha,
+    this.progress = 0,
   });
 
   /// Surface colour token, usually `MiuixTheme.of(context).colors.surface`.
@@ -79,6 +80,11 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
 
   /// Surface tint alpha at the top of the band.
   final double tintAlpha;
+
+  /// Canonical header collapse progress (0 expanded .. 1 collapsed). Blur
+  /// strength, tint opacity and the clipped extent of the band are all
+  /// derived from this one value.
+  final double progress;
 
   /// Band stops from top to bottom. The tint alphas mirror the official
   /// `MiuixGlassTopAppBarDefaults.bandBrush` (which tops out at .62), scaled to
@@ -94,6 +100,9 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = progress.clamp(0.0, 1.0).toDouble();
+    final scaledBlur = blurSigma * (1.0 - 0.08 * t);
+    final scaledTint = tintAlpha * (1.0 - 0.08 * t);
     final tint = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -102,7 +111,7 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
           stops: _tintStopRatios,
           colors: [
             for (final factor in _tintAlphaFactors)
-              color.withValues(alpha: tintAlpha * factor),
+              color.withValues(alpha: scaledTint * factor),
           ],
         ),
       ),
@@ -112,7 +121,7 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           _MiuixProgressiveBlurLayer(
-            blurSigma: blurSigma,
+            blurSigma: scaledBlur,
             hold: MiuixGradientBarDefaults.blurHold,
             tint: tint,
           ),
@@ -151,6 +160,7 @@ class _MiuixProgressiveBlurLayerState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (MiuixGradientBarDefaults.debugForceFallback) return;
     if (_loadStarted || !ui.ImageFilter.isShaderFilterSupported) return;
     _loadStarted = true;
     final cached = _ProgressiveBlurProgram.cached;
@@ -208,10 +218,9 @@ class _MiuixProgressiveBlurLayerState
       return Stack(
         fit: StackFit.expand,
         children: [
-          _MiuixProgressiveBlurBand(
+          _MiuixProgressiveBlurFallback(
             blurSigma: widget.blurSigma,
             hold: widget.hold,
-            bands: MiuixGradientBarDefaults.blurFadeBands,
           ),
           widget.tint,
         ],
@@ -264,88 +273,47 @@ class _MiuixProgressiveBlurLayerState
   }
 }
 
-/// Progressive backdrop blur built from disjoint clipped blur bands.
+/// Single-layer fallback used when custom shader image filters are not
+/// available (Skia / web / shader program load failure).
 ///
-/// The first [hold] fraction of the height keeps [blurSigma]. The remaining
-/// fade tail is split into [bands] strips whose sigma falls linearly to zero.
-/// Each strip filters the original backdrop independently; because the strips
-/// are disjoint, no strip blurs the output of another, and the small sigma step
-/// between neighbouring strips is imperceptible while avoiding the broken
-/// `ShaderMask` + `BackdropFilter` composition on Impeller.
-class _MiuixProgressiveBlurBand extends StatelessWidget {
-  const _MiuixProgressiveBlurBand({
+/// One [BackdropFilter] filters the whole band and a vertical [ShaderMask]
+/// fades its opacity continuously to zero over the fade tail. This avoids the
+/// visible 12-step banding of the old stacked fallback while keeping only one
+/// backdrop pass per frame. Impeller uses the two-pass separable progressive
+/// shader above instead.
+class _MiuixProgressiveBlurFallback extends StatelessWidget {
+  const _MiuixProgressiveBlurFallback({
     required this.blurSigma,
     required this.hold,
-    required this.bands,
   });
 
   final double blurSigma;
   final double hold;
-  final int bands;
 
   @override
   Widget build(BuildContext context) {
     if (blurSigma <= 0) return const SizedBox.expand();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        if (!height.isFinite || height <= 0) {
-          return const SizedBox.shrink();
-        }
-        final fullHeight = height * hold.clamp(0.0, 1.0);
-        final fadeHeight = height - fullHeight;
-        final children = <Widget>[];
-        if (fullHeight > 0.01) {
-          children.add(
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: fullHeight,
-              child: _BandBlur(sigma: blurSigma),
-            ),
-          );
-        }
-        if (fadeHeight > 0.01 && bands > 0) {
-          final stripHeight = fadeHeight / bands;
-          for (var i = 0; i < bands; i++) {
-            // Sample the middle of the strip so the step between the full
-            // blur above and the first fade strip is symmetric.
-            final t = (i + 0.5) / bands;
-            final sigma = blurSigma * (1 - t);
-            if (sigma < 0.25) continue;
-            children.add(
-              Positioned(
-                top: fullHeight + stripHeight * i,
-                left: 0,
-                right: 0,
-                height: stripHeight,
-                child: _BandBlur(sigma: sigma),
-              ),
-            );
-          }
-        }
-        return Stack(fit: StackFit.expand, children: children);
+    return ShaderMask(
+      key: const ValueKey('miuix-progressive-blur-fallback-mask'),
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        return LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, hold.clamp(0.0, 1.0), 1],
+        ).createShader(bounds);
       },
-    );
-  }
-}
-
-class _BandBlur extends StatelessWidget {
-  const _BandBlur({required this.sigma});
-
-  final double sigma;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: sigma,
-          sigmaY: sigma,
-          tileMode: ui.TileMode.mirror,
+      child: ClipRect(
+        child: BackdropFilter(
+          key: const ValueKey('miuix-progressive-blur-fallback'),
+          filter: ui.ImageFilter.blur(
+            sigmaX: blurSigma,
+            sigmaY: blurSigma,
+            tileMode: ui.TileMode.mirror,
+          ),
+          child: const SizedBox.expand(),
         ),
-        child: const SizedBox.expand(),
       ),
     );
   }
@@ -370,6 +338,8 @@ class MiuixGradientTopBar extends StatelessWidget {
     this.extent = MiuixGradientBarDefaults.barHeight,
     this.childHeight = MiuixGradientBarDefaults.barHeight,
     this.overhang = MiuixGradientBarDefaults.overhang,
+    this.progress = 0,
+    this.showBackdrop = true,
   });
 
   /// Surface colour token painted into the band.
@@ -400,6 +370,17 @@ class MiuixGradientTopBar extends StatelessWidget {
   /// never covers them).
   final double overhang;
 
+  /// Canonical rolling-header progress driving blur and tint intensity in
+  /// lockstep with [extent].
+  final double progress;
+
+  /// Whether this widget paints the blurred/tinted backdrop itself.
+  ///
+  /// Pages with a floating capsule row host the full backdrop behind that row
+  /// inside [MiuixCollapsingHeaderBar], so this overlay only contributes the
+  /// foreground title/actions and avoids covering the capsules.
+  final bool showBackdrop;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -412,7 +393,10 @@ class MiuixGradientTopBar extends StatelessWidget {
         // title. Never clip that foreground to the shorter backdrop.
         clipBehavior: Clip.none,
         children: [
-          IgnorePointer(child: MiuixGradientBarBackdrop(color: color)),
+          if (showBackdrop)
+            IgnorePointer(
+              child: MiuixGradientBarBackdrop(color: color, progress: progress),
+            ),
           Positioned(
             top: topInset,
             left: 0,

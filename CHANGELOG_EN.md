@@ -4,6 +4,28 @@
 
 [中文](CHANGELOG.md) | English
 
+## [v3.3.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.3.4) - 2026-12-30
+
+### Added
+- Side panels and secondary side sheets now integrate predictive back with drag tracking, cancel rebound, and commit slide-out; iOS edge back follows the same path.
+- Filter switching on Explore and Categories adds a bottom filter-pill shortcut menu, so filters can be switched while the page is still loading.
+
+### Changed
+- Global Miuix motion now shares nonlinear curves and cancellable state machines; secondary routes use a single dim layer while the entering or leaving page carries primary movement.
+- Secondary settings pages share the reading-settings chrome: a circular back button and large title at the upper left shrink and center on scroll, moving in sync with content and the blur band.
+- The floating bottom capsule follows the refresh button's scroll show/hide rule on all four main pages; on Explore it stays synchronized with the refresh button and restores on filter switches or returning to the top.
+- Top overscroll bounce on Home, Favorites, Explore, and Categories now moves the title, filter pills, and content together and rebounds together.
+- Home Page Layout and Image Favorites Tabs in Settings -> Layout & Navigation now use the shared full-screen transition with predictive back support.
+- Saving a custom theme color collapses the picker automatically; saved custom colors can be deleted, and reopening Appearance & Layout no longer pops the picker.
+
+### Fixed
+- Fixed the top title stopping early while content was still coasting during overscroll bounce.
+- Fixed the divider and harsh gradient edge on Explore and Categories, which also covered the capsules; the gradient now extends below the capsule row.
+- Fixed the gap between the capsule bottom and content top when switching filters.
+- Fixed stutter when selecting or cancelling predictive back while keeping the same transition when predictive motion is disabled.
+- Fixed missing or stuttering source-select and source-switch transitions and settings content being covered by the blurred header.
+- Fixed low frame rate and stuttering in the Miuix side-sheet animation.
+
 ## [v3.3.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.3.0) - 2026-12-29
 
 ### Added

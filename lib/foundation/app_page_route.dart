@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
 import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 
@@ -53,7 +54,8 @@ class RenderSwipeRegionMarker extends RenderProxyBox {
   bool get isActive => active?.call() ?? true;
 }
 
-class AppPageRoute<T> extends PageRoute<T> with _AppRouteTransitionMixin {
+class AppPageRoute<T> extends PageRoute<T>
+    with _AppRouteTransitionMixin<T>, MiuixPredictiveBackRouteMixin<T> {
   /// Construct a MaterialPageRoute whose contents are defined by [builder].
   AppPageRoute({
     required this.builder,
@@ -83,9 +85,11 @@ class AppPageRoute<T> extends PageRoute<T> with _AppRouteTransitionMixin {
   final PageTransitionsBuilder? pageTransitionsBuilder;
 
   /// Optional forward duration override for this route.
+  @override
   final Duration? customTransitionDuration;
 
   /// Optional reverse duration override for this route.
+  @override
   final Duration? customReverseTransitionDuration;
 
   String? label;
@@ -125,16 +129,12 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   @override
   Duration get transitionDuration =>
       customTransitionDuration ??
-      (isMiuixStyle
-          ? const Duration(milliseconds: 320)
-          : const Duration(milliseconds: 240));
+      (isMiuixStyle ? MiuixMotion.pagePush : const Duration(milliseconds: 240));
 
   @override
   Duration get reverseTransitionDuration =>
       customReverseTransitionDuration ??
-      (isMiuixStyle
-          ? const Duration(milliseconds: 260)
-          : const Duration(milliseconds: 240));
+      (isMiuixStyle ? MiuixMotion.pagePop : const Duration(milliseconds: 240));
 
   @override
   Color? get barrierColor => null;

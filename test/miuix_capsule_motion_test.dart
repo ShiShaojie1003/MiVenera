@@ -188,7 +188,9 @@ Future<List<(double, double)>> _dragAndSample(
     await tester.pump(const Duration(milliseconds: 16));
     final pixels = position.pixels;
     final progress = (pixels / _kTitleExtent).clamp(0.0, 1.0).toDouble();
-    final expectedTop = restTop - _kTitleExtent * progress;
+    // A top overscroll moves the whole header group down with the list.
+    final overscroll = pixels < 0.0 ? -pixels : 0.0;
+    final expectedTop = restTop - _kTitleExtent * progress + overscroll;
     final top = capsuleTop();
     expect(
       top,

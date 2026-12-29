@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ffi' show Abi;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:venera/components/components.dart';
 import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/components/app_update_dialog.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/app_update.dart';
 import 'package:venera/foundation/update_delta.dart';
@@ -160,7 +162,6 @@ class _SettingsPageState extends State<SettingsPage> {
   int currentPage = -1;
   String? _focusTitle;
   String? _focusFallback;
-  int _destinationVersion = 0;
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   String _searchQuery = '';
@@ -653,6 +654,29 @@ class _SettingsPageState extends State<SettingsPage> {
     _searchQuery = '';
   }
 
+  final _rightNavigator = GlobalKey<NavigatorState>();
+
+  /// Replaces the wide-settings detail stack with a side-push transition
+  /// instead of recreating the navigator key with a zero-duration route.
+  void _replaceWideDestination({
+    required int pageIndex,
+    String? focusTitle,
+    String? fallbackTitle,
+  }) {
+    final navigator = _rightNavigator.currentState;
+    if (navigator == null) return;
+    navigator.pushAndRemoveUntil(
+      AppPageRoute(
+        builder: (_) => _SettingsDetailPage(
+          pageIndex: pageIndex,
+          focusTitle: focusTitle,
+          fallbackTitle: fallbackTitle,
+        ),
+      ),
+      (_) => false,
+    );
+  }
+
   void _openSettingsCategory(int id) {
     if (enableTwoViews) {
       setState(() {
@@ -660,8 +684,8 @@ class _SettingsPageState extends State<SettingsPage> {
         currentPage = id;
         _focusTitle = null;
         _focusFallback = null;
-        _destinationVersion++;
       });
+      _replaceWideDestination(pageIndex: id);
     } else {
       _pushSettingsRoute(context, () => _SettingsDetailPage(pageIndex: id));
     }
@@ -674,8 +698,12 @@ class _SettingsPageState extends State<SettingsPage> {
         currentPage = entry.category;
         _focusTitle = entry.targetTitle;
         _focusFallback = entry.fallbackTitle;
-        _destinationVersion++;
       });
+      _replaceWideDestination(
+        pageIndex: entry.category,
+        focusTitle: entry.targetTitle,
+        fallbackTitle: entry.fallbackTitle,
+      );
     } else {
       _searchFocus.unfocus();
       _pushSettingsRoute(
@@ -689,17 +717,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  // A fresh key per destination still restarts the pane's stack on a category
-  // switch, while letting back reach the pages pushed into it.
-  var _rightNavigator = GlobalKey<NavigatorState>();
-  var _rightDestination = '';
-
   Widget buildRight() {
-    final destination = '$currentPage:$_destinationVersion';
-    if (destination != _rightDestination) {
-      _rightDestination = destination;
-      _rightNavigator = GlobalKey<NavigatorState>();
-    }
     return NavigatorPopHandler(
       // Esc steps back one page. Android's back gesture is left as it was:
       // nested navigators there risk a double pop (#101).
@@ -707,14 +725,13 @@ class _SettingsPageState extends State<SettingsPage> {
       onPopWithResult: (_) => _rightNavigator.currentState?.maybePop(),
       child: Navigator(
         key: _rightNavigator,
-        onGenerateRoute: (settings) => PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              _SettingsDetailPage(
-                pageIndex: currentPage,
-                focusTitle: _focusTitle,
-                fallbackTitle: _focusFallback,
-              ),
-          transitionDuration: Duration.zero,
+        onGenerateRoute: (settings) => AppPageRoute(
+          settings: settings,
+          builder: (_) => _SettingsDetailPage(
+            pageIndex: currentPage,
+            focusTitle: _focusTitle,
+            fallbackTitle: _focusFallback,
+          ),
         ),
       ),
     );

@@ -20,7 +20,10 @@ class _ThemeColorSettingState extends State<ThemeColorSetting> {
   void initState() {
     super.initState();
     _lastSelected = appdata.settings['color'];
-    _pickerOpen = AppThemeColor.isCustomSetting(_lastSelected);
+    // A saved custom colour must not reopen the picker every time Appearance
+    // & Layout is revisited. It opens only when the user actively switches to
+    // Custom or taps the Edit action above the saved colour chips.
+    _pickerOpen = false;
     appdata.settings.addListener(_handleSettingsChanged);
   }
 
@@ -156,7 +159,7 @@ class _ThemeColorSettingState extends State<ThemeColorSetting> {
           },
           onChanged: _onSelectionChanged,
         ),
-        if (savedColors.isNotEmpty)
+        if (savedColors.isNotEmpty || (isCustom && !_pickerOpen))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Column(

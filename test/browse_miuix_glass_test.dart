@@ -721,6 +721,69 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'Explore scroll hides the floating capsule together with the refresh FAB',
+      (tester) async {
+        const key = 'browse_miuix_explore_bottom_capsule';
+        final source = _fixtureSource(
+          key: key,
+          name: 'Capsule Source',
+          explorePages: [
+            ExplorePageData(
+              'Capsule Explore',
+              ExplorePageType.multiPageComicList,
+              (page) async => Res([
+                for (var i = 0; i < 40; i++)
+                  Comic(
+                    'Capsule Comic $page-$i',
+                    '',
+                    'capsule-$page-$i',
+                    null,
+                    null,
+                    '',
+                    key,
+                    null,
+                    null,
+                  ),
+              ]),
+              null,
+              null,
+              null,
+            ),
+          ],
+        );
+        ComicSourceManager().add(source);
+        addTearDown(() => ComicSourceManager().remove(key));
+        appdata.settings['explore_pages'] = ['Capsule Explore'];
+
+        await _pumpNaviPane(tester, page: const ExplorePage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('FAB')), findsOneWidget);
+
+        double capsuleDy() => tester
+            .widget<Transform>(
+              find.byKey(const ValueKey('miuix-nav-capsule-motion')),
+            )
+            .transform
+            .getTranslation()
+            .y;
+        expect(capsuleDy(), closeTo(0, 0.01));
+
+        await tester.drag(find.byType(ComicList), const Offset(0, -160));
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(capsuleDy(), greaterThan(5));
+        expect(find.byKey(const Key('FAB')), findsNothing);
+
+        await tester.drag(find.byType(ComicList), const Offset(0, 90));
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(capsuleDy(), closeTo(0, 0.01));
+        expect(find.byKey(const Key('FAB')), findsOneWidget);
+      },
+    );
+
     testWidgets('MaterialDesign keeps the FloatingActionButton', (
       tester,
     ) async {

@@ -48,7 +48,7 @@ void main(List<String> args) {
     runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
-        unawaited(MiuixGradientBarBackdrop.preload());
+        await MiuixGradientBarBackdrop.preload();
         if (App.isWindows) await prepareWindowsStorage();
         // A debug run is stopped from the IDE all the time, which is no crash.
         if (!kDebugMode || const bool.fromEnvironment('SESSION_GUARD')) {

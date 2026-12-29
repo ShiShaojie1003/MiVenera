@@ -235,34 +235,19 @@ class _FavoritesPageState extends State<FavoritesPage> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        var canDock =
+        final canDock =
             constraints.maxWidth - _kLeftBarWidth >= _kMinDockedContentWidth;
-        var docked = canDock && !sidebarHidden;
-        const duration = Duration(milliseconds: 200);
+        final docked = canDock && !sidebarHidden;
         return _FavoritesLayout(
           docked: docked,
           canDock: canDock,
           child: IconTheme(
             data: IconThemeData(color: context.colorScheme.onSurfaceVariant),
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  left: docked ? 0 : -_kLeftBarWidth,
-                  top: 0,
-                  bottom: 0,
-                  width: _kLeftBarWidth,
-                  duration: duration,
-                  child: _LeftBar(favPage: this),
-                ),
-                AnimatedPositioned(
-                  top: 0,
-                  left: docked ? _kLeftBarWidth : 0,
-                  right: 0,
-                  bottom: 0,
-                  duration: duration,
-                  child: buildBody(),
-                ),
-              ],
+            child: MiuixDockedSidebarLayout(
+              showSidebar: docked,
+              sidebarWidth: _kLeftBarWidth,
+              sidebar: _LeftBar(favPage: this),
+              child: buildBody(),
             ),
           ),
         );
@@ -270,44 +255,27 @@ class _FavoritesPageState extends State<FavoritesPage> {
     );
   }
 
+  bool _folderSelectorOpen = false;
+
   void showFolderSelector() {
-    Navigator.of(App.rootContext).push(
-      PageRouteBuilder(
-        barrierDismissible: true,
-        fullscreenDialog: true,
-        opaque: false,
-        barrierColor: Colors.black.toOpacity(0.36),
-        pageBuilder: (context, animation, secondary) {
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: Material(
-              child: SizedBox(
-                width: min(_kLeftBarWidth, context.width - 16),
-                child: _LeftBar(
-                  favPage: this,
-                  inDrawer: true,
-                  onSelected: () {
-                    context.pop();
-                  },
-                ),
-              ),
-            ),
-          );
-        },
-        transitionsBuilder: (context, animation, secondary, child) {
-          var offset = Tween<Offset>(
-            begin: const Offset(-1, 0),
-            end: const Offset(0, 0),
-          );
-          return SlideTransition(
-            position: offset.animate(
-              CurvedAnimation(parent: animation, curve: Curves.fastOutSlowIn),
-            ),
-            child: child,
-          );
+    if (_folderSelectorOpen) return;
+    _folderSelectorOpen = true;
+    final navigator = Navigator.of(App.rootContext);
+    showSideBar(
+      App.rootContext,
+      _LeftBar(
+        favPage: this,
+        inDrawer: true,
+        onSelected: () {
+          navigator.maybePop();
         },
       ),
-    );
+      width: min(_kLeftBarWidth, context.width - 16),
+      side: MiuixSideSheetSide.start,
+      barrierColor: Colors.black.toOpacity(0.36),
+    ).whenComplete(() {
+      _folderSelectorOpen = false;
+    });
   }
 
   /// Brings the folder list back: beside the content where it fits, as a

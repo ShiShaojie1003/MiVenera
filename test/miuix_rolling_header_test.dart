@@ -159,11 +159,9 @@ Future<void> _tapTab(WidgetTester tester, IconData icon) async {
 /// touch slop only moves the list by 3.5 / 3 px, so a plain two-step
 /// `tester.drag` would not reveal the bar on pages that use bouncing physics.
 Future<void> _revealBottomBar(WidgetTester tester, Finder scroll) async {
-  final gesture = await tester.startGesture(tester.getCenter(scroll));
-  await gesture.moveBy(const Offset(0, 20)); // touch slop: starts the drag
-  await gesture.moveBy(const Offset(0, 12)); // first update: eased-in scroll
-  await gesture.moveBy(const Offset(0, 20)); // next updates: full deltas
-  await gesture.up();
+  // The capsule uses Explore's FAB rule: it returns after 50px of upward
+  // travel (or at the top).
+  await tester.drag(scroll, const Offset(0, 75));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 240));
 }
@@ -432,7 +430,7 @@ void main() {
         await _pumpProbe(tester, pointers);
 
         final homeScroll = find.byKey(const ValueKey('probe-scroll-0'));
-        await tester.drag(homeScroll, const Offset(0, -120));
+        await tester.drag(homeScroll, const Offset(0, -160));
         await tester.pumpAndSettle();
         await _revealBottomBar(tester, homeScroll);
         final homePixels = _scrollableOf(tester, homeScroll).position.pixels;
@@ -463,7 +461,7 @@ void main() {
         // Each tab collapses independently.
         await tester.drag(
           find.byKey(const ValueKey('probe-scroll-1')),
-          const Offset(0, -120),
+          const Offset(0, -160),
         );
         await tester.pumpAndSettle();
         _expectCollapsedTitle(tester, 'Favorites');
@@ -657,7 +655,7 @@ void main() {
         _expectExpandedTitle(tester, 'Home');
 
         // Leave Home collapsed for the tab-switch persistence check below.
-        await tester.drag(homeScroll, const Offset(0, -110));
+        await tester.drag(homeScroll, const Offset(0, -160));
         await tester.pumpAndSettle();
         // Reveal the auto-hidden bottom bar; Home stays compact and keeps
         // the rest of its scroll offset.

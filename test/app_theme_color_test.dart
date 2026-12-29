@@ -341,6 +341,13 @@ void main() {
             ),
           ),
         );
+        // A previously saved custom colour must not auto-open the picker on
+        // revisiting the settings page; open it explicitly through Edit.
+        expect(find.byKey(const ValueKey('custom_color_panel')), findsNothing);
+        final editButton = find.byKey(const ValueKey('custom_color_edit'));
+        expect(editButton, findsOneWidget);
+        await tester.tap(editButton);
+        await tester.pump();
         expect(find.byKey(const ValueKey('custom_color_panel')), findsOneWidget);
 
         final hueRect = tester.getRect(find.byKey(AppColorPicker.hueSliderKey));

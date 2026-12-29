@@ -137,27 +137,31 @@ void _expectGradientBand(
   final topBar = tester.widget<MiuixGradientTopBar>(band);
   expect(topBar.extent, expectedExtent);
   expect(topBar.overhang, 0);
+  expect(topBar.showBackdrop, isFalse);
   final bandRect = tester.getRect(band);
   expect(bandRect.top, 0);
   expect(bandRect.bottom, closeTo(pillsTop, 0.01));
 
-  final backdrop = find.descendant(
-    of: band,
-    matching: find.byType(MiuixGradientBarBackdrop),
-  );
+  // The full backdrop is hosted behind the pill row by the collapsing header,
+  // so it continues below the capsules while they stay sharp above it.
+  final backdrop = find.byType(MiuixGradientBarBackdrop);
   expect(backdrop, findsOneWidget);
-  // A backdrop filter masked by ShaderMask loses its mask on Impeller and
-  // ends in a hard strip. Progressive blur bands avoid that composition.
+  final backdropRect = tester.getRect(backdrop);
+  expect(backdropRect.top, 0);
+  expect(
+    backdropRect.bottom,
+    closeTo(pillsTop + 48 + MiuixGradientBarDefaults.overhang, 0.01),
+  );
+  // The non-shader fallback uses one clipped backdrop blended through a
+  // continuous vertical mask instead of the old 12-step blurred bands.
+  final fallbackFilters = find.descendant(
+    of: backdrop,
+    matching: find.byType(BackdropFilter),
+  );
+  expect(fallbackFilters, findsOneWidget);
   expect(
     find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
-    findsNothing,
-  );
-  expect(
-    find
-        .descendant(of: backdrop, matching: find.byType(BackdropFilter))
-        .evaluate()
-        .length,
-    greaterThanOrEqualTo(2),
+    findsOneWidget,
   );
   final gradients = find
       .descendant(of: backdrop, matching: find.byType(DecoratedBox))
@@ -173,7 +177,6 @@ void _expectGradientBand(
   expect(tint.stops, isNotNull);
   expect(tint.stops!.last, 1);
   expect(MiuixGradientBarDefaults.blurHold, .55);
-  expect(MiuixGradientBarDefaults.blurFadeBands, greaterThan(1));
 
   // Tint colour follows the Miuix surface token of the active brightness.
   final surface = fm.MiuixTheme.of(tester.element(band)).colors.surface;
@@ -211,6 +214,7 @@ void main() {
   });
 
   setUp(() {
+    MiuixGradientBarDefaults.debugForceFallback = true;
     appdata.settings['systemStyle'] = 'miuix';
     appdata.settings['language'] = 'en-US';
     appdata.settings['explore_pages'] = <String>[];
@@ -218,6 +222,7 @@ void main() {
   });
 
   tearDownAll(() async {
+    MiuixGradientBarDefaults.debugForceFallback = false;
     for (var attempt = 0; attempt < 20; attempt++) {
       try {
         dataDir.deleteSync(recursive: true);

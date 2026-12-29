@@ -98,17 +98,17 @@ class FlyoutState extends State<Flyout> {
   void show() {
     var renderBox = context.findRenderObject() as RenderBox;
     var rect = renderBox.localToGlobal(Offset.zero) & renderBox.size;
-    var navigator = widget.navigator ??
-        Navigator.of(
-          context,
-          rootNavigator: true,
-        );
-    navigator.push(PageRouteBuilder(
+    var navigator =
+        widget.navigator ?? Navigator.of(context, rootNavigator: true);
+    final reduceMotion = MiuixMotion.reduceMotionOf(context);
+    final duration = reduceMotion ? Duration.zero : MiuixMotion.popup;
+    navigator.push(
+      PageRouteBuilder(
         fullscreenDialog: true,
         barrierDismissible: true,
         opaque: false,
-        transitionDuration: _fastAnimationDuration,
-        reverseTransitionDuration: _fastAnimationDuration,
+        transitionDuration: duration,
+        reverseTransitionDuration: duration,
         pageBuilder: (context, animation, secondaryAnimation) {
           var left = rect.left;
           var top = rect.bottom;
@@ -120,13 +120,20 @@ class FlyoutState extends State<Flyout> {
             top = MediaQuery.sizeOf(context).height - minFlyoutHeight;
           }
 
-          Widget transition(BuildContext context, Animation<double> animation,
-              Animation<double> secondaryAnimation, Widget flyout) {
+          Widget transition(
+            BuildContext context,
+            Animation<double> animation,
+            Animation<double> secondaryAnimation,
+            Widget flyout,
+          ) {
+            final curved = reduceMotion
+                ? const AlwaysStoppedAnimation<double>(1.0)
+                : animation.drive(CurveTween(curve: MiuixMotion.standard));
             return SlideTransition(
               position: Tween<Offset>(
                 begin: const Offset(0, -0.05),
                 end: const Offset(0, 0),
-              ).animate(animation),
+              ).animate(curved),
               child: flyout,
             );
           }
@@ -140,8 +147,11 @@ class FlyoutState extends State<Flyout> {
                   child: AnimatedBuilder(
                     animation: animation,
                     builder: (context, builder) {
+                      final opacity = reduceMotion
+                          ? 1.0
+                          : MiuixMotion.standard.transform(animation.value);
                       return ColoredBox(
-                        color: Colors.black.toOpacity(0.3 * animation.value),
+                        color: Colors.black.toOpacity(0.3 * opacity),
                       );
                     },
                   ),
@@ -153,23 +163,30 @@ class FlyoutState extends State<Flyout> {
                 top: top,
                 bottom: 0,
                 child: transition(
-                    context,
-                    animation,
-                    secondaryAnimation,
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: widget.flyoutBuilder(context),
-                    )),
-              )
+                  context,
+                  animation,
+                  secondaryAnimation,
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: widget.flyoutBuilder(context),
+                  ),
+                ),
+              ),
             ],
           );
-        }));
+        },
+      ),
+    );
   }
 }
 
 class FlyoutContent extends StatelessWidget {
-  const FlyoutContent(
-      {super.key, required this.title, required this.actions, this.content});
+  const FlyoutContent({
+    super.key,
+    required this.title,
+    required this.actions,
+    this.content,
+  });
 
   final String title;
 
@@ -187,9 +204,7 @@ class FlyoutContent extends StatelessWidget {
           type: MaterialType.card,
           color: context.colorScheme.surface.toOpacity(0.82),
           child: Container(
-            constraints: const BoxConstraints(
-              minWidth: minFlyoutWidth,
-            ),
+            constraints: const BoxConstraints(minWidth: minFlyoutWidth),
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
@@ -201,13 +216,15 @@ class FlyoutContent extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16)),
-                if (content != null) content!,
-                const SizedBox(
-                  height: 12,
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
+                if (content != null) content!,
+                const SizedBox(height: 12),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.end,

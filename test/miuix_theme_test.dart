@@ -93,6 +93,7 @@ void main() {
   });
 
   setUp(() {
+    MiuixGradientBarDefaults.debugForceFallback = true;
     appdata.settings['language'] = 'en-US';
     appdata.settings['theme_mode'] = 'light';
     appdata.settings['color'] = 'blue';
@@ -102,6 +103,7 @@ void main() {
   });
 
   tearDown(() {
+    MiuixGradientBarDefaults.debugForceFallback = false;
     appdata.settings[kSystemStyleKey] = 'material';
   });
 
@@ -452,7 +454,7 @@ void main() {
           find.descendant(of: backdrop, matching: find.byType(BackdropFilter)),
         )
         .toList();
-    expect(filters.length, greaterThanOrEqualTo(2));
+    expect(filters.length, 1);
     expect(
       filters.first.filter,
       ui.ImageFilter.blur(
@@ -463,10 +465,9 @@ void main() {
     );
     expect(
       find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
-      findsNothing,
+      findsOneWidget,
     );
     expect(MiuixGradientBarDefaults.blurHold, .55);
-    expect(MiuixGradientBarDefaults.blurFadeBands, greaterThan(1));
     final tint =
         tester
                 .widget<DecoratedBox>(
