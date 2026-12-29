@@ -21,6 +21,30 @@ const double _kCategoriesTabBarHeight = 48;
 double _categoriesContentTopInset(BuildContext context) =>
     MediaQuery.paddingOf(context).top + _kCategoriesTabBarHeight;
 
+/// Moves the overlaid pill row up with the shared rolling header's collapse
+/// progress in the same frame as the drag, keeping its layout slot intact
+/// while the content below scrolls under it and the shared blur band.
+///
+/// Plain Miuix without the overlay header and MaterialDesign keep the static
+/// in-column layout untouched.
+Widget _categoriesCollapsingTabBar(BuildContext context, Widget tabBar) {
+  final collapse = MiuixRollingHeaderScope.collapseOf(context);
+  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
+    return tabBar;
+  }
+  return AnimatedBuilder(
+    animation: collapse,
+    child: tabBar,
+    builder: (context, child) {
+      final t = collapse.value.clamp(0.0, 1.0).toDouble();
+      return Transform.translate(
+        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
+        child: child,
+      );
+    },
+  );
+}
+
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
 
@@ -188,10 +212,13 @@ class _CategoriesPageState extends State<CategoriesPage>
             top: 0,
             left: 0,
             right: 0,
-            child: Material(
-              type: MaterialType.transparency,
-              child: bar,
-            ).paddingTop(context.padding.top),
+            child: _categoriesCollapsingTabBar(
+              context,
+              Material(
+                type: MaterialType.transparency,
+                child: bar,
+              ).paddingTop(context.padding.top),
+            ),
           ),
         ],
       ),
@@ -269,16 +296,18 @@ class _CategoryPage extends StatelessWidget {
         children.add(buildTags(part.categories));
       }
     }
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(
-        top: isMiuixStyle ? _categoriesContentTopInset(context) : 0,
-        bottom: isMiuixStyle && isUnderMiuixOverlayHeader(context)
-            ? context.padding.bottom
-            : 0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
+    return MiuixRollingHeaderScrollListener(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          top: isMiuixStyle ? _categoriesContentTopInset(context) : 0,
+          bottom: isMiuixStyle && isUnderMiuixOverlayHeader(context)
+              ? context.padding.bottom
+              : 0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
       ),
     );
   }

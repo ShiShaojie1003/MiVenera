@@ -168,8 +168,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     // Read the actual app theme without starting application initialization.
-    final dynamic themeFactory = const MyApp().createState();
-    final ThemeData theme = themeFactory.getTheme(
+    final ThemeData theme = getTheme(
       Colors.purple,
       null,
       null,

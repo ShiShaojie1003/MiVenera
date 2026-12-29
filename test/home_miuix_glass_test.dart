@@ -163,12 +163,16 @@ void main() {
     await tester.tap(finder);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    // Glass circle buttons play their press shrink before invoking onPressed.
+    await tester.pump();
   }
 
   Future<void> openMoreMenu(WidgetTester tester) async {
     await tester.tap(find.byTooltip('More'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    // The menu route is pushed once the press shrink has completed.
+    await tester.pump();
   }
 
   /// Picks an entry from an open glass menu and waits for both the closing
@@ -205,7 +209,7 @@ void main() {
       .first;
 
   testWidgets(
-    'Miuix home keeps the centered title and glass buttons without search bar or filter chips',
+    'Miuix home keeps the left-aligned rolling title and glass buttons without search bar or filter chips',
     (tester) async {
       await pumpMainPage(tester);
 
@@ -238,15 +242,19 @@ void main() {
       );
       expect(title, findsWidgets);
       final titleRect = tester.getRect(title.first);
-      expect(titleRect.center.dx, closeTo(195, 1));
-      expect(titleRect.top, greaterThanOrEqualTo(0));
-      expect(titleRect.bottom, lessThanOrEqualTo(56));
+      expect(titleRect.left, closeTo(24, 1.5));
+      expect(titleRect.top, greaterThanOrEqualTo(56));
+      expect(titleRect.bottom, lessThanOrEqualTo(112));
 
-      // Content starts right below the 56dp title band instead of reserving
-      // the old 112dp search/filter header.
+      // The action row sits above the title band; content starts below both.
+      expect(tester.getRect(search).top, lessThan(56));
+      expect(
+        tester.getRect(more).top,
+        closeTo(tester.getRect(search).top, 0.01),
+      );
       final historySection = find.byKey(const Key('home-history-section'));
       expect(historySection, findsOneWidget);
-      expect(tester.getRect(historySection).top, closeTo(56, 0.01));
+      expect(tester.getRect(historySection).top, closeTo(112, 0.01));
 
       // All visible sections render by default.
       expect(find.byKey(const ValueKey('history')), findsOneWidget);

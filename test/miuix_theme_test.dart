@@ -303,8 +303,10 @@ void main() {
     // scrollable item starts below the gradient-blur top bar.
     expect(
       MediaQuery.paddingOf(pageContext).top,
-      MiuixGradientBarDefaults.barHeight,
-      reason: 'content MediaQuery must reserve the top bar footprint',
+      MiuixGradientBarDefaults.barHeight +
+          MiuixRollingHeaderDefaults.titleExtent,
+      reason:
+          'content MediaQuery must reserve the action row and rolling-title band',
     );
 
     // Scrollable pages must be told to keep their last item above the floating
@@ -339,7 +341,8 @@ void main() {
       MediaQuery.paddingOf(
         tester.element(find.byKey(const ValueKey('page-1'))),
       ).top,
-      MiuixGradientBarDefaults.barHeight,
+      MiuixGradientBarDefaults.barHeight +
+          MiuixRollingHeaderDefaults.titleExtent,
     );
     expect(tester.takeException(), isNull);
   });
@@ -401,23 +404,29 @@ void main() {
     await tester.pumpAndSettle();
 
     const barHeight = MiuixGradientBarDefaults.barHeight;
+    const titleExtent = MiuixRollingHeaderDefaults.titleExtent;
     const overhang = MiuixGradientBarDefaults.overhang;
     final topBar = find.byType(MiuixGradientTopBar);
     expect(topBar, findsOneWidget);
     final topBarRect = tester.getRect(topBar);
-    // The band starts at the very top: status bar + bar row + fade overhang.
+    // The band starts at the very top: status bar + action row + title band +
+    // fade overhang.
     expect(topBarRect.top, 0);
     expect(topBarRect.left, 0);
     expect(topBarRect.right, 400);
-    expect(topBarRect.height, closeTo(24 + barHeight + overhang, 0.5));
+    expect(
+      topBarRect.height,
+      closeTo(24 + barHeight + titleExtent + overhang, 0.5),
+    );
 
-    // Title and actions stay clear, vertically centered in the bar row below
-    // the status bar.
+    // Title and actions stay clear: the actions sit in the row below the status
+    // bar while the expanded title is left-aligned in the title band below it.
     final title = find.descendant(of: topBar, matching: find.text('Home'));
     expect(title, findsOneWidget);
     final titleRect = tester.getRect(title);
-    expect(titleRect.top, greaterThanOrEqualTo(24));
-    expect(titleRect.center.dy, closeTo(24 + barHeight / 2, 2));
+    expect(titleRect.top, greaterThanOrEqualTo(24 + barHeight));
+    expect(titleRect.center.dy, closeTo(24 + barHeight + titleExtent / 2, 2));
+    expect(titleRect.left, closeTo(24, 1.5));
     expect(
       find.descendant(of: topBar, matching: find.byIcon(Icons.search)),
       findsOneWidget,
@@ -432,7 +441,7 @@ void main() {
       MediaQuery.paddingOf(
         tester.element(find.byKey(const ValueKey('page-0'))),
       ).top,
-      closeTo(24 + barHeight, 0.5),
+      closeTo(24 + barHeight + titleExtent, 0.5),
     );
 
     final backdrop = find.byType(MiuixGradientBarBackdrop);

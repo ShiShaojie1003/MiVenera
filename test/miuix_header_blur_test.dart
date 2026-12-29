@@ -176,8 +176,8 @@ void _expectGradientBand(
 List<Rect> _titlesBehindPills(
   WidgetTester tester, {
   required List<String> titles,
-  double pillsTop = 56,
-  double pillsBottom = 104,
+  double pillsTop = 112,
+  double pillsBottom = 160,
 }) {
   final result = <Rect>[];
   for (final title in titles) {
@@ -259,10 +259,10 @@ void main() {
 
         final tabBar = find.byType(AppTabBar);
         expect(tabBar, findsOneWidget);
-        expect(tester.getRect(tabBar).top, 56);
+        expect(tester.getRect(tabBar).top, 112);
         expect(tester.getSize(tabBar).height, 48);
 
-        _expectGradientBand(tester, pillsBottom: 104, expectedExtent: 56 + 52);
+        _expectGradientBand(tester, pillsBottom: 160, expectedExtent: 112 + 52);
 
         // The active tab's scroll view spans the whole pane: there is no
         // clipping boundary at the bottom of the title or pill row.
@@ -275,7 +275,7 @@ void main() {
         // At rest the first section starts below the pills.
         expect(
           tester.getTopLeft(find.text('Explore Section 0')).dy,
-          greaterThanOrEqualTo(104),
+          greaterThanOrEqualTo(160),
         );
         expect(
           _titlesBehindPills(tester, titles: titles),
@@ -284,7 +284,8 @@ void main() {
         );
 
         // Scrolling moves section titles underneath the pill row and the
-        // shared blur band while the pills stay pinned in place.
+        // shared blur band; the capsule row rises 56dp with the collapsed
+        // header, and the blur band shrinks by the same amount.
         await tester.drag(scrollView, const Offset(0, -200));
         await tester.pump();
         expect(tester.takeException(), isNull);
@@ -294,14 +295,29 @@ void main() {
               .first,
         );
         expect(scrollable.position.pixels, greaterThan(100));
+        final collapsedTabBar = tester.getRect(tabBar);
         expect(
-          _titlesBehindPills(tester, titles: titles),
+          collapsedTabBar.top,
+          closeTo(MiuixGradientBarDefaults.barHeight, 0.01),
+        );
+        expect(collapsedTabBar.bottom, closeTo(56 + 48, 0.01));
+        _expectGradientBand(
+          tester,
+          pillsBottom: collapsedTabBar.bottom,
+          expectedExtent: MiuixGradientBarDefaults.barHeight + 52,
+        );
+        expect(
+          _titlesBehindPills(
+            tester,
+            titles: titles,
+            pillsTop: collapsedTabBar.top,
+            pillsBottom: collapsedTabBar.bottom,
+          ),
           isNotEmpty,
           reason:
               'scrolled section titles must be rendered behind the pill row '
               'inside the shared gradient band',
         );
-        expect(tester.getRect(tabBar).top, 56);
       },
     );
 
@@ -355,10 +371,10 @@ void main() {
           matching: find.byType(AppTabBar),
         );
         expect(tabBar, findsOneWidget);
-        expect(tester.getRect(tabBar).top, 56);
+        expect(tester.getRect(tabBar).top, 112);
         expect(tester.getSize(tabBar).height, 48);
 
-        _expectGradientBand(tester, pillsBottom: 104, expectedExtent: 56 + 52);
+        _expectGradientBand(tester, pillsBottom: 160, expectedExtent: 112 + 52);
 
         // The tab pages fill the pane behind the overlaid pill row.
         final tabBarView = find.descendant(
@@ -380,7 +396,7 @@ void main() {
         final titles = [for (var p = 0; p < 12; p++) 'Blur Section $p'];
         expect(
           tester.getTopLeft(find.text('Blur Section 0')).dy,
-          greaterThanOrEqualTo(104),
+          greaterThanOrEqualTo(160),
         );
         expect(
           _titlesBehindPills(tester, titles: titles),
@@ -391,12 +407,28 @@ void main() {
         await tester.drag(verticalScroll, const Offset(0, -200));
         await tester.pump();
         expect(tester.takeException(), isNull);
+        final collapsedTabBar = tester.getRect(tabBar);
         expect(
-          tester.getTopLeft(find.text('Blur Section 0')).dy,
-          lessThan(104 - 80),
+          collapsedTabBar.top,
+          closeTo(MiuixGradientBarDefaults.barHeight, 0.01),
+        );
+        expect(collapsedTabBar.bottom, closeTo(56 + 48, 0.01));
+        _expectGradientBand(
+          tester,
+          pillsBottom: collapsedTabBar.bottom,
+          expectedExtent: MiuixGradientBarDefaults.barHeight + 52,
         );
         expect(
-          _titlesBehindPills(tester, titles: titles),
+          tester.getTopLeft(find.text('Blur Section 0')).dy,
+          lessThan(160 - 80),
+        );
+        expect(
+          _titlesBehindPills(
+            tester,
+            titles: titles,
+            pillsTop: collapsedTabBar.top,
+            pillsBottom: collapsedTabBar.bottom,
+          ),
           isNotEmpty,
           reason:
               'scrolled category sections must be rendered behind the pill '
@@ -404,7 +436,6 @@ void main() {
         );
         // Tags below the band are still reachable and unchanged.
         expect(find.text('Tag 2 A'), findsOneWidget);
-        expect(tester.getRect(tabBar).top, 56);
       },
     );
   }

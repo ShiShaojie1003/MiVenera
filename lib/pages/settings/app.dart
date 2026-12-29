@@ -251,23 +251,7 @@ class _AppSettingsState extends State<AppSettings> {
                 common: true,
                 icon: Icons.color_lens,
                 children: [
-                  SelectSetting(
-                    title: "Theme Color".tl,
-                    settingKey: "color",
-                    optionTranslation: {
-                      "system": "System".tl,
-                      "red": "Red".tl,
-                      "pink": "Pink".tl,
-                      "purple": "Purple".tl,
-                      "green": "Green".tl,
-                      "orange": "Orange".tl,
-                      "blue": "Blue".tl,
-                    },
-                    onChanged: () async {
-                      await App.init();
-                      App.forceRebuild();
-                    },
-                  ),
+                  const ThemeColorSetting(),
                   SelectSetting(
                     title: "Language".tl,
                     settingKey: "language",
@@ -285,6 +269,7 @@ class _AppSettingsState extends State<AppSettings> {
                     title: "Holiday effects".tl,
                     settingKey: "holidayEffects",
                   ),
+                  const CustomFontSetting(),
                 ],
               ),
               _SettingsSection(

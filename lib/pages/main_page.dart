@@ -184,44 +184,42 @@ class _MainPageState extends State<MainPage> {
               onTap: _homeController.openHolidayCard,
             ),
         ],
-        // In Miuix the favorites page puts its own folder actions in the
-        // trailing glass button of the filter row. Keep the shared toolbar to
-        // a single overflow button there instead of showing a second one.
-        if (!(isMiuixStyle && index == MainPage.favoritesIndex)) ...[
-          PaneActionEntry(
-            icon: Icons.style_outlined,
-            label: 'Draw a comic'.tl,
-            miuixOverflow: true,
-            onTap: () async {
-              final comic = await showRandomComicDrawDialog(context);
-              if (!mounted || comic == null) return;
-              to(
-                () => ComicPage(
-                  id: comic.id,
-                  sourceKey: comic.sourceKey,
-                  cover: comic.cover,
-                  title: comic.title,
-                ),
-              );
-            },
-          ),
-          PaneActionEntry(
-            icon: Icons.assignment_outlined,
-            label: "Tasks".tl,
-            miuixOverflow: true,
-            onTap: () {
-              to(() => const TasksPage(), preventDuplicate: true);
-            },
-          ),
-          PaneActionEntry(
-            icon: Icons.settings,
-            label: "Settings".tl,
-            miuixOverflow: true,
-            onTap: () {
-              to(() => const SettingsPage(), preventDuplicate: true);
-            },
-          ),
-        ],
+        // The favorites page contributes its folder actions to this shared
+        // overflow menu, so every main tab keeps the same single More button
+        // beside Search.
+        PaneActionEntry(
+          icon: Icons.style_outlined,
+          label: 'Draw a comic'.tl,
+          miuixOverflow: true,
+          onTap: () async {
+            final comic = await showRandomComicDrawDialog(context);
+            if (!mounted || comic == null) return;
+            to(
+              () => ComicPage(
+                id: comic.id,
+                sourceKey: comic.sourceKey,
+                cover: comic.cover,
+                title: comic.title,
+              ),
+            );
+          },
+        ),
+        PaneActionEntry(
+          icon: Icons.assignment_outlined,
+          label: "Tasks".tl,
+          miuixOverflow: true,
+          onTap: () {
+            to(() => const TasksPage(), preventDuplicate: true);
+          },
+        ),
+        PaneActionEntry(
+          icon: Icons.settings,
+          label: "Settings".tl,
+          miuixOverflow: true,
+          onTap: () {
+            to(() => const SettingsPage(), preventDuplicate: true);
+          },
+        ),
       ],
       pageBuilder: _buildPage,
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart' as fm;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -448,8 +449,8 @@ void main() {
           find.descendant(of: tabBar, matching: find.text('Glass Explore B')),
           findsOneWidget,
         );
-        // No second title bar: the page starts with its tab chips, aligned
-        // with the shared blurred header (status bar inset + 56px title row).
+        // No second title bar: the page starts with its tab chips below the
+        // shared blurred header's action row and rolling-title band.
         expect(
           find.descendant(
             of: find.byType(ExplorePage),
@@ -457,7 +458,7 @@ void main() {
           ),
           findsNothing,
         );
-        expect(tester.getTopLeft(tabBar).dy, 56);
+        expect(tester.getTopLeft(tabBar).dy, 112);
         expect(tester.getSize(tabBar).height, 48);
 
         final selector = find.descendant(
@@ -506,8 +507,73 @@ void main() {
         matching: find.byType(AppGlassSurface),
       );
       expect(surface, findsOneWidget);
-      // The empty state sits below the shared title row + 52px tab band.
-      expect(tester.getTopLeft(surface).dy, greaterThan(56 + 52));
+      // The empty state sits below the shared header + 52px tab band.
+      expect(tester.getTopLeft(surface).dy, greaterThan(112 + 52));
+    });
+
+    testWidgets('loadPage comics collapse the rolling title while scrolling', (
+      tester,
+    ) async {
+      const key = 'browse_miuix_explore_load_page';
+      final source = _fixtureSource(
+        key: key,
+        name: 'Paged Glass Source',
+        explorePages: [
+          ExplorePageData(
+            'Paged Explore',
+            ExplorePageType.multiPageComicList,
+            (page) async => Res([
+              for (var i = 0; i < 24; i++)
+                Comic(
+                  'Paged Comic $page-$i',
+                  '',
+                  'paged-$page-$i',
+                  null,
+                  null,
+                  '',
+                  key,
+                  null,
+                  null,
+                ),
+            ]),
+            null,
+            null,
+            null,
+          ),
+        ],
+      );
+      ComicSourceManager().add(source);
+      addTearDown(() => ComicSourceManager().remove(key));
+      appdata.settings['explore_pages'] = ['Paged Explore'];
+
+      await _pumpNaviPane(tester, page: const ExplorePage());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.byType(ComicList),
+          matching: find.byType(MiuixRollingHeaderScrollListener),
+        ),
+        findsOneWidget,
+      );
+
+      Rect titleRect() => tester.getRect(
+        find.descendant(
+          of: find.byType(MiuixGradientTopBar),
+          matching: find.text('Browse'),
+        ),
+      );
+
+      final expanded = titleRect();
+      expect(expanded.center.dx, lessThan(195));
+      expect(expanded.center.dy, closeTo(84, 2));
+
+      await tester.drag(find.byType(ComicList), const Offset(0, -220));
+      await tester.pumpAndSettle();
+      final collapsed = titleRect();
+      expect(collapsed.center.dx, closeTo(195, 2));
+      expect(collapsed.center.dy, closeTo(28, 2));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('MaterialDesign keeps the FloatingActionButton', (
@@ -622,7 +688,7 @@ void main() {
           matching: find.byType(AppTabBar),
         );
         expect(tabBar, findsOneWidget);
-        expect(tester.getTopLeft(tabBar).dy, 56);
+        expect(tester.getTopLeft(tabBar).dy, 112);
         expect(tester.getSize(tabBar).height, 48);
         expect(
           find.descendant(of: tabBar, matching: find.text('Glass Category')),
@@ -741,7 +807,7 @@ void main() {
           findsNothing,
         );
         // The empty state starts below the shared title row + 52px tab band.
-        expect(tester.getTopLeft(empty).dy, greaterThanOrEqualTo(56 + 52 + 8));
+        expect(tester.getTopLeft(empty).dy, greaterThanOrEqualTo(112 + 52 + 8));
       },
     );
   });

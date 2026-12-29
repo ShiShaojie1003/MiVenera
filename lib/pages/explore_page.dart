@@ -64,6 +64,32 @@ Widget _exploreTopInsetSliver(BuildContext context) {
   );
 }
 
+/// Moves the overlaid pill row up with the shared rolling header's collapse
+/// progress in the same frame as the drag. Only the scroll view's own top
+/// inset is reserved by [_exploreTopInsetSliver], so the content top stays
+/// glued to the bottom of the pills while they travel and then keeps scrolling
+/// underneath them and the shared blur band.
+///
+/// Plain Miuix without the overlay header and MaterialDesign keep the static
+/// in-column layout untouched.
+Widget _exploreCollapsingTabBar(BuildContext context, Widget tabBar) {
+  final collapse = MiuixRollingHeaderScope.collapseOf(context);
+  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
+    return tabBar;
+  }
+  return AnimatedBuilder(
+    animation: collapse,
+    child: tabBar,
+    builder: (context, child) {
+      final t = collapse.value.clamp(0.0, 1.0).toDouble();
+      return Transform.translate(
+        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
+        child: child,
+      );
+    },
+  );
+}
+
 class _ExplorePageState extends State<ExplorePage>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin<ExplorePage> {
   late TabController controller;
@@ -98,7 +124,10 @@ class _ExplorePageState extends State<ExplorePage>
   }
 
   void onNaviItemTapped(int index) {
-    if (index == 2) {
+    // Only scroll an already visible Explore page back to top. When the pane
+    // switches to Explore from another tab, keep the scroll offset so the
+    // collapsed header/capsule row is shown in place on the first frame.
+    if (index == 2 && naviPane?.currentPage == 2) {
       int page = controller.index;
       String currentPageId = pages[page];
       GlobalState.find<_SingleExplorePageState>(currentPageId).toTop();
@@ -356,7 +385,12 @@ class _ExplorePageState extends State<ExplorePage>
     return Stack(
       children: [
         Positioned.fill(child: tabView),
-        Positioned(top: 0, left: 0, right: 0, child: tabBar),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _exploreCollapsingTabBar(context, tabBar),
+        ),
         fab,
       ],
     );
@@ -432,19 +466,21 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
         },
       );
     } else if (data.loadPage != null || data.loadNext != null) {
-      return ComicList(
-        enablePageStorage: true,
-        loadPage: data.loadPage,
-        loadNext: data.loadNext,
-        key: const PageStorageKey("comic_list"),
-        controller: scrollController,
-        leadingSliver: isMiuixStyle ? _exploreTopInsetSliver(context) : null,
-        scrollbarTopPadding: isMiuixStyle
-            ? _exploreContentTopInset(context)
-            : 0,
-        refreshHandlerCallback: (c) {
-          refreshHandler = c;
-        },
+      return MiuixRollingHeaderScrollListener(
+        child: ComicList(
+          enablePageStorage: true,
+          loadPage: data.loadPage,
+          loadNext: data.loadNext,
+          key: const PageStorageKey("comic_list"),
+          controller: scrollController,
+          leadingSliver: isMiuixStyle ? _exploreTopInsetSliver(context) : null,
+          scrollbarTopPadding: isMiuixStyle
+              ? _exploreContentTopInset(context)
+              : 0,
+          refreshHandlerCallback: (c) {
+            refreshHandler = c;
+          },
+        ),
       );
     } else if (data.loadMixed != null) {
       return _MixedExplorePage(
@@ -538,14 +574,18 @@ class _MixedExplorePageState
 
   @override
   Widget buildContent(BuildContext context, List<Object> data) {
-    return SmoothCustomScrollView(
-      controller: widget.controller,
-      scrollbarTopPadding: isMiuixStyle ? _exploreContentTopInset(context) : 0,
-      slivers: [
-        if (isMiuixStyle) _exploreTopInsetSliver(context),
-        ...buildSlivers(context, data),
-        const SliverListLoadingIndicator(),
-      ],
+    return MiuixRollingHeaderScrollListener(
+      child: SmoothCustomScrollView(
+        controller: widget.controller,
+        scrollbarTopPadding: isMiuixStyle
+            ? _exploreContentTopInset(context)
+            : 0,
+        slivers: [
+          if (isMiuixStyle) _exploreTopInsetSliver(context),
+          ...buildSlivers(context, data),
+          const SliverListLoadingIndicator(),
+        ],
+      ),
     );
   }
 
@@ -780,14 +820,18 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
   }
 
   Widget buildPage() {
-    return SmoothCustomScrollView(
-      key: const PageStorageKey('scroll'),
-      controller: widget.controller,
-      scrollbarTopPadding: isMiuixStyle ? _exploreContentTopInset(context) : 0,
-      slivers: [
-        if (isMiuixStyle) _exploreTopInsetSliver(context),
-        ..._buildPage(context),
-      ],
+    return MiuixRollingHeaderScrollListener(
+      child: SmoothCustomScrollView(
+        key: const PageStorageKey('scroll'),
+        controller: widget.controller,
+        scrollbarTopPadding: isMiuixStyle
+            ? _exploreContentTopInset(context)
+            : 0,
+        slivers: [
+          if (isMiuixStyle) _exploreTopInsetSliver(context),
+          ..._buildPage(context),
+        ],
+      ),
     );
   }
 

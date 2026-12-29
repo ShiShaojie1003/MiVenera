@@ -54,6 +54,14 @@ void main() {
     );
   });
 
+  test('appearance customization settings stay in the appearance category', () {
+    const keys = ['customThemeColor', 'customFontPath', 'customFontName'];
+    for (final key in keys) {
+      expect(_cat('appearance').keys, contains(key));
+      expect(Appdata.syncDisabledFields(const ['@appearance']), contains(key));
+    }
+  });
+
   test('pre-token selections upgrade to the whole category', () {
     const legacy = 'color, theme_mode, comicDisplayMode, comicTileScale';
     final selection = SyncSkipSelection.parse(legacy);

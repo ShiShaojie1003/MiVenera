@@ -2376,7 +2376,17 @@
     "Failed to save GitHub access token": "保存 GitHub 访问令牌失败",
     "Required to check for updates in the private repository. The token is stored only on this device and is never synced.": "检查私有仓库的更新时需要填写。令牌仅保存在本设备上，不会同步。",
     "This repository is private. Add a GitHub access token in Settings → About & help → Version and updates to check for updates.": "此仓库为私有仓库。请在「设置 → 关于与帮助 → 版本与更新」中添加 GitHub 访问令牌后检查更新。",
-    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身份验证失败。请检查访问令牌是否有效且有权访问此仓库。"
+    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身份验证失败。请检查访问令牌是否有效且有权访问此仓库。",
+    "Yellow": "黄色",
+    "Cyan": "青色",
+    "Custom Font": "自定义字体",
+    "Default font": "默认字体",
+    "Custom theme color": "自定义主题色",
+    "Drag to pick a color. Release to apply.": "拖动色盘选择颜色，松手后应用",
+    "Invalid font file": "无效的字体文件",
+    "Failed to apply font": "字体应用失败",
+    "Font applied": "字体已应用",
+    "Restored default font": "已恢复默认字体"
   },
   "zh_TW": {
     "Portable mode": "可攜模式",
@@ -4755,6 +4765,16 @@
     "Failed to save GitHub access token": "儲存 GitHub 存取權杖失敗",
     "Required to check for updates in the private repository. The token is stored only on this device and is never synced.": "檢查私人儲存庫的更新時需要填寫。權杖僅儲存在本裝置上，不會同步。",
     "This repository is private. Add a GitHub access token in Settings → About & help → Version and updates to check for updates.": "此儲存庫為私人儲存庫。請在「設定 → 關於與說明 → 版本與更新」中新增 GitHub 存取權杖後檢查更新。",
-    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身分驗證失敗。請檢查存取權杖是否有效且有權存取此儲存庫。"
+    "GitHub authentication failed. Check that your access token is valid and has access to this repository.": "GitHub 身分驗證失敗。請檢查存取權杖是否有效且有權存取此儲存庫。",
+    "Yellow": "黃色",
+    "Cyan": "青色",
+    "Custom Font": "自訂字型",
+    "Default font": "預設字型",
+    "Custom theme color": "自訂主題色",
+    "Drag to pick a color. Release to apply.": "拖動色盤選擇顏色，鬆手後套用",
+    "Invalid font file": "無效的字型檔案",
+    "Failed to apply font": "字型套用失敗",
+    "Font applied": "字型已套用",
+    "Restored default font": "已恢復預設字型"
   }
 }

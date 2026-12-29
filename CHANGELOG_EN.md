@@ -4,6 +4,37 @@
 
 [中文](CHANGELOG.md) | English
 
+## [v3.2.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.2.3) - 2026-12-28
+
+### Changed
+- Glass circle buttons now shrink on press, then their menus grow continuously from the button's position and size with a staggered row reveal. Closing follows the same path back.
+- Filter pills and tab rows on Favorites, Explore, and Categories rise together with the collapsing title and stay tucked between it and the shared gradient blur band.
+- The gradient band now shrinks smoothly as the title collapses. Switching bottom tabs keeps each page's scroll position and collapsed title state without replaying the title animation.
+- Reduced motion still responds immediately, and keyboard or focus activation now triggers glass circle button actions.
+
+### Fixed
+- Fixed page titles on Home, Favorites, Explore, and Categories being truncated to an ellipsis or partly clipped on some Android devices. Titles now render in full using the effective font style, then shrink continuously into the center between the top buttons while scrolling.
+- Fixed filter pills and tabs on Favorites, Explore, and Categories staying in place while scrolling and leaving an empty gap below the title.
+
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/releases
+
+## [v3.2.2](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.2.2) - 2026-12-28
+
+### Added
+- Appearance & layout now supports a custom font: pick a TTF/OTF file, confirm to copy it into app storage and apply it across the UI, and keep it after restarting. The default font can be restored at any time.
+- Theme color now includes a Custom option with a color field and hue slider. Release to save and apply the new primary color immediately; it adapts to light and dark themes.
+
+### Changed
+- Home, Favorites, Explore, and Categories share a new top layout: Search and More live in glass capsules at the top right, with a larger left-aligned title below. Scrolling shrinks the title and moves it centered between the top buttons while filter pills and tabs stay below it.
+- Selected filter pills and tabs on Favorites, Explore, and Categories now follow the theme primary color, including custom colors, matching Home.
+- The top-right More glass menu now anchors below its trigger and expands from the inside out instead of sliding in from elsewhere at the top of the page.
+
+### Fixed
+- Corrected parsing order for decimal custom colors so 6-digit and 8-digit values are no longer mistaken for hexadecimal colors.
+- Restoring a custom font at startup now loads only files inside the app font directory, and falls back to the default font when a file is invalid or missing.
+
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/releases
+
 ## [v3.2.1](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.2.1) - 2026-12-28
 
 ### Changed

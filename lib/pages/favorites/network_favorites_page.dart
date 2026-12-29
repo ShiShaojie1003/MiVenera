@@ -131,73 +131,82 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
         },
       ),
     ];
+    if (miuix) {
+      // The page's own actions live in the shared More menu of the top bar.
+      MiuixRollingHeaderScope.registerOverflowEntries(context, [
+        ...entries,
+        _miuixFoldersMenuEntry(favPage),
+      ]);
+    }
 
-    return ComicList(
-      key: comicListKey,
-      scrollbarTopPadding: context.padding.top + 56,
-      leadingSliver: miuix
-          ? _miuixFavoritesBarSliver(
-              context,
-              favPage: favPage,
-              actions: [_miuixFavoritesMoreButton(context, entries)],
-            )
-          : SliverAppbar(
-              style: context.width < changePoint
-                  ? AppbarStyle.shadow
-                  : AppbarStyle.blur,
-              leading: favPage.folderButton(context),
-              title: GestureDetector(
-                onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-                child: Text(widget.data.title),
-              ),
-              actions: [
-                Tooltip(
-                  message: "Refresh".tl,
-                  child: IconButton(
-                    icon: const Icon(Icons.refresh),
-                    onPressed: refresh,
-                  ),
+    return MiuixRollingHeaderScrollListener(
+      child: ComicList(
+        key: comicListKey,
+        scrollbarTopPadding: context.padding.top + 56,
+        leadingSliver: miuix
+            ? _miuixFavoritesBarSliver(context, favPage: favPage)
+            : SliverAppbar(
+                style: context.width < changePoint
+                    ? AppbarStyle.shadow
+                    : AppbarStyle.blur,
+                leading: favPage.folderButton(context),
+                title: GestureDetector(
+                  onTap: _FavoritesLayout.isDocked(context)
+                      ? null
+                      : showFolders,
+                  child: Text(widget.data.title),
                 ),
-                MenuButton(entries: entries),
-              ],
-            ),
-      errorLeading: miuix
-          ? _miuixFavoritesBarHost(context, favPage: favPage)
-          : Appbar(
-              leading: favPage.folderButton(context),
-              title: GestureDetector(
-                onTap: _FavoritesLayout.isDocked(context) ? null : showFolders,
-                child: Text(widget.data.title),
+                actions: [
+                  Tooltip(
+                    message: "Refresh".tl,
+                    child: IconButton(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: refresh,
+                    ),
+                  ),
+                  MenuButton(entries: entries),
+                ],
               ),
+        errorLeading: miuix
+            ? _miuixFavoritesBarHost(context, favPage: favPage)
+            : Appbar(
+                leading: favPage.folderButton(context),
+                title: GestureDetector(
+                  onTap: _FavoritesLayout.isDocked(context)
+                      ? null
+                      : showFolders,
+                  child: Text(widget.data.title),
+                ),
+              ),
+        loadPage: widget.data.loadComic == null
+            ? null
+            : (i) => widget.data.loadComic!(i),
+        loadNext: widget.data.loadNext == null
+            ? null
+            : (next) => widget.data.loadNext!(next),
+        menuBuilder: (comic) {
+          return [
+            MenuEntry(
+              action: MenuAction.remove,
+              destructive: true,
+              icon: Icons.delete_outline,
+              text: "Remove".tl,
+              onClick: () async {
+                var res = await _deleteComic(
+                  comic.id,
+                  null,
+                  comic.sourceKey,
+                  comic.favoriteId,
+                );
+                if (res) {
+                  comicListKey.currentState!.remove(comic);
+                }
+              },
             ),
-      loadPage: widget.data.loadComic == null
-          ? null
-          : (i) => widget.data.loadComic!(i),
-      loadNext: widget.data.loadNext == null
-          ? null
-          : (next) => widget.data.loadNext!(next),
-      menuBuilder: (comic) {
-        return [
-          MenuEntry(
-            action: MenuAction.remove,
-            destructive: true,
-            icon: Icons.delete_outline,
-            text: "Remove".tl,
-            onClick: () async {
-              var res = await _deleteComic(
-                comic.id,
-                null,
-                comic.sourceKey,
-                comic.favoriteId,
-              );
-              if (res) {
-                comicListKey.currentState!.remove(comic);
-              }
-            },
-          ),
-        ];
-      },
-      enablePageStorage: true,
+          ];
+        },
+        enablePageStorage: true,
+      ),
     );
   }
 }
@@ -249,12 +258,13 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
   Widget build(BuildContext context) {
     final favPage = context.findAncestorStateOfType<_FavoritesPageState>()!;
     final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    if (miuix) {
+      MiuixRollingHeaderScope.registerOverflowEntries(context, [
+        _miuixFoldersMenuEntry(favPage),
+      ]);
+    }
     var sliverAppBar = miuix
-        ? _miuixFavoritesBarSliver(
-            context,
-            favPage: favPage,
-            actions: [_miuixFavoritesMoreButton(context, const [])],
-          )
+        ? _miuixFavoritesBarSliver(context, favPage: favPage)
         : SliverAppbar(
             style: context.width < changePoint
                 ? AppbarStyle.shadow
@@ -267,11 +277,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
           );
 
     var appBar = miuix
-        ? _miuixFavoritesBarHost(
-            context,
-            favPage: favPage,
-            actions: [_miuixFavoritesMoreButton(context, const [])],
-          )
+        ? _miuixFavoritesBarHost(context, favPage: favPage)
         : Appbar(
             leading: favPage.folderButton(context),
             title: GestureDetector(
@@ -311,24 +317,37 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
       if (widget.data.allFavoritesId != null) length++;
       final keys = folders!.keys.toList();
 
-      return SmoothCustomScrollView(
-        scrollbarTopPadding: context.padding.top + 56,
-        slivers: [
-          sliverAppBar,
-          SliverGridViewWithFixedItemHeight(
-            delegate: SliverChildBuilderDelegate(childCount: length, (
-              context,
-              i,
-            ) {
-              if (widget.data.allFavoritesId != null) {
-                if (i == 0) {
-                  return _FolderTile(
-                    name: "All".tl,
-                    onTap: () =>
-                        openFolder(widget.data.allFavoritesId!, "All".tl),
-                  );
+      return MiuixRollingHeaderScrollListener(
+        child: SmoothCustomScrollView(
+          scrollbarTopPadding: context.padding.top + 56,
+          slivers: [
+            sliverAppBar,
+            SliverGridViewWithFixedItemHeight(
+              delegate: SliverChildBuilderDelegate(childCount: length, (
+                context,
+                i,
+              ) {
+                if (widget.data.allFavoritesId != null) {
+                  if (i == 0) {
+                    return _FolderTile(
+                      name: "All".tl,
+                      onTap: () =>
+                          openFolder(widget.data.allFavoritesId!, "All".tl),
+                    );
+                  } else {
+                    i--;
+                    return _FolderTile(
+                      name: folders![keys[i]]!,
+                      onTap: () => openFolder(keys[i], folders![keys[i]]!),
+                      deleteFolder: widget.data.deleteFolder == null
+                          ? null
+                          : () => widget.data.deleteFolder!(keys[i]),
+                      updateState: () => setState(() {
+                        _loading = true;
+                      }),
+                    );
+                  }
                 } else {
-                  i--;
                   return _FolderTile(
                     name: folders![keys[i]]!,
                     onTap: () => openFolder(keys[i], folders![keys[i]]!),
@@ -340,54 +359,43 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
                     }),
                   );
                 }
-              } else {
-                return _FolderTile(
-                  name: folders![keys[i]]!,
-                  onTap: () => openFolder(keys[i], folders![keys[i]]!),
-                  deleteFolder: widget.data.deleteFolder == null
-                      ? null
-                      : () => widget.data.deleteFolder!(keys[i]),
-                  updateState: () => setState(() {
-                    _loading = true;
-                  }),
-                );
-              }
-            }),
-            maxCrossAxisExtent: 450,
-            itemHeight: 52,
-          ),
-          if (widget.data.addFolder != null)
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 60,
-                width: double.infinity,
-                child: Center(
-                  child: TextButton(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text("Create a folder".tl),
-                        const Icon(Icons.add, size: 18),
-                      ],
+              }),
+              maxCrossAxisExtent: 450,
+              itemHeight: 52,
+            ),
+            if (widget.data.addFolder != null)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 60,
+                  width: double.infinity,
+                  child: Center(
+                    child: TextButton(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text("Create a folder".tl),
+                          const Icon(Icons.add, size: 18),
+                        ],
+                      ),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (context) {
+                            return _CreateFolderDialog(
+                              widget.data,
+                              () => setState(() {
+                                _loading = true;
+                              }),
+                            );
+                          },
+                        );
+                      },
                     ),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) {
-                          return _CreateFolderDialog(
-                            widget.data,
-                            () => setState(() {
-                              _loading = true;
-                            }),
-                          );
-                        },
-                      );
-                    },
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     }
   }

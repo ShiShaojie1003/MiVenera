@@ -164,7 +164,12 @@ void main() {
     );
 
     await tester.tap(find.byType(AppGlassCircleButton));
-    await tester.pump(const Duration(milliseconds: 50));
+    // A tap plays the pressed-shrink before the callback fires.
+    await tester.pump();
+    await tester.pump(
+      AppGlassMenuMetrics.pressShrinkDuration +
+          const Duration(milliseconds: 10),
+    );
     expect(taps, 1);
     expect(longPresses, 0);
 
@@ -269,11 +274,15 @@ void main() {
         hasTapAction: true,
       ),
     );
-    // Light theme selection is an opaque dark chip with white text.
+    // Light theme selection uses the theme primary with contrasting onPrimary
+    // content, so the selected capsule follows the accent color setting.
+    final scheme = Theme.of(
+      tester.element(find.byType(AppGlassChip)),
+    ).colorScheme;
     var text = tester.widget<Text>(find.text('Completed'));
-    expect(text.style?.color, Colors.white);
+    expect(text.style?.color, scheme.onPrimary);
     var surface = tester.widget<AppGlassSurface>(find.byType(AppGlassSurface));
-    expect(surface.tint, const Color(0xFF1C1C1E));
+    expect(surface.tint, scheme.primary);
     expect(surface.tint?.a, 1.0);
 
     await tester.tap(chip);
@@ -293,7 +302,7 @@ void main() {
   });
 
   testWidgets(
-    'dark theme selected chip uses a light neutral pill with dark text',
+    'dark theme selected chip uses the theme primary with onPrimary text',
     (tester) async {
       await tester.pumpWidget(
         _app(
@@ -305,12 +314,16 @@ void main() {
           ),
         ),
       );
+      final scheme = Theme.of(
+        tester.element(find.byType(AppGlassChip)),
+      ).colorScheme;
       final text = tester.widget<Text>(find.text('Dark chip'));
-      expect(text.style?.color, const Color(0xFF1B1B1D));
+      expect(text.style?.color, scheme.onPrimary);
       final surface = tester.widget<AppGlassSurface>(
         find.byType(AppGlassSurface),
       );
-      expect(surface.tint, const Color(0xFFE5E5E5));
+      expect(surface.tint, scheme.primary);
+      expect(surface.tint, isNot(const Color(0xFFE5E5E5)));
       expect(tester.takeException(), isNull);
     },
   );
@@ -427,6 +440,64 @@ void main() {
     expect(find.text('Option 0'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'showAppGlassMenu shows a check and selected semantics for marked rows',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _app(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    showAppGlassMenu<String>(
+                      context: context,
+                      items: const [
+                        AppGlassMenuItem<String>(
+                          value: 'sort',
+                          label: 'Sort',
+                          icon: Icons.sort_rounded,
+                          selected: true,
+                        ),
+                        AppGlassMenuItem<String>(
+                          value: 'filter',
+                          label: 'Filter',
+                          icon: Icons.filter_alt_outlined,
+                        ),
+                      ],
+                    );
+                  },
+                  child: const Text('Open menu'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open menu'));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Sort')),
+        isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Filter')),
+        isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+      );
+
+      // Tapping a selected entry still returns its value.
+      await tester.tap(find.text('Sort'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sort'), findsNothing);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('menu returns immediately for an empty item list', (
     tester,

@@ -372,8 +372,9 @@ class Appdata with Init, ChangeNotifier {
             : 'custom';
       }
       searchHistory = List.from(json['searchHistory']);
-      if (!App.isBackgroundTask)
+      if (!App.isBackgroundTask) {
         await ComicCoverStore.pruneUnusedAtStartup(loadedSettings);
+      }
     } catch (e) {
       Log.error("Appdata", "Failed to load appdata", e);
       Log.info("Appdata", "Resetting appdata");
@@ -416,7 +417,11 @@ class Settings with ChangeNotifier {
   final _data = <String, dynamic>{
     'comicDisplayMode': 'detailed', // detailed, brief
     'comicTileScale': 1.00, // 0.75-1.25
-    'color': 'system', // red, pink, purple, green, orange, blue
+    'color':
+        'system', // system, red, pink, purple, green, orange, blue, yellow, cyan, custom
+    'customThemeColor': 0xFF2196F3, // ARGB int used when color == 'custom'
+    'customFontPath': '', // relative path under dataPath/custom_fonts
+    'customFontName': '', // original font file name shown in settings
     'theme_mode': 'system', // light, dark, system
     'systemStyle': 'miuix', // miuix (default), material, legacy 'default'
     'holidayEffects': true,

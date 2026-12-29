@@ -63,6 +63,113 @@ class _MiuixOverlayScope extends InheritedWidget {
 bool isUnderMiuixOverlayHeader(BuildContext context) =>
     _MiuixOverlayScope.of(context);
 
+/// Defaults for the rolling (collapsing) Miuix page title.
+///
+/// The shared header is an action row of [MiuixGradientBarDefaults.barHeight]
+/// followed by a title band of [titleExtent]. At rest the title is large and
+/// left-aligned inside that band; as the content scrolls up by
+/// [collapseDistance] it shrinks and travels to the centre of the action row,
+/// between the action buttons.
+abstract final class MiuixRollingHeaderDefaults {
+  /// Height of the title band below the action row.
+  static const double titleExtent = 56;
+
+  /// Scroll distance over which the title fully collapses.
+  static const double collapseDistance = titleExtent;
+
+  /// Font size of the expanded, left-aligned title.
+  static const double titleFontSize = 32;
+
+  /// Font size of the collapsed title in the action row.
+  static const double collapsedTitleFontSize = 22;
+}
+
+/// Exposes one page's rolling-header progress to the scrollables inside it.
+///
+/// Installed by the Miuix pane around every page layer, so each tab keeps its
+/// own collapse progress (and scroll offset) across tab switches and while it
+/// is offstage. Material layouts do not install a scope, which turns the
+/// scroll listener below into a no-op.
+class MiuixRollingHeaderScope extends InheritedWidget {
+  const MiuixRollingHeaderScope({
+    super.key,
+    required this.collapse,
+    required this.pageIndex,
+    required super.child,
+  });
+
+  /// Progress from 0 (expanded, at rest) to 1 (collapsed in the action row).
+  final ValueNotifier<double> collapse;
+
+  /// Index of the page in the hosting [NaviPane].
+  final int pageIndex;
+
+  static MiuixRollingHeaderScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MiuixRollingHeaderScope>();
+
+  static ValueNotifier<double>? collapseOf(BuildContext context) =>
+      maybeOf(context)?.collapse;
+
+  /// Publishes the page's overflow entries (for example favorite folder
+  /// actions) to the shared More menu of the hosting pane. Call from `build`;
+  /// pages outside a Miuix pane simply have their entries dropped.
+  static void registerOverflowEntries(
+    BuildContext context,
+    List<MenuEntry> entries,
+  ) {
+    final scope = context
+        .getInheritedWidgetOfExactType<MiuixRollingHeaderScope>();
+    final pane = context.findAncestorStateOfType<NaviPaneState>();
+    if (scope == null || pane == null) return;
+    pane.setMiuixPageActionEntries(scope.pageIndex, entries);
+  }
+
+  @override
+  bool updateShouldNotify(MiuixRollingHeaderScope oldWidget) =>
+      collapse != oldWidget.collapse || pageIndex != oldWidget.pageIndex;
+}
+
+/// Drives the nearest [MiuixRollingHeaderScope] from the vertical scroll
+/// offset of [child].
+///
+/// Only the outermost vertical scrollable counts: nested lists and horizontal
+/// rows report a larger notification depth and are ignored. Metrics
+/// notifications cover pages that are first laid out at a restored offset
+/// (or whose content extent changes), and scroll notifications drive the
+/// continuous follow-the-finger motion. Overscroll is clamped by the progress
+/// value itself.
+class MiuixRollingHeaderScrollListener extends StatelessWidget {
+  const MiuixRollingHeaderScrollListener({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final collapse = MiuixRollingHeaderScope.collapseOf(context);
+    if (collapse == null) return child;
+    bool update(ScrollMetrics metrics, int depth) {
+      if (depth != 0 || metrics.axis != Axis.vertical) return false;
+      if (!metrics.hasPixels || !metrics.hasContentDimensions) return false;
+      final next =
+          (metrics.pixels / MiuixRollingHeaderDefaults.collapseDistance)
+              .clamp(0.0, 1.0)
+              .toDouble();
+      if ((collapse.value - next).abs() > 0.0005) collapse.value = next;
+      return false;
+    }
+
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) =>
+          update(notification.metrics, notification.depth),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) =>
+            update(notification.metrics, notification.depth),
+        child: child,
+      ),
+    );
+  }
+}
+
 class NaviPane extends StatefulWidget {
   const NaviPane({
     required this.paneItems,
@@ -132,6 +239,57 @@ class NaviPaneState extends State<NaviPane>
 
   final _naviItemTapListeners = <NaviItemTapListener>[];
 
+  /// Per-page rolling-header progress (0 expanded, 1 collapsed).
+  final Map<int, ValueNotifier<double>> _miuixHeaderCollapse = {};
+
+  /// Overflow entries contributed by each page (for example favorite folder
+  /// actions). They are listed after the pane's own overflow actions in the
+  /// shared More menu of that page.
+  final Map<int, List<MenuEntry>> _miuixPageActionEntries = {};
+
+  /// Bumped whenever a page replaces its contributed overflow entries so the
+  /// header can re-evaluate whether the More button is needed.
+  final ValueNotifier<int> _miuixPageActionRevision = ValueNotifier<int>(0);
+
+  final GlobalKey _miuixMoreButtonKey = GlobalKey(
+    debugLabel: 'miuixTopMoreButton',
+  );
+
+  /// Rolling-header progress of [page]. Each page owns its notifier so tab
+  /// switches keep every tab's title where its own scroll offset left it.
+  ValueNotifier<double> miuixHeaderCollapseFor(int page) =>
+      _miuixHeaderCollapse.putIfAbsent(page, () => ValueNotifier<double>(0));
+
+  /// Replaces the overflow entries [page] contributes to the shared More
+  /// menu. Called by pages from `build`; the header rebuild is deferred when
+  /// this happens during the build phase.
+  void setMiuixPageActionEntries(int page, List<MenuEntry> entries) {
+    _miuixPageActionEntries[page] = entries;
+    final revision = _miuixPageActionRevision;
+    void bump() {
+      if (mounted) revision.value++;
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => bump());
+    } else {
+      bump();
+    }
+  }
+
+  /// Global bounds of the shared More button, or null when it is not on
+  /// screen (for example in the legacy Material layout).
+  Rect? miuixMoreButtonRect() {
+    final renderObject = _miuixMoreButtonKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        !renderObject.hasSize) {
+      return null;
+    }
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
   void addNaviItemTapListener(NaviItemTapListener listener) {
     _naviItemTapListeners.add(listener);
   }
@@ -180,11 +338,20 @@ class NaviPaneState extends State<NaviPane>
 
   Future<void> showMiuixPaneActions() async {
     final overflow = miuixOverflowActions;
-    if (overflow.isEmpty) return;
+    final pageEntries =
+        _miuixPageActionEntries[currentPage] ?? const <MenuEntry>[];
+    if (overflow.isEmpty && pageEntries.isEmpty) return;
+    final handlers = <VoidCallback>[
+      for (final action in overflow)
+        if (action.enabled) action.onTap else () {},
+      for (final entry in pageEntries) entry.onClick,
+    ];
     final selected = await showAppGlassMenu<int>(
       context: context,
       alignment: Alignment.topRight,
       anchorOffset: const Offset(0, 44),
+      anchorRect: miuixMoreButtonRect(),
+      anchorContext: _miuixMoreButtonKey.currentContext,
       semanticLabel: "More".tl,
       items: [
         for (var i = 0; i < overflow.length; i++)
@@ -194,12 +361,21 @@ class NaviPaneState extends State<NaviPane>
             icon: overflow[i].icon,
             enabled: overflow[i].enabled,
           ),
+        for (var i = 0; i < pageEntries.length; i++)
+          AppGlassMenuItem(
+            value: overflow.length + i,
+            label: pageEntries[i].text,
+            icon: pageEntries[i].icon,
+            foregroundColor: pageEntries[i].color,
+            selected: pageEntries[i].isSelected,
+            enabled: true,
+          ),
       ],
     );
-    if (selected == null || selected < 0 || selected >= overflow.length) {
+    if (selected == null || selected < 0 || selected >= handlers.length) {
       return;
     }
-    overflow[selected].onTap();
+    handlers[selected]();
   }
 
   void onNavigatorStateChange() {
@@ -237,6 +413,10 @@ class NaviPaneState extends State<NaviPane>
   @override
   void dispose() {
     controller.dispose();
+    for (final notifier in _miuixHeaderCollapse.values) {
+      notifier.dispose();
+    }
+    _miuixPageActionRevision.dispose();
     widget.observer.removeListener(onNavigatorStateChange);
     super.dispose();
   }
@@ -447,68 +627,225 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
-  /// Miuix top bar foreground row (title and actions).
+  /// Miuix top bar foreground: the action row and the rolling page title.
   ///
   /// Only the clear foreground is built here. The blurred, tinted gradient
   /// band is painted behind it by [MiuixGradientTopBar] so the page can scroll
   /// underneath instead of being pushed below an opaque strip.
+  ///
+  /// The title band sits below the action row. At rest the title is large and
+  /// left-aligned; as the page scrolls it shrinks and travels to the centre of
+  /// the action row, between the action buttons (see
+  /// [MiuixRollingHeaderDefaults]). The title is measured once per build and
+  /// moved by a [Transform] on the collapse progress only, so scrolling never
+  /// rebuilds the page or re-measures text.
   Widget buildMiuixTop() {
-    final colors = miuix.MiuixTheme.of(context).colors;
+    const barHeight = MiuixGradientBarDefaults.barHeight;
+    const titleExtent = MiuixRollingHeaderDefaults.titleExtent;
+    final theme = miuix.MiuixTheme.of(context);
+    final colors = theme.colors;
     final safe = MediaQuery.paddingOf(context);
+    final label = widget.paneItems[currentPage].label;
+    final collapse = miuixHeaderCollapseFor(currentPage);
     final visible = miuixToolbarActions;
-    final overflow = miuixOverflowActions;
-    final buttons = <Widget>[
-      for (final action in visible)
-        AppGlassCircleButton(
-          icon: action.icon,
-          tooltip: action.label,
-          size: 42,
-          iconSize: 21,
-          onPressed: action.onTap,
-        ),
-      if (overflow.isNotEmpty)
-        AppGlassCircleButton(
-          icon: Icons.more_horiz_rounded,
-          tooltip: "More".tl,
-          size: 42,
-          iconSize: 22,
-          onPressed: showMiuixPaneActions,
-        ),
-    ];
-    final trailingWidth = buttons.isEmpty
-        ? 0.0
-        : buttons.length * 42.0 + (buttons.length - 1) * 8.0;
-    return SizedBox(
-      height: MiuixGradientBarDefaults.barHeight,
-      width: double.infinity,
-      child: Padding(
-        padding: EdgeInsets.only(left: 16 + safe.left, right: 16 + safe.right),
-        child: Row(
-          children: [
-            SizedBox(width: trailingWidth),
-            Expanded(
-              child: Center(
-                // Taps and scroll drags on the title fall through to the page
-                // below the overlay; the action buttons stay interactive.
-                child: IgnorePointer(
-                  child: miuix.MiuixText(
-                    widget.paneItems[currentPage].label,
-                    color: colors.onSurface,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
+    final hasOverflow = miuixOverflowActions.isNotEmpty;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxTitleWidth = math.max(
+          0.0,
+          width - safe.left - safe.right - 48,
+        );
+        // Page titles stay inside the fixed 56px band even when the system
+        // font scale is large. Without a ceiling the title would push into the
+        // action row above and be clipped by the header's bottom edge.
+        final systemTextScaler = MediaQuery.textScalerOf(context);
+        final titleTextScaler = TextScaler.linear(
+          math.min(
+            systemTextScaler.scale(MiuixRollingHeaderDefaults.titleFontSize) /
+                MiuixRollingHeaderDefaults.titleFontSize,
+            1.3,
+          ),
+        );
+        // `MiuixText` resolves to a `Text` whose style is merged on top of the
+        // ambient `DefaultTextStyle` (Material's body style adds letter
+        // spacing and a font family). Measure with that same effective style;
+        // otherwise the real string is wider than the measured width and is
+        // silently ellipsized inside the tight title box.
+        final measureStyle = DefaultTextStyle.of(context).style.merge(
+          theme.textStyles.main.copyWith(
+            color: colors.onSurface,
+            fontSize: MiuixRollingHeaderDefaults.titleFontSize,
+            fontWeight: miuix.adjustFontWeight(
+              FontWeight.w600,
+              theme.fontWeightAdjustment,
             ),
-            for (var i = 0; i < buttons.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              buttons[i],
-            ],
-          ],
-        ),
+            height: 1.15,
+          ),
+        );
+        final painter = TextPainter(
+          text: TextSpan(text: label, style: measureStyle),
+          maxLines: 1,
+          ellipsis: '…',
+          textDirection: Directionality.of(context),
+          textScaler: titleTextScaler,
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: maxTitleWidth);
+        final titleSize = painter.size;
+        // Expanded: left-aligned in the title band below the action row.
+        final expandedCenter = Offset(
+          24 + safe.left + titleSize.width / 2,
+          barHeight + titleExtent / 2,
+        );
+        // Collapsed: centred in the action row, between the action buttons.
+        final collapsedCenter = Offset(width / 2, barHeight / 2);
+        final collapsedFontScale =
+            MiuixRollingHeaderDefaults.collapsedTitleFontSize /
+            MiuixRollingHeaderDefaults.titleFontSize;
+
+        return SizedBox(
+          height: barHeight + titleExtent,
+          width: double.infinity,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([collapse, _miuixPageActionRevision]),
+            builder: (context, _) {
+              final t = collapse.value.clamp(0.0, 1.0).toDouble();
+              final center = Offset.lerp(expandedCenter, collapsedCenter, t)!;
+              // Pages publish their overflow entries during their own build,
+              // after this header was first built, so the overflow button is
+              // decided here where the revision notifier can reveal it.
+              final showOverflow =
+                  hasOverflow ||
+                  (_miuixPageActionEntries[currentPage]?.isNotEmpty ?? false);
+              // A long label at a large text scale must not run underneath the
+              // search/more buttons when it collapses into their row. Shrink
+              // it further if the gap between the two button clusters is too
+              // narrow for the normal collapsed title size.
+              final actionCount = visible.length + (showOverflow ? 1 : 0);
+              final actionClusterWidth = actionCount == 0
+                  ? 0.0
+                  : actionCount * 42 + (actionCount - 1) * 8;
+              final reservedRight = 16 + safe.right + actionClusterWidth;
+              final collapsedWidthLimit = math.max(
+                0.0,
+                width - 2 * (reservedRight + 8),
+              );
+              final collapsedScale = titleSize.width <= 0
+                  ? collapsedFontScale
+                  : math.min(
+                      collapsedFontScale,
+                      collapsedWidthLimit / titleSize.width,
+                    );
+              final scale = 1 - (1 - collapsedScale) * t;
+              return Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: barHeight,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: 16 + safe.left,
+                        right: 16 + safe.right,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          for (
+                            var i = 0;
+                            i < visible.length + (showOverflow ? 1 : 0);
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            if (i < visible.length)
+                              _buildMiuixTopActionButton(visible[i])
+                            else
+                              KeyedSubtree(
+                                key: _miuixMoreButtonKey,
+                                child: AppGlassCircleButton(
+                                  key: const ValueKey('miuix_top_more_button'),
+                                  icon: Icons.more_horiz_rounded,
+                                  tooltip: "More".tl,
+                                  size: 42,
+                                  iconSize: 22,
+                                  onPressed: showMiuixPaneActions,
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    // Taps and scroll drags on the title fall through to the
+                    // page below the overlay; the action buttons stay
+                    // interactive.
+                    child: IgnorePointer(
+                      // The title is laid out at its natural width and moved
+                      // only by paint transforms: its centre is pinned to
+                      // [center] and its scale never changes the layout size.
+                      // It therefore never depends on a separately measured
+                      // box matching the rendered text width.
+                      child: Transform.translate(
+                        offset: center,
+                        child: FractionalTranslation(
+                          translation: const Offset(-0.5, -0.5),
+                          child: RepaintBoundary(
+                            child: Transform.scale(
+                              scale: scale,
+                              alignment: Alignment.center,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: maxTitleWidth,
+                                ),
+                                child: MediaQuery(
+                                  data: MediaQuery.of(
+                                    context,
+                                  ).copyWith(textScaler: titleTextScaler),
+                                  child: miuix.MiuixText(
+                                    label,
+                                    color: colors.onSurface,
+                                    fontSize: MiuixRollingHeaderDefaults
+                                        .titleFontSize,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.15,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMiuixTopActionButton(PaneActionEntry action) {
+    return AppGlassCircleButton(
+      key: ValueKey(
+        action.icon == Icons.search
+            ? 'miuix_top_search_button'
+            : 'miuix_top_primary_button',
       ),
+      icon: action.icon,
+      tooltip: action.label,
+      size: 42,
+      iconSize: 21,
+      onPressed: action.onTap,
     );
   }
 
@@ -1340,8 +1677,15 @@ class _NaviMainViewState extends State<_NaviMainView>
       onstage = dx > -1.0 && dx < 1.0;
     }
     // RepaintBoundary sits inside the translation so the page is rasterized
-    // once and only its layer transform changes per frame.
-    Widget content = RepaintBoundary(child: page);
+    // once and only its layer transform changes per frame. The rolling-header
+    // scope gives each page its own collapse progress for the shared title.
+    Widget content = RepaintBoundary(
+      child: MiuixRollingHeaderScope(
+        collapse: state.miuixHeaderCollapseFor(index),
+        pageIndex: index,
+        child: page,
+      ),
+    );
     if (!reduceMotion) {
       content = FractionalTranslation(
         key: ValueKey<String>('nav-page-slide-$index'),
@@ -1439,16 +1783,17 @@ class _NaviMainViewState extends State<_NaviMainView>
       final colors = miuix.MiuixTheme.of(context).colors;
       final mediaQuery = MediaQuery.of(context);
       final topInset = mediaQuery.padding.top;
-      final headerExtent =
-          MiuixGradientBarDefaults.barHeight + state.currentMiuixHeaderExtent;
       // The Miuix top bar is a gradient-blur overlay: the page fills the whole
       // pane (including the status bar area) and scrolls underneath the band.
-      // Reserve the status bar plus the bar row through MediaQuery so every
-      // page's first item still starts below the bar, and keep the extra
-      // bottom inset for the floating glass capsule.
+      // Reserve the status bar plus the action row and rolling-title band
+      // through MediaQuery so every page's first item still starts below the
+      // header, and keep the extra bottom inset for the floating glass capsule.
       final contentMediaQuery = mediaQuery.copyWith(
         padding: mediaQuery.padding.copyWith(
-          top: topInset + MiuixGradientBarDefaults.barHeight,
+          top:
+              topInset +
+              MiuixGradientBarDefaults.barHeight +
+              MiuixRollingHeaderDefaults.titleExtent,
           bottom: mediaQuery.padding.bottom + 76,
         ),
       );
@@ -1467,11 +1812,36 @@ class _NaviMainViewState extends State<_NaviMainView>
             left: 0,
             right: 0,
             top: 0,
-            child: MiuixGradientTopBar(
-              color: colors.surface,
-              topInset: topInset,
-              extent: headerExtent,
+            child: AnimatedBuilder(
+              animation: state.miuixHeaderCollapseFor(state.currentPage),
+              // The foreground window is independent of the band height and
+              // keeps the full action-row + title extent so the rolling title
+              // never gets clipped while the band shrinks.
               child: state.buildMiuixTop(),
+              builder: (context, child) {
+                final collapse = state
+                    .miuixHeaderCollapseFor(state.currentPage)
+                    .value
+                    .clamp(0.0, 1.0)
+                    .toDouble();
+                // Expanded: status bar + action row + title band + the page's
+                // own capsule row. Collapsed: the title band folds away as
+                // the page capsule rises by the same 56dp, so the band keeps
+                // only the action row plus that page's capsule height.
+                final bandExtent =
+                    MiuixGradientBarDefaults.barHeight +
+                    MiuixRollingHeaderDefaults.titleExtent * (1 - collapse) +
+                    state.currentMiuixHeaderExtent;
+                return MiuixGradientTopBar(
+                  color: colors.surface,
+                  topInset: topInset,
+                  extent: bandExtent,
+                  childHeight:
+                      MiuixGradientBarDefaults.barHeight +
+                      MiuixRollingHeaderDefaults.titleExtent,
+                  child: child!,
+                );
+              },
             ),
           ),
           Positioned(

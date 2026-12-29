@@ -249,83 +249,88 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
         .map(getFavoriteDataOrNull)
         .whereType<FavoriteData>()
         .toList();
-    return SmoothCustomScrollView(
-      scrollbarTopPadding: context.padding.top + 56,
-      slivers: [
-        if (isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null)
-          _miuixFavoritesBarSliver(
-            context,
-            favPage: favPage,
-            actions: [
-              AppGlassCircleButton(
-                key: const ValueKey('miuix_favorites_overview_more_button'),
-                icon: Icons.more_horiz,
-                tooltip: 'more'.tl,
-                size: 40,
-                iconSize: 20,
-                onPressed: () => _showMiuixOverviewMenu(context, favPage),
-              ),
-            ],
-          )
-        else
-          SliverAppbar(
-            style: context.width < changePoint
-                ? AppbarStyle.shadow
-                : AppbarStyle.blur,
-            leading: favPage.folderButton(context),
-            title: isUnderMiuixOverlayHeader(context)
-                ? const SizedBox.shrink()
-                : GestureDetector(
-                    onTap: favPage.onTitleTap(context),
-                    child: Text("Favorites".tl),
+    final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    if (miuix) {
+      // The overview's folder actions live in the shared More menu of the
+      // top bar, so there is no second More button in the filter row.
+      MiuixRollingHeaderScope.registerOverflowEntries(
+        context,
+        _miuixOverviewMenuEntries(favPage),
+      );
+    }
+    return MiuixRollingHeaderScrollListener(
+      child: SmoothCustomScrollView(
+        scrollbarTopPadding: context.padding.top + 56,
+        slivers: [
+          if (miuix)
+            _miuixFavoritesBarSliver(context, favPage: favPage)
+          else
+            SliverAppbar(
+              style: context.width < changePoint
+                  ? AppbarStyle.shadow
+                  : AppbarStyle.blur,
+              leading: favPage.folderButton(context),
+              title: isUnderMiuixOverlayHeader(context)
+                  ? const SizedBox.shrink()
+                  : GestureDetector(
+                      onTap: favPage.onTitleTap(context),
+                      child: Text("Favorites".tl),
+                    ),
+              actions: [
+                Tooltip(
+                  message: "Create Folder".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    onPressed: () => favPage.createFolder(null),
                   ),
-            actions: [
-              Tooltip(
-                message: "Create Folder".tl,
-                child: IconButton(
-                  icon: const Icon(Icons.create_new_folder_outlined),
-                  onPressed: () => favPage.createFolder(null),
                 ),
-              ),
-            ],
-          ),
-        SliverToBoxAdapter(child: _SectionTitle("Local".tl)),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          sliver: SliverGrid(
-            gridDelegate: _folderGridDelegate(context),
-            delegate: SliverChildBuilderDelegate((context, index) {
-              if (index == 0) {
-                return _FolderCard(
-                  title: "All".tl,
-                  icon: Icons.all_inbox_outlined,
-                  comics: manager.totalComics,
-                  onTap: () => favPage.setFolder(false, _localAllFolderLabel),
-                );
-              }
-              return _folderCardFor(context, favPage, roots[index - 1], covers);
-            }, childCount: roots.length + 1),
-          ),
-        ),
-        if (network.isNotEmpty) ...[
-          SliverToBoxAdapter(child: _SectionTitle("Network".tl)),
+              ],
+            ),
+          SliverToBoxAdapter(child: _SectionTitle("Local".tl)),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             sliver: SliverGrid(
               gridDelegate: _folderGridDelegate(context),
               delegate: SliverChildBuilderDelegate((context, index) {
-                var data = network[index];
-                return _FolderCard(
-                  title: data.title,
-                  icon: Icons.cloud_outlined,
-                  onTap: () => favPage.setFolder(true, data.key),
+                if (index == 0) {
+                  return _FolderCard(
+                    title: "All".tl,
+                    icon: Icons.all_inbox_outlined,
+                    comics: manager.totalComics,
+                    onTap: () => favPage.setFolder(false, _localAllFolderLabel),
+                  );
+                }
+                return _folderCardFor(
+                  context,
+                  favPage,
+                  roots[index - 1],
+                  covers,
                 );
-              }, childCount: network.length),
+              }, childCount: roots.length + 1),
             ),
           ),
+          if (network.isNotEmpty) ...[
+            SliverToBoxAdapter(child: _SectionTitle("Network".tl)),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              sliver: SliverGrid(
+                gridDelegate: _folderGridDelegate(context),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  var data = network[index];
+                  return _FolderCard(
+                    title: data.title,
+                    icon: Icons.cloud_outlined,
+                    onTap: () => favPage.setFolder(true, data.key),
+                  );
+                }, childCount: network.length),
+              ),
+            ),
+          ],
+          SliverPadding(
+            padding: EdgeInsets.only(bottom: context.padding.bottom),
+          ),
         ],
-        SliverPadding(padding: EdgeInsets.only(bottom: context.padding.bottom)),
-      ],
+      ),
     );
   }
 }

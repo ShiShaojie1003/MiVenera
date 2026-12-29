@@ -489,50 +489,45 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
     ];
   }
 
-  /// Miuix (HyperOS) replacement for the local page's app-bar actions: a single
-  /// compact "More" panel holding sort, filter, search, multi-select, the
-  /// folder list and the regular overflow items. Nothing else is shown as a
-  /// round button besides this entry.
-  Future<void> _openMiuixMenu(BuildContext context) async {
+  /// Miuix (HyperOS) first menu entries of the local page: sort, filter,
+  /// search, multi-select, the folder list and the regular overflow items.
+  /// They are published to the shared More menu of the top bar.
+  List<MenuEntry> _miuixOverflowEntries(BuildContext context) {
     final hasComics = !(isLoading || visibleComics.isEmpty);
-    await showAppGlassActionMenu(
-      context: context,
-      semanticLabel: 'more'.tl,
-      entries: [
+    return [
+      MenuEntry(
+        icon: Icons.sort_rounded,
+        text: "Sort".tl,
+        isSelected: favSortType != LocalSortType.defaultSort,
+        onClick: showSortDialog,
+      ),
+      MenuEntry(
+        icon: Icons.filter_alt_outlined,
+        text: "Filter".tl,
+        isSelected: hasActiveFilters,
+        onClick: _showFilterDialog,
+      ),
+      MenuEntry(
+        icon: Icons.search_rounded,
+        text: "Search".tl,
+        onClick: _enterSearchMode,
+      ),
+      // Selection needs at least one visible comic; when there is none the
+      // legacy toolbar button was disabled as well, so omit it instead of
+      // offering an entry that cannot do anything.
+      if (hasComics)
         MenuEntry(
-          icon: Icons.sort_rounded,
-          text: "Sort".tl,
-          isSelected: favSortType != LocalSortType.defaultSort,
-          onClick: showSortDialog,
+          icon: Icons.checklist_rounded,
+          text: "Multi-Select".tl,
+          onClick: _enterMultiSelectMode,
         ),
-        MenuEntry(
-          icon: Icons.filter_alt_outlined,
-          text: "Filter".tl,
-          isSelected: hasActiveFilters,
-          onClick: _showFilterDialog,
-        ),
-        MenuEntry(
-          icon: Icons.search_rounded,
-          text: "Search".tl,
-          onClick: _enterSearchMode,
-        ),
-        // Selection needs at least one visible comic; when there is none the
-        // legacy toolbar button was disabled as well, so omit it instead of
-        // offering an entry that cannot do anything.
-        if (hasComics)
-          MenuEntry(
-            icon: Icons.checklist_rounded,
-            text: "Multi-Select".tl,
-            onClick: _enterMultiSelectMode,
-          ),
-        MenuEntry(
-          icon: Icons.format_list_bulleted_rounded,
-          text: "Folders".tl,
-          onClick: favPage.showFolderSelector,
-        ),
-        ..._menuEntries(context),
-      ],
-    );
+      MenuEntry(
+        icon: Icons.format_list_bulleted_rounded,
+        text: "Folders".tl,
+        onClick: favPage.showFolderSelector,
+      ),
+      ..._menuEntries(context),
+    ];
   }
 
   void showSortDialog() {
@@ -754,432 +749,436 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
     final isInitialLoading = isLoading && comics.isEmpty;
     final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
     final showMiuixBar = miuix && !searchMode && !multiSelectMode;
+    if (miuix) {
+      // While searching or multi-selecting the filter row is hidden and the
+      // menu only offers the pane's own actions; otherwise the folder actions
+      // live in the shared More menu of the top bar.
+      MiuixRollingHeaderScope.registerOverflowEntries(
+        context,
+        showMiuixBar ? _miuixOverflowEntries(context) : const <MenuEntry>[],
+      );
+    }
 
-    Widget body = SmoothCustomScrollView(
-      // Keep the loading viewport from overwriting the folder's saved offset.
-      key: isInitialLoading ? const PageStorageKey('loading') : null,
-      controller: scrollController,
-      scrollbarTopPadding: context.padding.top + 56,
-      slivers: [
-        if (showMiuixBar)
-          _miuixFavoritesBarSliver(
-            context,
-            favPage: favPage,
-            actions: [
-              AppGlassCircleButton(
-                key: const ValueKey('miuix_favorites_more_button'),
-                icon: Icons.more_horiz,
-                tooltip: 'more'.tl,
-                size: 40,
-                iconSize: 20,
-                onPressed: () => _openMiuixMenu(context),
+    Widget body = MiuixRollingHeaderScrollListener(
+      child: SmoothCustomScrollView(
+        // Keep the loading viewport from overwriting the folder's saved offset.
+        key: isInitialLoading ? const PageStorageKey('loading') : null,
+        controller: scrollController,
+        scrollbarTopPadding: context.padding.top + 56,
+        slivers: [
+          if (showMiuixBar) _miuixFavoritesBarSliver(context, favPage: favPage),
+          if (!searchMode && !multiSelectMode && !miuix)
+            SliverAppbar(
+              style: context.width < changePoint
+                  ? AppbarStyle.shadow
+                  : AppbarStyle.blur,
+              leading: favPage.folderButton(context),
+              title: GestureDetector(
+                onTap: favPage.onTitleTap(context),
+                child: Text(title),
               ),
-            ],
-          ),
-        if (!searchMode && !multiSelectMode && !miuix)
-          SliverAppbar(
-            style: context.width < changePoint
-                ? AppbarStyle.shadow
-                : AppbarStyle.blur,
-            leading: favPage.folderButton(context),
-            title: GestureDetector(
-              onTap: favPage.onTitleTap(context),
-              child: Text(title),
-            ),
-            actions: [
-              Tooltip(
-                message: "Sort".tl,
+              actions: [
+                Tooltip(
+                  message: "Sort".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.sort),
+                    color: favSortType != LocalSortType.defaultSort
+                        ? context.colorScheme.primary
+                        : null,
+                    onPressed: showSortDialog,
+                  ),
+                ),
+                Tooltip(
+                  message: "Filter".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.filter_alt_outlined),
+                    color: hasActiveFilters
+                        ? context.colorScheme.primary
+                        : null,
+                    onPressed: _showFilterDialog,
+                  ),
+                ),
+                Tooltip(
+                  message: "Search".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.search),
+                    onPressed: _enterSearchMode,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.checklist),
+                  tooltip: "Multi-Select".tl,
+                  onPressed: isLoading || currentComics.isEmpty
+                      ? null
+                      : _enterMultiSelectMode,
+                ),
+                MenuButton(entries: _menuEntries(context)),
+              ],
+            )
+          else if (multiSelectMode)
+            SliverAppbar(
+              style: context.width < changePoint
+                  ? AppbarStyle.shadow
+                  : AppbarStyle.blur,
+              leading: Tooltip(
+                message: "Cancel".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.sort),
-                  color: favSortType != LocalSortType.defaultSort
-                      ? context.colorScheme.primary
-                      : null,
-                  onPressed: showSortDialog,
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    exitSelectMode();
+                  },
                 ),
               ),
-              Tooltip(
-                message: "Filter".tl,
-                child: IconButton(
-                  icon: const Icon(Icons.filter_alt_outlined),
-                  color: hasActiveFilters ? context.colorScheme.primary : null,
-                  onPressed: _showFilterDialog,
-                ),
+              title: Text(
+                "Selected @c comics".tlParams({"c": selectedItems.length}),
               ),
-              Tooltip(
-                message: "Search".tl,
-                child: IconButton(
-                  icon: const Icon(Icons.search),
-                  onPressed: _enterSearchMode,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.checklist),
-                tooltip: "Multi-Select".tl,
-                onPressed: isLoading || currentComics.isEmpty
-                    ? null
-                    : _enterMultiSelectMode,
-              ),
-              MenuButton(entries: _menuEntries(context)),
-            ],
-          )
-        else if (multiSelectMode)
-          SliverAppbar(
-            style: context.width < changePoint
-                ? AppbarStyle.shadow
-                : AppbarStyle.blur,
-            leading: Tooltip(
-              message: "Cancel".tl,
-              child: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  exitSelectMode();
-                },
-              ),
-            ),
-            title: Text(
-              "Selected @c comics".tlParams({"c": selectedItems.length}),
-            ),
-            actions: [
-              MenuButton(
-                entries: [
-                  MenuEntry(
-                    icon: Icons.drive_file_move,
-                    text: "Move to folder".tl,
-                    onClick: () => favoriteOption('move'),
-                  ),
-                  MenuEntry(
-                    icon: Icons.copy,
-                    text: "Copy to folder".tl,
-                    onClick: () => favoriteOption('add'),
-                  ),
-                  MenuEntry(
-                    icon: Icons.select_all,
-                    text: "Select All".tl,
-                    onClick: selectAll,
-                  ),
-                  MenuEntry(
-                    icon: Icons.deselect,
-                    text: "Deselect".tl,
-                    onClick: _cancel,
-                  ),
-                  MenuEntry(
-                    icon: Icons.flip,
-                    text: "Invert Selection".tl,
-                    onClick: invertSelection,
-                  ),
-                  if (!isAggregated)
+              actions: [
+                MenuButton(
+                  entries: [
                     MenuEntry(
-                      icon: Icons.delete_outline,
-                      text: "Delete Comic".tl,
-                      color: context.colorScheme.error,
-                      onClick: () {
-                        showConfirmDialog(
-                          context: context,
-                          title: "Delete".tl,
-                          content: "Delete @c comics?".tlParams({
-                            "c": selectedItems.length,
-                          }),
-                          btnColor: context.colorScheme.error,
-                          onConfirm: () {
-                            _deleteComicWithId();
-                          },
-                        );
-                      },
+                      icon: Icons.drive_file_move,
+                      text: "Move to folder".tl,
+                      onClick: () => favoriteOption('move'),
                     ),
-                  // Building a collection out of the volumes sitting in one
-                  // folder is the main way this feature gets used. Hidden when
-                  // the selection contains a collection, since collections
-                  // cannot nest.
-                  if (!selectedItems.keys.any(
-                    (e) =>
-                        ComicCollectionStore.isCollectionSourceKey(e.sourceKey),
-                  ))
-                    MenuEntry(
-                      icon: Icons.library_books_outlined,
-                      text: "Add to collection".tl,
-                      onClick: () {
-                        final comics = selectedItems.keys.toList();
-                        exitSelectMode();
-                        showAddToCollectionDialog(context, comics);
-                      },
-                    ),
-                  MenuEntry(
-                    icon: Icons.download,
-                    text: "Download".tl,
-                    onClick: downloadSelected,
-                  ),
-                  MenuEntry(
-                    icon: Icons.move_up_outlined,
-                    text: "Migrate Source".tl,
-                    onClick: () {
-                      showBatchSourceMigrationDialog(
-                        context,
-                        folder: isAllFolder ? "All Comics".tl : widget.folder,
-                        comics: selectedItems.keys
-                            .map((e) => e as FavoriteItem)
-                            .toList(),
-                        onStarted: _cancel,
-                      );
-                    },
-                  ),
-                  if (selectedItems.length == 1)
                     MenuEntry(
                       icon: Icons.copy,
-                      text: "Copy Title".tl,
-                      onClick: () {
-                        Clipboard.setData(
-                          ClipboardData(text: selectedItems.keys.first.title),
-                        );
-                        context.showMessage(message: "Copied".tl);
-                      },
+                      text: "Copy to folder".tl,
+                      onClick: () => favoriteOption('add'),
                     ),
-                  if (selectedItems.length == 1)
                     MenuEntry(
-                      icon: Icons.chrome_reader_mode_outlined,
-                      text: "Read".tl,
-                      onClick: () {
-                        final c = selectedItems.keys.first as FavoriteItem;
-                        App.rootContext.to(
-                          () => ReaderWithLoading(
-                            id: c.id,
-                            sourceKey: c.sourceKey,
-                          ),
-                        );
-                      },
+                      icon: Icons.select_all,
+                      text: "Select All".tl,
+                      onClick: selectAll,
                     ),
-                  if (selectedItems.length == 1)
                     MenuEntry(
-                      icon: Icons.arrow_forward_ios,
-                      text: "Jump to Detail".tl,
+                      icon: Icons.deselect,
+                      text: "Deselect".tl,
+                      onClick: _cancel,
+                    ),
+                    MenuEntry(
+                      icon: Icons.flip,
+                      text: "Invert Selection".tl,
+                      onClick: invertSelection,
+                    ),
+                    if (!isAggregated)
+                      MenuEntry(
+                        icon: Icons.delete_outline,
+                        text: "Delete Comic".tl,
+                        color: context.colorScheme.error,
+                        onClick: () {
+                          showConfirmDialog(
+                            context: context,
+                            title: "Delete".tl,
+                            content: "Delete @c comics?".tlParams({
+                              "c": selectedItems.length,
+                            }),
+                            btnColor: context.colorScheme.error,
+                            onConfirm: () {
+                              _deleteComicWithId();
+                            },
+                          );
+                        },
+                      ),
+                    // Building a collection out of the volumes sitting in one
+                    // folder is the main way this feature gets used. Hidden when
+                    // the selection contains a collection, since collections
+                    // cannot nest.
+                    if (!selectedItems.keys.any(
+                      (e) => ComicCollectionStore.isCollectionSourceKey(
+                        e.sourceKey,
+                      ),
+                    ))
+                      MenuEntry(
+                        icon: Icons.library_books_outlined,
+                        text: "Add to collection".tl,
+                        onClick: () {
+                          final comics = selectedItems.keys.toList();
+                          exitSelectMode();
+                          showAddToCollectionDialog(context, comics);
+                        },
+                      ),
+                    MenuEntry(
+                      icon: Icons.download,
+                      text: "Download".tl,
+                      onClick: downloadSelected,
+                    ),
+                    MenuEntry(
+                      icon: Icons.move_up_outlined,
+                      text: "Migrate Source".tl,
                       onClick: () {
-                        final c = selectedItems.keys.first as FavoriteItem;
-                        App.mainNavigatorKey?.currentContext?.to(
-                          () => ComicPage(id: c.id, sourceKey: c.sourceKey),
+                        showBatchSourceMigrationDialog(
+                          context,
+                          folder: isAllFolder ? "All Comics".tl : widget.folder,
+                          comics: selectedItems.keys
+                              .map((e) => e as FavoriteItem)
+                              .toList(),
+                          onStarted: _cancel,
                         );
                       },
                     ),
-                ],
-              ),
-            ],
-          )
-        else if (searchMode)
-          SliverAppbar(
-            style: context.width < changePoint
-                ? AppbarStyle.shadow
-                : AppbarStyle.blur,
-            leading: Tooltip(
-              message: "Cancel".tl,
-              child: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  setState(() {
+                    if (selectedItems.length == 1)
+                      MenuEntry(
+                        icon: Icons.copy,
+                        text: "Copy Title".tl,
+                        onClick: () {
+                          Clipboard.setData(
+                            ClipboardData(text: selectedItems.keys.first.title),
+                          );
+                          context.showMessage(message: "Copied".tl);
+                        },
+                      ),
+                    if (selectedItems.length == 1)
+                      MenuEntry(
+                        icon: Icons.chrome_reader_mode_outlined,
+                        text: "Read".tl,
+                        onClick: () {
+                          final c = selectedItems.keys.first as FavoriteItem;
+                          App.rootContext.to(
+                            () => ReaderWithLoading(
+                              id: c.id,
+                              sourceKey: c.sourceKey,
+                            ),
+                          );
+                        },
+                      ),
+                    if (selectedItems.length == 1)
+                      MenuEntry(
+                        icon: Icons.arrow_forward_ios,
+                        text: "Jump to Detail".tl,
+                        onClick: () {
+                          final c = selectedItems.keys.first as FavoriteItem;
+                          App.mainNavigatorKey?.currentContext?.to(
+                            () => ComicPage(id: c.id, sourceKey: c.sourceKey),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            )
+          else if (searchMode)
+            SliverAppbar(
+              style: context.width < changePoint
+                  ? AppbarStyle.shadow
+                  : AppbarStyle.blur,
+              leading: Tooltip(
+                message: "Cancel".tl,
+                child: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
                     setState(() {
-                      searchMode = false;
+                      setState(() {
+                        searchMode = false;
+                      });
                     });
-                  });
+                  },
+                ),
+              ),
+              title: AppSearchField(
+                autofocus: true,
+                height: AppSearchField.toolbarHeight,
+                onChanged: (v) {
+                  keyword = v;
+                  updateSearchResult();
                 },
-              ),
+              ).paddingRight(8),
             ),
-            title: AppSearchField(
-              autofocus: true,
-              height: AppSearchField.toolbarHeight,
-              onChanged: (v) {
-                keyword = v;
-                updateSearchResult();
-              },
-            ).paddingRight(8),
-          ),
-        if (!searchMode && !multiSelectMode) ...[
-          if (!isAllFolder && parentFolder != null)
+          if (!searchMode && !multiSelectMode) ...[
+            if (!isAllFolder && parentFolder != null)
+              SliverToBoxAdapter(
+                child: _FolderBreadcrumb(
+                  favPage: favPage,
+                  folder: widget.folder,
+                ),
+              ),
+            ...buildSubfolders(context),
+            if (hasActiveFilters)
+              SliverToBoxAdapter(child: buildFilterChips(context)),
+          ],
+          // Retain the list and its scroll extent during background refreshes.
+          if (isInitialLoading)
             SliverToBoxAdapter(
-              child: _FolderBreadcrumb(favPage: favPage, folder: widget.folder),
-            ),
-          ...buildSubfolders(context),
-          if (hasActiveFilters)
-            SliverToBoxAdapter(child: buildFilterChips(context)),
-        ],
-        // Retain the list and its scroll extent during background refreshes.
-        if (isInitialLoading)
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 200,
-              child: const Center(child: CircularProgressIndicator()),
-            ),
-          )
-        else if (currentComics.isEmpty && !searchMode && subfolders.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 64),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.collections_bookmark_outlined,
-                    size: 48,
-                    color: context.colorScheme.outline,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    "No comics".tl,
-                    style: TextStyle(
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              child: SizedBox(
+                height: 200,
+                child: const Center(child: CircularProgressIndicator()),
               ),
-            ),
-          )
-        else
-          SliverGridComics(
-            comics: currentComics,
-            selections: selectedItems,
-            enableContextMenu: !multiSelectMode,
-            swipeActionBuilder: multiSelectMode
-                ? null
-                : (c) => (
-                    start: null,
-                    end: SwipePane(
-                      dismissOnFullSwipe: true,
-                      onFullSwipe: () =>
-                          _removeFavoriteSwipe(c as FavoriteItem),
-                      actions: [
-                        SwipeAction(
-                          icon: Icons.heart_broken_outlined,
-                          label: "Cancel favorite".tl,
-                          onPressed: () =>
-                              _removeFavoriteSwipe(c as FavoriteItem),
-                        ),
-                      ],
+            )
+          else if (currentComics.isEmpty && !searchMode && subfolders.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 64),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.collections_bookmark_outlined,
+                      size: 48,
+                      color: context.colorScheme.outline,
                     ),
-                  ),
-            menuBuilder: (c) {
-              return [
-                if (!isAggregated)
+                    const SizedBox(height: 12),
+                    Text(
+                      "No comics".tl,
+                      style: TextStyle(
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            SliverGridComics(
+              comics: currentComics,
+              selections: selectedItems,
+              enableContextMenu: !multiSelectMode,
+              swipeActionBuilder: multiSelectMode
+                  ? null
+                  : (c) => (
+                      start: null,
+                      end: SwipePane(
+                        dismissOnFullSwipe: true,
+                        onFullSwipe: () =>
+                            _removeFavoriteSwipe(c as FavoriteItem),
+                        actions: [
+                          SwipeAction(
+                            icon: Icons.heart_broken_outlined,
+                            label: "Cancel favorite".tl,
+                            onPressed: () =>
+                                _removeFavoriteSwipe(c as FavoriteItem),
+                          ),
+                        ],
+                      ),
+                    ),
+              menuBuilder: (c) {
+                return [
+                  if (!isAggregated)
+                    MenuEntry(
+                      action: MenuAction.remove,
+                      destructive: true,
+                      icon: Icons.delete,
+                      text: "Remove from this folder".tl,
+                      onClick: () {
+                        LocalFavoritesManager().deleteComicWithId(
+                          widget.folder,
+                          c.id,
+                          (c as FavoriteItem).type,
+                        );
+                        _removeMissingComicsFromView([c]);
+                      },
+                    ),
                   MenuEntry(
-                    action: MenuAction.remove,
-                    destructive: true,
-                    icon: Icons.delete,
-                    text: "Remove from this folder".tl,
+                    action: MenuAction.select,
+                    icon: Icons.check,
+                    text: "Multi-Select".tl,
                     onClick: () {
-                      LocalFavoritesManager().deleteComicWithId(
-                        widget.folder,
-                        c.id,
-                        (c as FavoriteItem).type,
-                      );
-                      _removeMissingComicsFromView([c]);
+                      setState(() {
+                        if (!multiSelectMode) {
+                          multiSelectMode = true;
+                        }
+                        if (selectedItems.containsKey(c as FavoriteItem)) {
+                          selectedItems.remove(c);
+                        } else {
+                          selectedItems[c] = true;
+                        }
+                        lastSelectedIndex = currentComics.indexOf(c);
+                        if (selectedItems.isEmpty) {
+                          multiSelectMode = false;
+                        }
+                      });
                     },
                   ),
-                MenuEntry(
-                  action: MenuAction.select,
-                  icon: Icons.check,
-                  text: "Multi-Select".tl,
-                  onClick: () {
-                    setState(() {
-                      if (!multiSelectMode) {
-                        multiSelectMode = true;
-                      }
-                      if (selectedItems.containsKey(c as FavoriteItem)) {
-                        selectedItems.remove(c);
-                      } else {
-                        selectedItems[c] = true;
-                      }
-                      lastSelectedIndex = currentComics.indexOf(c);
-                      if (selectedItems.isEmpty) {
-                        multiSelectMode = false;
-                      }
-                    });
-                  },
-                ),
-                MenuEntry(
-                  group: MenuGroup.organize,
-                  icon: Icons.drive_file_move,
-                  text: "Move to folder".tl,
-                  onClick: () {
-                    selectedItems
-                      ..clear()
-                      ..[c as FavoriteItem] = true;
-                    favoriteOption('move');
-                  },
-                ),
-                MenuEntry(
-                  group: MenuGroup.organize,
-                  icon: Icons.copy,
-                  text: "Copy to folder".tl,
-                  onClick: () {
-                    selectedItems
-                      ..clear()
-                      ..[c as FavoriteItem] = true;
-                    favoriteOption('add');
-                  },
-                ),
-              ];
-            },
-            onTapWithIndex: (c, heroID, index) {
-              if (multiSelectMode) {
+                  MenuEntry(
+                    group: MenuGroup.organize,
+                    icon: Icons.drive_file_move,
+                    text: "Move to folder".tl,
+                    onClick: () {
+                      selectedItems
+                        ..clear()
+                        ..[c as FavoriteItem] = true;
+                      favoriteOption('move');
+                    },
+                  ),
+                  MenuEntry(
+                    group: MenuGroup.organize,
+                    icon: Icons.copy,
+                    text: "Copy to folder".tl,
+                    onClick: () {
+                      selectedItems
+                        ..clear()
+                        ..[c as FavoriteItem] = true;
+                      favoriteOption('add');
+                    },
+                  ),
+                ];
+              },
+              onTapWithIndex: (c, heroID, index) {
+                if (multiSelectMode) {
+                  setState(() {
+                    if (selectedItems.containsKey(c as FavoriteItem)) {
+                      selectedItems.remove(c);
+                    } else {
+                      selectedItems[c] = true;
+                    }
+                    lastSelectedIndex = index;
+                    if (selectedItems.isEmpty) {
+                      multiSelectMode = false;
+                    }
+                  });
+                } else if (appdata.settings["onClickFavorite"] ==
+                    "viewDetail") {
+                  App.mainNavigatorKey?.currentContext?.to(
+                    () => ComicPage(
+                      id: c.id,
+                      sourceKey: c.sourceKey,
+                      cover: c.cover,
+                      title: c.title,
+                      heroID: heroID,
+                    ),
+                  );
+                } else {
+                  App.mainNavigatorKey?.currentContext?.to(
+                    () => ReaderWithLoading(id: c.id, sourceKey: c.sourceKey),
+                  );
+                }
+              },
+              onLongPressedWithIndex: (c, heroID, index) {
                 setState(() {
-                  if (selectedItems.containsKey(c as FavoriteItem)) {
-                    selectedItems.remove(c);
+                  if (!multiSelectMode) {
+                    multiSelectMode = true;
+                    if (!selectedItems.containsKey(c as FavoriteItem)) {
+                      selectedItems[c] = true;
+                    }
+                    lastSelectedIndex = index;
                   } else {
-                    selectedItems[c] = true;
+                    if (lastSelectedIndex != null) {
+                      int start = lastSelectedIndex!;
+                      int end = index;
+                      if (start > end) {
+                        int temp = start;
+                        start = end;
+                        end = temp;
+                      }
+
+                      for (int i = start; i <= end; i++) {
+                        if (i == lastSelectedIndex) continue;
+
+                        var comic = currentComics[i];
+                        if (selectedItems.containsKey(comic)) {
+                          selectedItems.remove(comic);
+                        } else {
+                          selectedItems[comic] = true;
+                        }
+                      }
+                    }
+                    lastSelectedIndex = index;
                   }
-                  lastSelectedIndex = index;
                   if (selectedItems.isEmpty) {
                     multiSelectMode = false;
                   }
                 });
-              } else if (appdata.settings["onClickFavorite"] == "viewDetail") {
-                App.mainNavigatorKey?.currentContext?.to(
-                  () => ComicPage(
-                    id: c.id,
-                    sourceKey: c.sourceKey,
-                    cover: c.cover,
-                    title: c.title,
-                    heroID: heroID,
-                  ),
-                );
-              } else {
-                App.mainNavigatorKey?.currentContext?.to(
-                  () => ReaderWithLoading(id: c.id, sourceKey: c.sourceKey),
-                );
-              }
-            },
-            onLongPressedWithIndex: (c, heroID, index) {
-              setState(() {
-                if (!multiSelectMode) {
-                  multiSelectMode = true;
-                  if (!selectedItems.containsKey(c as FavoriteItem)) {
-                    selectedItems[c] = true;
-                  }
-                  lastSelectedIndex = index;
-                } else {
-                  if (lastSelectedIndex != null) {
-                    int start = lastSelectedIndex!;
-                    int end = index;
-                    if (start > end) {
-                      int temp = start;
-                      start = end;
-                      end = temp;
-                    }
-
-                    for (int i = start; i <= end; i++) {
-                      if (i == lastSelectedIndex) continue;
-
-                      var comic = currentComics[i];
-                      if (selectedItems.containsKey(comic)) {
-                        selectedItems.remove(comic);
-                      } else {
-                        selectedItems[comic] = true;
-                      }
-                    }
-                  }
-                  lastSelectedIndex = index;
-                }
-                if (selectedItems.isEmpty) {
-                  multiSelectMode = false;
-                }
-              });
-            },
-          ),
-      ],
+              },
+            ),
+        ],
+      ),
     );
     var parent = parentFolder;
     return PopScope(

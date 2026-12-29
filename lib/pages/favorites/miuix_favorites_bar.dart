@@ -1,7 +1,8 @@
 part of 'favorites_page.dart';
 
-/// Height of the glass filter row shown beneath the shared Miuix title bar.
-/// It sits inside the extra 56px of the shared gradient band.
+/// Height of the glass filter row shown beneath the shared Miuix header's
+/// rolling title band. It sits inside the extra 56px of the shared gradient
+/// band.
 const double _kMiuixFavoritesBarHeight = 48;
 
 /// Top-level local folders shown as filter chips, in the folder-tree order.
@@ -14,19 +15,13 @@ List<String> _miuixFavoriteRoots() {
 ///
 /// The first chip, "All", returns to the favorites overview. The remaining
 /// chips open the top-level local folders. The chip row scrolls sideways when
-/// the names do not fit; the trailing page action (normally a single "More"
-/// button) stays fixed at the right edge. Opening the full folder list lives
-/// inside that "More" menu, so there is no second row of round controls.
+/// the names do not fit. The page's "More" button lives in the shared top bar
+/// beside Search, so the row has no trailing round controls other than the
+/// folder-list restore button on wide windows whose sidebar was hidden.
 class _MiuixFavoritesBar extends StatelessWidget {
-  const _MiuixFavoritesBar({
-    required this.favPage,
-    this.actions = const <Widget>[],
-  });
+  const _MiuixFavoritesBar({required this.favPage});
 
   final _FavoritesPageState favPage;
-
-  /// Circular glass buttons shown before the fixed folder-list button.
-  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +66,6 @@ class _MiuixFavoritesBar extends StatelessWidget {
               ),
             ),
           ),
-          for (final action in actions) ...[const SizedBox(width: 6), action],
           if (showSidebarButton) ...[
             const SizedBox(width: 6),
             AppGlassCircleButton(
@@ -90,18 +84,22 @@ class _MiuixFavoritesBar extends StatelessWidget {
   }
 }
 
-/// Pins the glass filter bar under the shared title while the content scrolls.
-/// The sliver extent contains the top safe-area/header inset so the bar sits
-/// immediately below the shared 56px title row, inside the gradient band.
+/// Pins the glass filter bar directly below the shared action row and rolling
+/// title while the content scrolls. The sliver extent contains the top safe
+/// area plus the shared header height, so the bar sits inside the gradient
+/// band right under the title.
+///
+/// The pinned extent stays at the expanded header height: when the page is
+/// scrolled by `collapse * titleExtent` the bar travels up by the same amount,
+/// so it stays glued to the bottom of the rolling header and to the top of the
+/// scrolling content while the page scrolls under both.
 class _MiuixFavoritesBarDelegate extends SliverPersistentHeaderDelegate {
   const _MiuixFavoritesBarDelegate({
     required this.favPage,
-    required this.actions,
     required this.topInset,
   });
 
   final _FavoritesPageState favPage;
-  final List<Widget> actions;
   final double topInset;
 
   @override
@@ -116,9 +114,10 @@ class _MiuixFavoritesBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final bar = _MiuixFavoritesBar(favPage: favPage);
     return Padding(
       padding: EdgeInsets.only(top: topInset),
-      child: _MiuixFavoritesBar(favPage: favPage, actions: actions),
+      child: _miuixCollapsingBar(context, bar),
     );
   }
 
@@ -128,17 +127,39 @@ class _MiuixFavoritesBarDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
+/// Moves [bar] up with the shared rolling header's collapse progress.
+///
+/// Only the Miuix overlay header moves its pill row; plain Miuix without the
+/// overlay and MaterialDesign keep the bar below the static title/toolbar.
+/// The collapse notifier is listened to directly (no `setState`), so every
+/// drag step of the outer scroll view moves the bar in the same frame.
+Widget _miuixCollapsingBar(BuildContext context, Widget bar) {
+  final collapse = MiuixRollingHeaderScope.collapseOf(context);
+  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
+    return bar;
+  }
+  return AnimatedBuilder(
+    animation: collapse,
+    child: bar,
+    builder: (context, child) {
+      final t = collapse.value.clamp(0.0, 1.0).toDouble();
+      return Transform.translate(
+        offset: Offset(0, -MiuixRollingHeaderDefaults.titleExtent * t),
+        child: child,
+      );
+    },
+  );
+}
+
 /// Sliver form of the glass filter bar, for the favorites scroll views.
 Widget _miuixFavoritesBarSliver(
   BuildContext context, {
   required _FavoritesPageState favPage,
-  List<Widget> actions = const <Widget>[],
 }) {
   return SliverPersistentHeader(
     pinned: true,
     delegate: _MiuixFavoritesBarDelegate(
       favPage: favPage,
-      actions: actions,
       topInset: MediaQuery.paddingOf(context).top,
     ),
   );
@@ -148,80 +169,55 @@ Widget _miuixFavoritesBarSliver(
 Widget _miuixFavoritesBarHost(
   BuildContext context, {
   required _FavoritesPageState favPage,
-  List<Widget> actions = const <Widget>[],
 }) {
-  return Padding(
-    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-    child: _MiuixFavoritesBar(favPage: favPage, actions: actions),
-  );
-}
-
-/// The overview "More" menu: creating/sorting folders and opening the folder
-/// list. This is the only secondary action entry of the overview page.
-Future<void> _showMiuixOverviewMenu(
-  BuildContext context,
-  _FavoritesPageState favPage,
-) async {
-  await showAppGlassActionMenu(
-    context: context,
-    semanticLabel: 'more'.tl,
-    entries: [
-      MenuEntry(
-        icon: Icons.create_new_folder_outlined,
-        text: "Create Folder".tl,
-        onClick: () => favPage.createFolder(null),
-      ),
-      MenuEntry(
-        icon: Icons.sort_rounded,
-        text: "Sort".tl,
-        onClick: () => sortFolders(),
-      ),
-      MenuEntry(
-        icon: Icons.format_list_bulleted_rounded,
-        text: "Folders".tl,
-        onClick: favPage.showFolderSelector,
-      ),
-    ],
-  );
-}
-
-/// Shows the standard [MenuEntry] list as the compact glass popup menu on
-/// Miuix. Entries keep their original handlers, so Material and Miuix share
-/// behavior. A "Folders" item is appended so the folder list stays reachable
-/// without its own round button in the bar.
-Future<void> _showMiuixOverflowMenu(
-  BuildContext context,
-  List<MenuEntry> entries,
-) async {
-  final favPage = context.findAncestorStateOfType<_FavoritesPageState>();
-  await showAppGlassActionMenu(
-    context: context,
-    semanticLabel: 'more'.tl,
-    entries: [
-      ...entries,
-      if (favPage != null)
-        MenuEntry(
-          icon: Icons.format_list_bulleted_rounded,
-          text: "Folders".tl,
-          onClick: favPage.showFolderSelector,
+  final topInset = MediaQuery.paddingOf(context).top;
+  final bar = _MiuixFavoritesBar(favPage: favPage);
+  final collapse = MiuixRollingHeaderScope.collapseOf(context);
+  if (collapse == null || !isUnderMiuixOverlayHeader(context)) {
+    return Padding(
+      padding: EdgeInsets.only(top: topInset),
+      child: bar,
+    );
+  }
+  // This non-scrolling host has no scroll offset of its own, so the layout
+  // itself follows the page's retained collapse progress: the bar and the
+  // content right below it both move up by the collapsed title height instead
+  // of leaving an empty 56dp gap.
+  return AnimatedBuilder(
+    animation: collapse,
+    child: bar,
+    builder: (context, child) {
+      final t = collapse.value.clamp(0.0, 1.0).toDouble();
+      return Padding(
+        padding: EdgeInsets.only(
+          top: topInset - MiuixRollingHeaderDefaults.titleExtent * t,
         ),
-    ],
+        child: child,
+      );
+    },
   );
 }
 
-/// The single trailing "More" button of a network favorites page. Tapping it
-/// opens [_showMiuixOverflowMenu] with the page's regular entries; the folder
-/// list entry is appended there.
-Widget _miuixFavoritesMoreButton(
-  BuildContext context,
-  List<MenuEntry> entries,
-) {
-  return AppGlassCircleButton(
-    key: const ValueKey('miuix_favorites_more_button'),
-    icon: Icons.more_horiz,
-    tooltip: 'more'.tl,
-    size: 40,
-    iconSize: 20,
-    onPressed: () => _showMiuixOverflowMenu(context, entries),
-  );
-}
+/// The overview entries of the shared More menu: creating/sorting folders and
+/// opening the folder list.
+List<MenuEntry> _miuixOverviewMenuEntries(_FavoritesPageState favPage) => [
+  MenuEntry(
+    icon: Icons.create_new_folder_outlined,
+    text: "Create Folder".tl,
+    onClick: () => favPage.createFolder(null),
+  ),
+  MenuEntry(
+    icon: Icons.sort_rounded,
+    text: "Sort".tl,
+    onClick: () => sortFolders(),
+  ),
+  _miuixFoldersMenuEntry(favPage),
+];
+
+/// Entry that opens the folder list. Appended to every favorites view's
+/// overflow so the folder list stays reachable without its own round button.
+MenuEntry _miuixFoldersMenuEntry(_FavoritesPageState favPage) => MenuEntry(
+  icon: Icons.format_list_bulleted_rounded,
+  text: "Folders".tl,
+  onClick: favPage.showFolderSelector,
+);

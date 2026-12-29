@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/theme/custom_font.dart';
 import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 
 /// User selectable system-wide visual style.
@@ -39,6 +40,42 @@ AppSystemStyle get currentSystemStyle =>
     AppSystemStyle.fromValue(appdata.settings[kSystemStyleKey]);
 
 bool get isMiuixStyle => currentSystemStyle == AppSystemStyle.miuix;
+
+/// Applies the user-selected custom font to an explicitly built [TextStyle].
+///
+/// Returns [style] unchanged when no custom font is active so the default
+/// look is untouched. Styles that already carry a [TextStyle.fontFamily]
+/// (for example icon fonts) should not be passed through this helper.
+TextStyle applyAppFont(TextStyle style) {
+  final family = CustomFontManager.instance.activeFamily;
+  if (family == null) return style;
+  return style.copyWith(fontFamily: family);
+}
+
+/// Applies the custom font to every style of a Miuix text style set.
+miuix.MiuixTextStyles applyAppFontToMiuixTextStyles(
+  miuix.MiuixTextStyles styles,
+) {
+  final family = CustomFontManager.instance.activeFamily;
+  if (family == null) return styles;
+  TextStyle apply(TextStyle style) => style.copyWith(fontFamily: family);
+  return styles.copy(
+    main: apply(styles.main),
+    paragraph: apply(styles.paragraph),
+    body1: apply(styles.body1),
+    body2: apply(styles.body2),
+    button: apply(styles.button),
+    footnote1: apply(styles.footnote1),
+    footnote2: apply(styles.footnote2),
+    headline1: apply(styles.headline1),
+    headline2: apply(styles.headline2),
+    subtitle: apply(styles.subtitle),
+    title1: apply(styles.title1),
+    title2: apply(styles.title2),
+    title3: apply(styles.title3),
+    title4: apply(styles.title4),
+  );
+}
 
 /// HyperOS-style neutral surfaces on top of the dynamic accent palette.
 ///
@@ -94,9 +131,11 @@ class MiuixTheme {
     final scheme = _scheme(base.colorScheme);
     final isDark = scheme.brightness == Brightness.dark;
     final tokens = MiuixTokens._fromScheme(scheme);
+    final customFont = CustomFontManager.instance.activeFamily;
     final textTheme = base.textTheme.apply(
       bodyColor: scheme.onSurface,
       displayColor: scheme.onSurface,
+      fontFamily: customFont,
     );
     final shaped = textTheme.copyWith(
       headlineSmall: textTheme.headlineSmall?.copyWith(
@@ -124,10 +163,8 @@ class MiuixTheme {
       secondaryColor: scheme.primary,
       labelStyle: shaped.labelMedium ?? const TextStyle(),
     );
-    final buttonTextStyle = TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0,
+    final buttonTextStyle = applyAppFont(
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0),
     );
 
     final themed = base.copyWith(
@@ -141,6 +178,7 @@ class MiuixTheme {
       primaryTextTheme: base.primaryTextTheme.apply(
         bodyColor: scheme.onSurface,
         displayColor: scheme.onSurface,
+        fontFamily: customFont,
       ),
       iconTheme: IconThemeData(color: scheme.onSurface, size: 24),
       dividerTheme: DividerThemeData(
@@ -197,9 +235,11 @@ class MiuixTheme {
         backgroundColor: isDark
             ? scheme.inverseSurface
             : const Color(0xFF2B2D31),
-        contentTextStyle: TextStyle(
-          color: isDark ? scheme.onInverseSurface : Colors.white,
-          fontSize: 14,
+        contentTextStyle: applyAppFont(
+          TextStyle(
+            color: isDark ? scheme.onInverseSurface : Colors.white,
+            fontSize: 14,
+          ),
         ),
         actionTextColor: isDark
             ? scheme.inversePrimary
@@ -398,10 +438,11 @@ class MiuixTheme {
       tabBarTheme: TabBarThemeData(
         labelColor: scheme.onSurface,
         unselectedLabelColor: scheme.onSurfaceVariant,
-        labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
+        labelStyle: applyAppFont(
+          const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+        unselectedLabelStyle: applyAppFont(
+          const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
         ),
         indicatorColor: scheme.primary,
         indicatorSize: TabBarIndicatorSize.label,
@@ -428,7 +469,9 @@ class MiuixTheme {
           color: isDark ? const Color(0xFF3A3D44) : const Color(0xFF2B2D31),
           borderRadius: BorderRadius.circular(12),
         ),
-        textStyle: const TextStyle(color: Colors.white, fontSize: 12),
+        textStyle: applyAppFont(
+          const TextStyle(color: Colors.white, fontSize: 12),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         waitDuration: const Duration(milliseconds: 500),
       ),
@@ -438,13 +481,11 @@ class MiuixTheme {
         type: BottomNavigationBarType.fixed,
         selectedItemColor: scheme.primary,
         unselectedItemColor: scheme.onSurfaceVariant,
-        selectedLabelStyle: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+        selectedLabelStyle: applyAppFont(
+          const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
+        unselectedLabelStyle: applyAppFont(
+          const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -454,10 +495,12 @@ class MiuixTheme {
         indicatorColor: scheme.primaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontSize: 11,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          return applyAppFont(
+            TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            ),
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {

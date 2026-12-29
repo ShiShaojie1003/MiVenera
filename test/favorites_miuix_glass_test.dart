@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart'
     show
         AppGlassChip,
+        MiuixRollingHeaderDefaults,
         NaviObserver,
         NaviPane,
         PaneItemEntry,
@@ -40,9 +41,8 @@ void main() {
   final foldersButton = find.byKey(
     const ValueKey('miuix_favorites_folders_button'),
   );
-  final overviewMoreButton = find.byKey(
-    const ValueKey('miuix_favorites_overview_more_button'),
-  );
+  // The single overflow button of the page now lives in the shared top bar.
+  final sharedMoreButton = find.byKey(const ValueKey('miuix_top_more_button'));
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -193,7 +193,7 @@ void main() {
   ) async {
     manager.createFolder('Reading');
     manager.createFolder('Art');
-    await openPage(tester, dark: true);
+    await openOverlayPage(tester, dark: true);
     expect(isMiuixStyle, isTrue);
     expect(tester.takeException(), isNull);
 
@@ -207,9 +207,9 @@ void main() {
       findsOneWidget,
     );
     // Secondary actions (search, multi-select, folder list) live in the
-    // single "More" menu instead of a row of round buttons.
+    // single shared "More" menu of the top bar instead of round buttons.
     expect(foldersButton, findsNothing);
-    expect(overviewMoreButton, findsOneWidget);
+    expect(sharedMoreButton, findsOneWidget);
     // No duplicated legacy app bar title on top of the shared header.
     expect(find.byType(SliverAppbar), findsNothing);
 
@@ -236,17 +236,14 @@ void main() {
       findsNothing,
     );
     expect(foldersButton, findsNothing);
-    expect(
-      find.byKey(const ValueKey('miuix_favorites_more_button')),
-      findsOneWidget,
-    );
+    expect(sharedMoreButton, findsOneWidget);
 
     // Tapping All returns to the overview, not to the local "All" content.
     await tester.tap(find.byKey(const ValueKey('miuix_favorites_chip_all')));
     await tester.pumpAndSettle();
     expect(appdata.implicitData['favoriteFolder'], selected(null));
     expect(chip(tester, 'miuix_favorites_chip_all').selected, isTrue);
-    expect(overviewMoreButton, findsOneWidget);
+    expect(sharedMoreButton, findsOneWidget);
     await settleWrites(tester);
   });
 
@@ -255,7 +252,7 @@ void main() {
   ) async {
     manager.createFolder('Reading');
     appdata.implicitData['favoriteFolder'] = selected('Reading');
-    await openPage(tester, dark: false);
+    await openOverlayPage(tester, dark: false);
     expect(tester.takeException(), isNull);
 
     expect(allChip, findsOneWidget);
@@ -266,31 +263,27 @@ void main() {
     expect(chip(tester, 'miuix_favorites_chip_Reading').selected, isTrue);
     expect(chip(tester, 'miuix_favorites_chip_all').selected, isFalse);
     expect(foldersButton, findsNothing);
-    expect(overviewMoreButton, findsNothing);
     expect(
       find.byKey(const ValueKey('miuix_favorites_search_button')),
       findsNothing,
     );
-    expect(
-      find.byKey(const ValueKey('miuix_favorites_more_button')),
-      findsOneWidget,
-    );
+    expect(sharedMoreButton, findsOneWidget);
     expect(find.byType(SliverAppbar), findsNothing);
 
     // Switching back to the overview works from a folder page too.
     await tester.tap(allChip);
     await tester.pumpAndSettle();
     expect(appdata.implicitData['favoriteFolder'], selected(null));
-    expect(overviewMoreButton, findsOneWidget);
+    expect(sharedMoreButton, findsOneWidget);
     expect(chip(tester, 'miuix_favorites_chip_all').selected, isTrue);
     await settleWrites(tester);
   });
 
   testWidgets('More menu opens the folder selector (dark)', (tester) async {
     manager.createFolder('Reading');
-    await openPage(tester, dark: true);
+    await openOverlayPage(tester, dark: true);
 
-    await tester.tap(overviewMoreButton);
+    await tester.tap(sharedMoreButton);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Folders'));
     await tester.pumpAndSettle();
@@ -337,10 +330,14 @@ void main() {
         ),
       );
       appdata.implicitData['favoriteFolder'] = selected('Reading');
-      await openPage(tester, dark: false);
+      appdata.implicitData[FavoriteFolderSort.folderKey] = {'Reading': 'name'};
+      addTearDown(
+        () => appdata.implicitData.remove(FavoriteFolderSort.folderKey),
+      );
+      await openOverlayPage(tester, dark: false);
       expect(tester.takeException(), isNull);
 
-      final more = find.byKey(const ValueKey('miuix_favorites_more_button'));
+      final more = sharedMoreButton;
       expect(more, findsOneWidget);
       expect(
         find.byKey(const ValueKey('miuix_favorites_search_button')),
@@ -355,6 +352,8 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       expect(find.text('Multi-Select'), findsOneWidget);
+      // The active sort marks its row through the shared More menu.
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
       // Search from the menu still filters the folder.
       await tester.tap(find.text('Search'));
@@ -397,9 +396,9 @@ void main() {
     tester,
   ) async {
     manager.createFolder('Reading');
-    await openPage(tester, dark: true);
+    await openOverlayPage(tester, dark: true);
 
-    await tester.tap(overviewMoreButton);
+    await tester.tap(sharedMoreButton);
     await tester.pumpAndSettle();
     expect(find.text('Create Folder'), findsOneWidget);
     expect(find.text('Sort'), findsOneWidget);
@@ -480,17 +479,25 @@ void main() {
       await openOverlayPage(tester, dark: false);
       expect(tester.takeException(), isNull);
 
-      // The shared band covers title row (56) + pill row (48) + extra 8
-      // reserved by main_page (56), and fades over the 24px overhang.
+      // The shared band covers the action row (56) + rolling title band (56)
+      // + the pill row (48) + the extra 8 reserved by main_page (56), and
+      // fades over the 24px overhang.
+      const pillsTop = 112.0;
+      const pillsBottom = 160.0;
       final band = find.byType(MiuixGradientTopBar);
       expect(band, findsOneWidget);
       final topBar = tester.widget<MiuixGradientTopBar>(band);
-      expect(topBar.extent, MiuixGradientBarDefaults.barHeight + 56);
+      expect(
+        topBar.extent,
+        MiuixGradientBarDefaults.barHeight +
+            MiuixRollingHeaderDefaults.titleExtent +
+            56,
+      );
       final bandRect = tester.getRect(band);
       expect(bandRect.top, 0);
       expect(
         bandRect.bottom,
-        greaterThanOrEqualTo(104 + MiuixGradientBarDefaults.overhang),
+        greaterThanOrEqualTo(pillsBottom + MiuixGradientBarDefaults.overhang),
       );
       // The band tint and blur mask both fade to fully transparent, so the
       // band cannot end in a hard clipped strip under the pills.
@@ -514,8 +521,8 @@ void main() {
       // The glass filter row sits below the shared title row, inside the band.
       expect(allChip, findsOneWidget);
       final chipRect = tester.getRect(allChip);
-      expect(chipRect.top, greaterThanOrEqualTo(56));
-      expect(chipRect.bottom, lessThanOrEqualTo(104));
+      expect(chipRect.top, greaterThanOrEqualTo(pillsTop));
+      expect(chipRect.bottom, lessThanOrEqualTo(pillsBottom));
 
       // The pinned filter row paints no opaque background strip.
       final pinned = find.ancestor(
@@ -568,7 +575,9 @@ void main() {
         );
         if (f.evaluate().isEmpty) continue;
         final r = tester.getRect(f.first);
-        if (r.height > 0 && r.top < 104 && r.bottom > 56) behindBefore = true;
+        if (r.height > 0 && r.top < pillsBottom && r.bottom > pillsTop) {
+          behindBefore = true;
+        }
       }
       expect(behindBefore, isFalse);
 
@@ -576,24 +585,54 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
 
-      // Scrolled folder content passes behind the pinned pill row while the
-      // pills stay exactly in place inside the shared blur band.
-      expect(tester.getRect(allChip), chipRect);
+      // Once the title has fully collapsed the pinned pill row has moved up by
+      // exactly the title band (56dp) and stays glued under the action row
+      // while still sitting inside the shared blur band.
+      final collapsedChipRect = tester.getRect(allChip);
+      expect(
+        collapsedChipRect,
+        chipRect.shift(
+          const Offset(0, -MiuixRollingHeaderDefaults.titleExtent),
+        ),
+      );
+      final collapsedPillsTop =
+          pillsTop - MiuixRollingHeaderDefaults.titleExtent;
+      final collapsedPillsBottom =
+          pillsBottom - MiuixRollingHeaderDefaults.titleExtent;
+      expect(collapsedChipRect.top, greaterThanOrEqualTo(collapsedPillsTop));
+      expect(collapsedChipRect.bottom, lessThanOrEqualTo(collapsedPillsBottom));
+      expect(
+        tester.getRect(band).bottom,
+        greaterThanOrEqualTo(collapsedPillsBottom),
+      );
       final scrollable = tester.state<ScrollableState>(
         find.descendant(of: scroll, matching: find.byType(Scrollable)).first,
       );
       expect(scrollable.position.pixels, greaterThan(60));
+      // Keep dragging: once a folder title row reaches the collapsed pill band
+      // it must be painted behind the pinned pills (and the pills stay glued
+      // under the action row at full collapse).
       var behind = false;
-      for (var i = 0; i < 24; i++) {
-        final f = find.descendant(
-          of: grid,
-          matching: find.text('Folder ${i.toString().padLeft(2, '0')}'),
-        );
-        if (f.evaluate().isEmpty) continue;
-        final r = tester.getRect(f.first);
-        if (r.height > 0 && r.top < 104 && r.bottom > 56) behind = true;
+      for (var step = 0; step < 12 && !behind; step++) {
+        await tester.drag(scroll, const Offset(0, -40));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(allChip), collapsedChipRect);
+        for (var i = 0; i < 24; i++) {
+          final f = find.descendant(
+            of: grid,
+            matching: find.text('Folder ${i.toString().padLeft(2, '0')}'),
+          );
+          if (f.evaluate().isEmpty) continue;
+          final r = tester.getRect(f.first);
+          if (r.height > 0 &&
+              r.top < collapsedPillsBottom &&
+              r.bottom > collapsedPillsTop) {
+            behind = true;
+            break;
+          }
+        }
       }
-      // ignore: avoid_print
       expect(
         behind,
         isTrue,

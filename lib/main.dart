@@ -16,6 +16,8 @@ import 'package:venera/pages/recovery_page.dart';
 import 'package:venera/pages/startup_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
+import 'package:venera/theme/app_theme_color.dart';
+import 'package:venera/theme/custom_font.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/app_slider_theme.dart';
@@ -270,84 +272,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     setState(() {});
   }
 
-  Color translateColorSetting() {
-    return switch (appdata.settings['color']) {
-      'red' => Colors.red,
-      'pink' => Colors.pink,
-      'purple' => Colors.purple,
-      'green' => Colors.green,
-      'orange' => Colors.orange,
-      'blue' => Colors.blue,
-      'yellow' => Colors.yellow,
-      'cyan' => Colors.cyan,
-      _ => Colors.blue,
-    };
-  }
-
-  ThemeData getTheme(
-    Color primary,
-    Color? secondary,
-    Color? tertiary,
-    Brightness brightness,
-  ) {
-    String? font;
-    List<String>? fallback;
-    if (App.isLinux || App.isWindows) {
-      font = 'Noto Sans CJK';
-      fallback = [
-        'Segoe UI',
-        'Noto Sans SC',
-        'Noto Sans TC',
-        'Noto Sans',
-        'Microsoft YaHei',
-        'PingFang SC',
-        'Arial',
-        'sans-serif',
-      ];
-    }
-    final colors = SeedColorScheme.fromSeeds(
-      primaryKey: primary,
-      secondaryKey: secondary,
-      tertiaryKey: tertiary,
-      brightness: brightness,
-      tones: FlexTones.vividBackground(brightness),
-    );
-    return ThemeData(
-      colorScheme: colors,
-      dialogTheme: DialogThemeData(
-        elevation: 0,
-        barrierColor: ContentDialog.barrierColor(brightness),
-      ),
-      sliderTheme: appSliderTheme(colors),
-      fontFamily: font,
-      fontFamilyFallback: fallback,
-      // ExpansionTile shows top/bottom divider lines when expanded by default.
-      // Override globally with borderless shapes so no expandable tile (task
-      // cards, reader settings groups, source dialogs, etc.) renders stray
-      // lines at its top and bottom.
-      expansionTileTheme: const ExpansionTileThemeData(
-        shape: Border(),
-        collapsedShape: Border(),
-      ),
-      // Covers the routes that aren't AppPageRoute (they read the same setting
-      // themselves) so the back gesture behaves the same everywhere (#194).
-      pageTransitionsTheme:
-          App.isAndroid && appdata.settings['enablePredictiveBack'] == false
-          ? const PageTransitionsTheme(
-              builders: {
-                TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-              },
-            )
-          : null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (light, dark) {
         Color? primary, secondary, tertiary;
-        if (appdata.settings['color'] != 'system' ||
+        if (!AppThemeColor.isSystemSetting(appdata.settings['color']) ||
             light == null ||
             dark == null) {
           primary = translateColorSetting();
@@ -439,7 +369,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       seed: Theme.of(context).colorScheme.primary,
                       dark: brightness == Brightness.dark,
                     ),
-                    textStyles: miuix.defaultTextStyles(),
+                    textStyles: applyAppFontToMiuixTextStyles(
+                      miuix.defaultTextStyles(),
+                    ),
                     brightness: brightness,
                   ),
                   child: widget,
@@ -489,4 +421,74 @@ class _SystemUiProvider extends StatelessWidget {
       child: child,
     );
   }
+}
+
+Color translateColorSetting() {
+  return AppThemeColor.resolve(
+    colorSetting: appdata.settings['color'],
+    customColor: appdata.settings[AppThemeColor.customColorSettingKey],
+  );
+}
+
+ThemeData getTheme(
+  Color primary,
+  Color? secondary,
+  Color? tertiary,
+  Brightness brightness,
+) {
+  String? font;
+  List<String>? fallback;
+  final customFont = CustomFontManager.instance.activeFamily;
+  if (App.isLinux || App.isWindows) {
+    fallback = [
+      'Segoe UI',
+      'Noto Sans SC',
+      'Noto Sans TC',
+      'Noto Sans',
+      'Microsoft YaHei',
+      'PingFang SC',
+      'Arial',
+      'sans-serif',
+    ];
+  }
+  if (customFont != null) {
+    font = customFont;
+  } else if (App.isLinux || App.isWindows) {
+    font = 'Noto Sans CJK';
+  }
+  final colors = SeedColorScheme.fromSeeds(
+    primaryKey: primary,
+    secondaryKey: secondary,
+    tertiaryKey: tertiary,
+    brightness: brightness,
+    tones: FlexTones.vividBackground(brightness),
+  );
+  return ThemeData(
+    colorScheme: colors,
+    dialogTheme: DialogThemeData(
+      elevation: 0,
+      barrierColor: ContentDialog.barrierColor(brightness),
+    ),
+    sliderTheme: appSliderTheme(colors),
+    fontFamily: font,
+    fontFamilyFallback: fallback,
+    // ExpansionTile shows top/bottom divider lines when expanded by default.
+    // Override globally with borderless shapes so no expandable tile (task
+    // cards, reader settings groups, source dialogs, etc.) renders stray
+    // lines at its top and bottom.
+    expansionTileTheme: const ExpansionTileThemeData(
+      shape: Border(),
+      collapsedShape: Border(),
+    ),
+    // Covers the routes that aren't AppPageRoute (they read the same setting
+    // themselves) so the back gesture behaves the same everywhere (#194).
+    pageTransitionsTheme:
+        App.isAndroid && appdata.settings['enablePredictiveBack'] == false
+        ? const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+            },
+          )
+        : null,
+  );
 }

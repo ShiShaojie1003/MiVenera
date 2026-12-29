@@ -88,17 +88,18 @@ class AppGlassColors {
           ? Colors.white.withValues(alpha: 0.22)
           : Colors.white.withValues(alpha: 0.78),
       menuShadow: Colors.black.withValues(alpha: dark ? 0.46 : 0.16),
-      // HyperOS uses a neutral, high-contrast selected chip in both modes:
-      // white glass with a dark charcoal pill in light mode, and a light
-      // silver pill with near-black text on dark backgrounds. Using the theme
-      // accent here made the selected chip look Material rather than Miuix.
-      chipSelectedBackground: dark
-          ? const Color(0xFFE5E5E5)
-          : const Color(0xFF1C1C1E),
-      chipSelectedForeground: dark ? const Color(0xFF1B1B1D) : Colors.white,
-      chipSelectedBorder: dark
-          ? Colors.white.withValues(alpha: 0.30)
-          : Colors.white.withValues(alpha: 0.10),
+      // Selected pills follow the user's chosen theme color: a solid primary
+      // fill with its contrast-safe `onPrimary` content color. Material's
+      // light/dark tonal primary (plus its generated onPrimary) keeps the
+      // pill readable in both modes while tinting every capsule consistently
+      // with the active color setting. The rim is a lighter primary tint so
+      // it stays in the same hue family instead of introducing a neutral edge.
+      chipSelectedBackground: primary,
+      chipSelectedForeground: scheme.onPrimary,
+      chipSelectedBorder: Color.alphaBlend(
+        Colors.white.withValues(alpha: dark ? 0.30 : 0.22),
+        primary,
+      ),
     );
   }
 
@@ -145,13 +146,14 @@ class AppGlassColors {
   /// Drop shadow for the glass menu panel.
   final Color menuShadow;
 
-  /// Opaque chip fill when selected: a dark pill on light, a light pill on dark.
+  /// Solid chip fill when selected, derived from the theme primary so capsules
+  /// follow the user's accent color in both light and dark themes.
   final Color chipSelectedBackground;
 
-  /// Contrasting chip text when selected.
+  /// Contrasting chip text when selected (`onPrimary` of the active theme).
   final Color chipSelectedForeground;
 
-  /// Subtle rim of a selected chip.
+  /// Subtle accent-tinted rim of a selected chip.
   final Color chipSelectedBorder;
 }
 
@@ -333,7 +335,16 @@ class AppGlassSurface extends StatelessWidget {
 /// Uses a transparent [Material] + [InkWell] clipped to a circle so ripples,
 /// hover and focus feedback follow the theme, while [AppGlassSurface] supplies
 /// the blur, gradient fill and shadow.
-class AppGlassCircleButton extends StatelessWidget {
+///
+/// A press first shrinks the circle to [AppGlassMenuMetrics.pressScale] and
+/// only then invokes [onPressed], so an opened glass menu grows out of the
+/// already pressed button. A quick tap still plays the full shrink (about
+/// [AppGlassMenuMetrics.pressShrinkDuration]) before the callback fires; once
+/// the shrink has finished, a held press invokes the callback on release.
+/// [onLongPress] cancels the pending tap and fires directly. When
+/// [MediaQuery.disableAnimationsOf] is true the scale is skipped and
+/// [onPressed] fires immediately. Disabled buttons ignore presses.
+class AppGlassCircleButton extends StatefulWidget {
   const AppGlassCircleButton({
     super.key,
     required this.icon,
@@ -349,6 +360,11 @@ class AppGlassCircleButton extends StatelessWidget {
     this.blur = 14,
     this.enabled = true,
   });
+
+  /// Key of the [ScaleTransition] that shrinks the circle while pressed.
+  static const ValueKey<String> pressScaleKey = ValueKey(
+    'appGlassCirclePressScale',
+  );
 
   final IconData icon;
   final VoidCallback? onPressed;
@@ -370,56 +386,209 @@ class AppGlassCircleButton extends StatelessWidget {
   final bool enabled;
 
   @override
+  State<AppGlassCircleButton> createState() => _AppGlassCircleButtonState();
+}
+
+class _AppGlassCircleButtonState extends State<AppGlassCircleButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppGlassMenuMetrics.pressShrinkDuration,
+    reverseDuration: AppGlassMenuMetrics.pressRestoreDuration,
+  );
+  late final Animation<double> _scale =
+      Tween<double>(begin: 1.0, end: AppGlassMenuMetrics.pressScale).animate(
+        CurvedAnimation(
+          parent: _controller,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
+
+  /// A tap was released while the shrink was still playing; the pending
+  /// [AppGlassCircleButton.onPressed] fires when the controller completes.
+  bool _tapPending = false;
+
+  /// Pointers currently held down on the button. Raw pointer events start the
+  /// press feedback immediately instead of waiting for the tap recognizer's
+  /// press deadline, so a held press starts shrinking under the finger.
+  final Set<int> _activePointers = <int>{};
+
+  bool get _interactive =>
+      widget.enabled &&
+      (widget.onPressed != null || widget.onLongPress != null);
+
+  bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener(_handleAnimationStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant AppGlassCircleButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_interactive) {
+      _tapPending = false;
+      _activePointers.clear();
+      _restore();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tapPending = false;
+    _activePointers.clear();
+    _controller.removeStatusListener(_handleAnimationStatus);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Starts restoring the circle unless a restore is already running.
+  void _restore() {
+    if (_controller.status == AnimationStatus.reverse) {
+      return;
+    }
+    if (_controller.value <= 0) {
+      // A long press or drag can be decided in the same frame the press began,
+      // before the shrink ticker has advanced. Stop it so it cannot start
+      // shrinking after the gesture was already cancelled.
+      if (_controller.isAnimating) _controller.stop(canceled: false);
+      return;
+    }
+    _controller.reverse();
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_tapPending) return;
+    _tapPending = false;
+    _restore();
+    widget.onPressed?.call();
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (!_interactive || _reduceMotion) return;
+    _activePointers.add(event.pointer);
+    if (_activePointers.length != 1) return;
+    // Continue from the current value when a new press lands during the
+    // restore, so repeated taps never jump back to full size.
+    _controller.forward();
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
+    // The tap recognizer decides the outcome of a release: a tap either starts
+    // the pending callback or fires it immediately, while a drag/long press
+    // calls [_handleTapCancel]/[_handleLongPress] which restore the circle.
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    _activePointers.remove(event.pointer);
+    _tapPending = false;
+    _restore();
+  }
+
+  void _handleTap() {
+    if (!_interactive) return;
+    if (_reduceMotion) {
+      widget.onPressed?.call();
+      return;
+    }
+    _tapPending = true;
+    if (_controller.status == AnimationStatus.completed) {
+      // The finger was held long enough that the circle is already fully
+      // pressed; release opens the menu without any extra delay.
+      _tapPending = false;
+      _restore();
+      widget.onPressed?.call();
+    } else if (!_controller.isAnimating) {
+      // Keyboard and focus activation invoke onTap without a pointer-down
+      // event, so the shrink has not been started yet.
+      _controller.forward();
+    }
+  }
+
+  void _handleTapCancel() {
+    _tapPending = false;
+    _restore();
+  }
+
+  void _handleLongPress() {
+    _tapPending = false;
+    _restore();
+    widget.onLongPress?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = AppGlassColors.of(context);
-    final interactive = enabled && (onPressed != null || onLongPress != null);
-    final foreground = !enabled
+    final interactive = _interactive;
+    final foreground = !widget.enabled
         ? colors.foreground.withValues(alpha: 0.38)
-        : selected
-        ? (iconColor ?? colors.selectedForeground)
-        : (iconColor ?? colors.foreground);
-    final radius = BorderRadius.circular(size / 2);
-    final label = semanticLabel ?? tooltip;
+        : widget.selected
+        ? (widget.iconColor ?? colors.selectedForeground)
+        : (widget.iconColor ?? colors.foreground);
+    final radius = BorderRadius.circular(widget.size / 2);
+    final label = widget.semanticLabel ?? widget.tooltip;
 
     final Widget circle = Semantics(
       button: true,
       enabled: interactive,
-      selected: selected,
+      selected: widget.selected,
       label: label,
-      onTap: interactive ? onPressed : null,
-      onLongPress: interactive ? onLongPress : null,
+      // Assistive technology activates the action directly; the shrink is
+      // purely a touch/pointer affordance.
+      onTap: interactive ? widget.onPressed : null,
+      onLongPress: interactive ? widget.onLongPress : null,
       excludeSemantics: true,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: AppGlassSurface(
-          borderRadius: radius,
-          blur: blur,
-          selected: selected,
-          tint: selected ? selectedColor : null,
-          padding: EdgeInsets.zero,
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: interactive ? onPressed : null,
-              onLongPress: interactive ? onLongPress : null,
-              customBorder: const CircleBorder(),
-              overlayColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.pressed)) {
-                  return foreground.withValues(alpha: 0.12);
-                }
-                if (states.contains(WidgetState.focused)) {
-                  return foreground.withValues(alpha: 0.10);
-                }
-                if (states.contains(WidgetState.hovered)) {
-                  return foreground.withValues(alpha: 0.07);
-                }
-                return null;
-              }),
-              child: Center(
-                child: Icon(icon, size: iconSize, color: foreground),
+      child: ScaleTransition(
+        key: AppGlassCircleButton.pressScaleKey,
+        scale: _scale,
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: AppGlassSurface(
+            borderRadius: radius,
+            blur: widget.blur,
+            selected: widget.selected,
+            tint: widget.selected ? widget.selectedColor : null,
+            padding: EdgeInsets.zero,
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: interactive ? _handlePointerDown : null,
+                onPointerUp: interactive ? _handlePointerUp : null,
+                onPointerCancel: interactive ? _handlePointerCancel : null,
+                child: InkWell(
+                  onTap: interactive ? _handleTap : null,
+                  onTapCancel: interactive ? _handleTapCancel : null,
+                  onLongPress: interactive ? _handleLongPress : null,
+                  customBorder: const CircleBorder(),
+                  overlayColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.pressed)) {
+                      return foreground.withValues(alpha: 0.12);
+                    }
+                    if (states.contains(WidgetState.focused)) {
+                      return foreground.withValues(alpha: 0.10);
+                    }
+                    if (states.contains(WidgetState.hovered)) {
+                      return foreground.withValues(alpha: 0.07);
+                    }
+                    return null;
+                  }),
+                  child: Center(
+                    child: Icon(
+                      widget.icon,
+                      size: widget.iconSize,
+                      color: foreground,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -427,16 +596,17 @@ class AppGlassCircleButton extends StatelessWidget {
       ),
     );
 
-    if (tooltip == null) return circle;
-    return Tooltip(message: tooltip!, child: circle);
+    if (widget.tooltip == null) return circle;
+    return Tooltip(message: widget.tooltip!, child: circle);
   }
 }
 
 /// Pill-shaped glass filter chip.
 ///
 /// Unselected chips are frosted glass with an outline. Selected chips are
-/// opaque with contrasting text: a dark chip with white text on light themes,
-/// and a light chip with dark text on dark themes.
+/// filled with the theme primary and use its contrasting `onPrimary` content
+/// color, so capsules follow the user's selected theme color in both light
+/// and dark themes.
 class AppGlassChip extends StatelessWidget {
   const AppGlassChip({
     super.key,
@@ -568,6 +738,7 @@ class AppGlassMenuItem<T> {
     this.icon,
     this.foregroundColor,
     this.trailing,
+    this.selected = false,
     this.enabled = true,
   });
 
@@ -576,6 +747,7 @@ class AppGlassMenuItem<T> {
   final IconData? icon;
   final Color? foregroundColor;
   final Widget? trailing;
+  final bool selected;
   final bool enabled;
 }
 
@@ -611,8 +783,33 @@ abstract final class AppGlassMenuMetrics {
   static const double blur = 24;
   static const double panelVerticalPadding = 5;
   static const double inset = 12;
-  static const Duration transitionDuration = Duration(milliseconds: 180);
+
+  /// Time the panel takes to grow from the trigger rectangle into the full
+  /// list (and to collapse back into the trigger when closed).
+  static const Duration transitionDuration = Duration(milliseconds: 320);
+
+  /// Scale of a circular trigger while it is held pressed. The trigger
+  /// returns to 1.0 right after it opens the menu.
+  static const double pressScale = 0.86;
+
+  /// Time the trigger takes to shrink to [pressScale] after a press begins.
+  static const Duration pressShrinkDuration = Duration(milliseconds: 90);
+
+  /// Time the trigger takes to restore after the press completes or cancels.
+  static const Duration pressRestoreDuration = Duration(milliseconds: 180);
+
+  /// Diameter of the circular origin used when a menu has no trigger anchor.
+  static const double fallbackTriggerSize = 42;
 }
+
+// List rows start revealing once the morph has covered roughly a third of its
+// curved progress, then fade/slide in over a short staggered window so the
+// list feels present early without delaying reading.
+const double _kMenuRowRevealStart = 0.30;
+const double _kMenuRowRevealDuration = 0.34;
+const double _kMenuRowStagger = 0.032;
+const double _kMenuRowStaggerSpan = 0.28;
+const double _kMenuRowSlide = 8;
 
 double _compactGlassMenuWidth(double usableWidth) => math.min(
   AppGlassMenuMetrics.maxWidth,
@@ -771,6 +968,50 @@ Widget _compactGlassMenuSectionLabel(BuildContext context, String text) {
   );
 }
 
+/// Resolves the trigger rectangle of a popover in global coordinates.
+///
+/// An explicit [anchorRect] wins. Otherwise the render box of
+/// [anchorContext] (typically the tapped button's `BuildContext`) is used.
+/// A missing or unmounted context gracefully falls back to the legacy
+/// alignment-based placement and animation.
+Rect? _resolveAppGlassMenuAnchorRect({
+  Rect? anchorRect,
+  BuildContext? anchorContext,
+}) {
+  if (anchorRect != null) return anchorRect;
+  if (anchorContext == null) return null;
+  final renderObject = anchorContext.findRenderObject();
+  if (renderObject is! RenderBox ||
+      !renderObject.attached ||
+      !renderObject.hasSize) {
+    return null;
+  }
+  final topLeft = renderObject.localToGlobal(Offset.zero);
+  return topLeft & renderObject.size;
+}
+
+/// Converts a trigger's global bounds into the coordinate space of the root
+/// overlay that hosts the dialog route.
+///
+/// This must happen before the route builds: inside the first layout pass the
+/// route's transition wrappers are not laid out yet, so the panel/transition
+/// builders cannot call `globalToLocal` through those ancestors. The root
+/// overlay, on the other hand, is already laid out when the trigger is tapped.
+Rect? _overlayLocalAnchorRect(BuildContext context, Rect? globalRect) {
+  if (globalRect == null || !globalRect.isFinite) return null;
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  final renderObject = overlay?.context.findRenderObject();
+  if (renderObject is! RenderBox ||
+      !renderObject.attached ||
+      !renderObject.hasSize) {
+    return globalRect;
+  }
+  return Rect.fromPoints(
+    renderObject.globalToLocal(globalRect.topLeft),
+    renderObject.globalToLocal(globalRect.bottomRight),
+  );
+}
+
 /// Opens a rounded liquid-glass menu panel anchored inside the safe area.
 ///
 /// The panel is sized to `min(240, 74% of usable width)` unless [width] is
@@ -778,11 +1019,24 @@ Widget _compactGlassMenuSectionLabel(BuildContext context, String text) {
 /// given. Rows are 44dp high with 14.5sp labels so long menus scroll inside
 /// a compact panel. Tapping an entry completes the returned future with its
 /// value; tapping the barrier or pressing back completes it with null.
+///
+/// Pass the trigger button's global bounds as [anchorRect], or its
+/// [anchorContext], to open the menu from that button: the panel's
+/// [alignment] point (its top-right by default, so the panel's top edge) is
+/// aligned with the same point on the button. The panel morphs out of the
+/// trigger rectangle (a small rounded shape the size of the button) into the
+/// full list, and collapses back into it when closed. [anchorOffset] is
+/// ignored in anchored mode and only applies to legacy callers without an
+/// anchor; those morph out of a [AppGlassMenuMetrics.fallbackTriggerSize]
+/// circle at the panel's alignment point instead. Anchored placement is
+/// shifted only as far as needed to keep the panel fully on screen.
 Future<T?> showAppGlassMenu<T>({
   required BuildContext context,
   required List<AppGlassMenuItem<T>> items,
   Offset? anchorOffset,
   Alignment alignment = Alignment.topRight,
+  Rect? anchorRect,
+  BuildContext? anchorContext,
   double? width,
   double? maxHeight,
   String? semanticLabel,
@@ -793,17 +1047,30 @@ Future<T?> showAppGlassMenu<T>({
   final barrierLabel = MaterialLocalizations.of(
     context,
   ).modalBarrierDismissLabel;
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  final overlayAnchorRect = _overlayLocalAnchorRect(
+    context,
+    _resolveAppGlassMenuAnchorRect(
+      anchorRect: anchorRect,
+      anchorContext: anchorContext,
+    ),
+  );
 
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: dark ? 0.34 : 0.16),
-    transitionDuration: AppGlassMenuMetrics.transitionDuration,
+    transitionDuration: reduceMotion
+        ? Duration.zero
+        : AppGlassMenuMetrics.transitionDuration,
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return _CompactGlassMenuPanel(
+        animation: animation,
+        reduceMotion: reduceMotion,
         alignment: alignment,
         anchorOffset: anchorOffset ?? Offset.zero,
+        anchorRect: overlayAnchorRect,
         width: width,
         maxHeight: maxHeight,
         semanticLabel: semanticLabel,
@@ -812,8 +1079,19 @@ Future<T?> showAppGlassMenu<T>({
             _CompactGlassMenuRow(
               label: item.label,
               icon: item.icon,
-              foreground: item.foregroundColor,
-              trailing: item.trailing,
+              foreground: item.selected
+                  ? (item.foregroundColor ?? colors.accent)
+                  : item.foregroundColor,
+              trailing:
+                  item.trailing ??
+                  (item.selected
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: item.foregroundColor ?? colors.accent,
+                        )
+                      : null),
+              selected: item.selected,
               enabled: item.enabled,
               onTap: item.enabled
                   ? () => Navigator.of(rowContext).pop(item.value)
@@ -822,21 +1100,9 @@ Future<T?> showAppGlassMenu<T>({
         ],
       );
     },
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          alignment: alignment,
-          child: child,
-        ),
-      );
-    },
+    // The barrier still fades with the route; the panel itself is morphed in
+    // _CompactGlassMenuPanel so it can grow out of the trigger rectangle.
+    transitionBuilder: (context, animation, secondaryAnimation, child) => child,
   );
 }
 
@@ -848,6 +1114,9 @@ Future<T?> showAppGlassMenu<T>({
 /// optional header with [title], [subtitle] and [leading]) while fitting a
 /// phone-sized panel anchored at the trigger. Long lists scroll. The returned
 /// future completes after the tapped entry's callback has run.
+///
+/// See [showAppGlassMenu] for how [anchorRect], [anchorContext] and
+/// [anchorOffset] control placement and the opening animation.
 Future<void> showAppGlassActionMenu({
   required BuildContext context,
   required List<MenuEntry> entries,
@@ -857,6 +1126,8 @@ Future<void> showAppGlassActionMenu({
   String? semanticLabel,
   Offset? anchorOffset,
   Alignment alignment = Alignment.topRight,
+  Rect? anchorRect,
+  BuildContext? anchorContext,
 }) async {
   if (entries.isEmpty) return;
   final theme = Theme.of(context);
@@ -864,15 +1135,27 @@ Future<void> showAppGlassActionMenu({
   final barrierLabel = MaterialLocalizations.of(
     context,
   ).modalBarrierDismissLabel;
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  final overlayAnchorRect = _overlayLocalAnchorRect(
+    context,
+    _resolveAppGlassMenuAnchorRect(
+      anchorRect: anchorRect,
+      anchorContext: anchorContext,
+    ),
+  );
 
   final selected = await showGeneralDialog<MenuEntry>(
     context: context,
     barrierDismissible: true,
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: dark ? 0.34 : 0.16),
-    transitionDuration: AppGlassMenuMetrics.transitionDuration,
+    transitionDuration: reduceMotion
+        ? Duration.zero
+        : AppGlassMenuMetrics.transitionDuration,
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return _CompactGlassActionMenuPanel(
+        animation: animation,
+        reduceMotion: reduceMotion,
         entries: entries,
         title: title,
         subtitle: subtitle,
@@ -880,29 +1163,18 @@ Future<void> showAppGlassActionMenu({
         semanticLabel: semanticLabel,
         alignment: alignment,
         anchorOffset: anchorOffset ?? Offset.zero,
+        anchorRect: overlayAnchorRect,
       );
     },
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          alignment: alignment,
-          child: child,
-        ),
-      );
-    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) => child,
   );
   selected?.onClick();
 }
 
 class _CompactGlassActionMenuPanel extends StatelessWidget {
   const _CompactGlassActionMenuPanel({
+    required this.animation,
+    required this.reduceMotion,
     required this.entries,
     required this.title,
     required this.subtitle,
@@ -910,8 +1182,11 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
     required this.semanticLabel,
     required this.alignment,
     required this.anchorOffset,
+    this.anchorRect,
   });
 
+  final Animation<double> animation;
+  final bool reduceMotion;
   final List<MenuEntry> entries;
   final String? title;
   final String? subtitle;
@@ -919,12 +1194,16 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
   final String? semanticLabel;
   final Alignment alignment;
   final Offset anchorOffset;
+  final Rect? anchorRect;
 
   @override
   Widget build(BuildContext context) {
     return _CompactGlassMenuPanel(
+      animation: animation,
+      reduceMotion: reduceMotion,
       alignment: alignment,
       anchorOffset: anchorOffset,
+      anchorRect: anchorRect,
       width: null,
       maxHeight: null,
       semanticLabel: semanticLabel ?? title ?? 'Actions'.tl,
@@ -1105,16 +1384,22 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
 
 class _CompactGlassMenuPanel extends StatefulWidget {
   const _CompactGlassMenuPanel({
+    required this.animation,
+    required this.reduceMotion,
     required this.alignment,
     required this.anchorOffset,
+    this.anchorRect,
     required this.width,
     required this.maxHeight,
     required this.semanticLabel,
     required this.rowsBuilder,
   });
 
+  final Animation<double> animation;
+  final bool reduceMotion;
   final Alignment alignment;
   final Offset anchorOffset;
+  final Rect? anchorRect;
   final double? width;
   final double? maxHeight;
   final String? semanticLabel;
@@ -1137,6 +1422,12 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = AppGlassColors.of(context);
+    // [widget.anchorRect] is in root-overlay coordinates; the LayoutBuilder
+    // sits inside the SafeArea padding, so shift into its safe-area space.
+    final safePadding = MediaQuery.paddingOf(context);
+    final safeAnchorRect = widget.anchorRect?.shift(
+      -Offset(safePadding.left, safePadding.top),
+    );
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -1157,13 +1448,18 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
                     math.max(0.0, usableHeight - AppGlassMenuMetrics.inset * 2),
                   )
                   .toDouble();
-
-          return CustomSingleChildLayout(
-            delegate: _AppGlassMenuLayoutDelegate(
-              alignment: widget.alignment,
-              offset: widget.anchorOffset,
-              inset: AppGlassMenuMetrics.inset,
-            ),
+          final rows = widget.rowsBuilder(context, colors);
+          return _AppGlassMenuMorph(
+            key: const ValueKey('appGlassMenuMorph'),
+            progress: widget.animation,
+            reduceMotion: widget.reduceMotion,
+            panelWidth: panelWidth,
+            panelMaxHeight: panelMaxHeight,
+            alignment: widget.alignment,
+            anchorOffset: widget.anchorOffset,
+            inset: AppGlassMenuMetrics.inset,
+            anchorRect: safeAnchorRect,
+            fallbackTriggerSize: AppGlassMenuMetrics.fallbackTriggerSize,
             child: SizedBox(
               width: panelWidth,
               child: ConstrainedBox(
@@ -1197,7 +1493,16 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
                           padding: EdgeInsets.zero,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            children: widget.rowsBuilder(context, colors),
+                            children: [
+                              for (var i = 0; i < rows.length; i++)
+                                _AppGlassMenuReveal(
+                                  progress: widget.animation,
+                                  reduceMotion: widget.reduceMotion,
+                                  index: i,
+                                  count: rows.length,
+                                  child: rows[i],
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -1213,40 +1518,394 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
   }
 }
 
-class _AppGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
-  const _AppGlassMenuLayoutDelegate({
+/// Final (full-size) offset of the panel in the morph box's safe-area space.
+Offset _appGlassMenuPanelOffset({
+  required Size area,
+  required Size childSize,
+  required Alignment alignment,
+  required Offset offset,
+  required double inset,
+  Rect? anchorRect,
+}) {
+  final anchor = anchorRect;
+  final fractionX = (alignment.x + 1) / 2;
+  final fractionY = (alignment.y + 1) / 2;
+  if (anchor != null) {
+    // Anchor the panel's alignment point to the same point on the trigger
+    // (top-right by default, so the panel's top edge is flush with the
+    // button's top edge). Only shift as much as needed to keep the panel
+    // fully on screen, so the flush alignment also holds for header buttons
+    // sitting closer to the safe-area edge than [inset].
+    final desiredX =
+        anchor.left + anchor.width * fractionX - childSize.width * fractionX;
+    final desiredY =
+        anchor.top + anchor.height * fractionY - childSize.height * fractionY;
+    final maxX = math.max(0.0, area.width - childSize.width);
+    final maxY = math.max(0.0, area.height - childSize.height);
+    return Offset(
+      desiredX.clamp(0.0, maxX).toDouble(),
+      desiredY.clamp(0.0, maxY).toDouble(),
+    );
+  }
+  final alignedX = fractionX * (area.width - childSize.width);
+  final alignedY = fractionY * (area.height - childSize.height);
+  final maxX = math.max(inset, area.width - childSize.width - inset);
+  final maxY = math.max(inset, area.height - childSize.height - inset);
+  final dx = (alignedX + offset.dx).clamp(inset, maxX).toDouble();
+  final dy = (alignedY + offset.dy).clamp(inset, maxY).toDouble();
+  return Offset(dx, dy);
+}
+
+/// Curved opening/collapse progress of a glass menu.
+///
+/// Opening eases out (fast start, gentle settle) and closing mirrors it with
+/// ease-in so the list collapses into the trigger without a bounce.
+double _appGlassMenuMotionValue(
+  Animation<double> progress, {
+  required bool reduceMotion,
+}) {
+  if (reduceMotion) {
+    return progress.status == AnimationStatus.reverse ||
+            progress.status == AnimationStatus.dismissed
+        ? 0.0
+        : 1.0;
+  }
+  final raw = progress.value.clamp(0.0, 1.0).toDouble();
+  if (progress.status == AnimationStatus.reverse) {
+    return Curves.easeInCubic.transform(raw);
+  }
+  return Curves.easeOutCubic.transform(raw);
+}
+
+/// Applies the trigger-to-list morph as a paint-only rectangle transform.
+///
+/// The child is laid out once at its final size and position; painting maps
+/// that rectangle onto the interpolated rectangle between the trigger bounds
+/// and the final panel bounds. Because layout (and therefore hit testing and
+/// semantics) stay at the final position, rows become tappable immediately
+/// while the morph only costs a transform layer per frame.
+class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
+  const _AppGlassMenuMorph({
+    super.key,
+    required this.progress,
+    required this.reduceMotion,
+    required this.panelWidth,
+    required this.panelMaxHeight,
     required this.alignment,
-    required this.offset,
+    required this.anchorOffset,
     required this.inset,
+    required this.anchorRect,
+    required this.fallbackTriggerSize,
+    required Widget super.child,
   });
 
+  final Animation<double> progress;
+  final bool reduceMotion;
+  final double panelWidth;
+  final double panelMaxHeight;
   final Alignment alignment;
-  final Offset offset;
+  final Offset anchorOffset;
   final double inset;
+  final Rect? anchorRect;
+  final double fallbackTriggerSize;
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    return BoxConstraints(
-      maxWidth: math.max(0.0, constraints.maxWidth - inset * 2),
-      maxHeight: math.max(0.0, constraints.maxHeight - inset * 2),
+  _RenderAppGlassMenuMorph createRenderObject(BuildContext context) {
+    return _RenderAppGlassMenuMorph(
+      progress: progress,
+      reduceMotion: reduceMotion,
+      panelWidth: panelWidth,
+      panelMaxHeight: panelMaxHeight,
+      alignment: alignment,
+      anchorOffset: anchorOffset,
+      inset: inset,
+      anchorRect: anchorRect,
+      fallbackTriggerSize: fallbackTriggerSize,
     );
   }
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final alignedX = (alignment.x + 1) / 2 * (size.width - childSize.width);
-    final alignedY = (alignment.y + 1) / 2 * (size.height - childSize.height);
-    final maxX = math.max(inset, size.width - childSize.width - inset);
-    final maxY = math.max(inset, size.height - childSize.height - inset);
-    final dx = (alignedX + offset.dx).clamp(inset, maxX).toDouble();
-    final dy = (alignedY + offset.dy).clamp(inset, maxY).toDouble();
-    return Offset(dx, dy);
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAppGlassMenuMorph renderObject,
+  ) {
+    renderObject.update(
+      progress: progress,
+      reduceMotion: reduceMotion,
+      panelWidth: panelWidth,
+      panelMaxHeight: panelMaxHeight,
+      alignment: alignment,
+      anchorOffset: anchorOffset,
+      inset: inset,
+      anchorRect: anchorRect,
+      fallbackTriggerSize: fallbackTriggerSize,
+    );
+  }
+}
+
+class _RenderAppGlassMenuMorph extends RenderShiftedBox {
+  _RenderAppGlassMenuMorph({
+    required this.progress,
+    required this.reduceMotion,
+    required this.panelWidth,
+    required this.panelMaxHeight,
+    required this.alignment,
+    required this.anchorOffset,
+    required this.inset,
+    required this.anchorRect,
+    required this.fallbackTriggerSize,
+  }) : super(null);
+
+  Animation<double> progress;
+  bool reduceMotion;
+  double panelWidth;
+  double panelMaxHeight;
+  Alignment alignment;
+  Offset anchorOffset;
+  double inset;
+  Rect? anchorRect;
+  double fallbackTriggerSize;
+
+  /// Applies new configuration, marking only what actually changed.
+  void update({
+    required Animation<double> progress,
+    required bool reduceMotion,
+    required double panelWidth,
+    required double panelMaxHeight,
+    required Alignment alignment,
+    required Offset anchorOffset,
+    required double inset,
+    required Rect? anchorRect,
+    required double fallbackTriggerSize,
+  }) {
+    var layoutChanged = false;
+    var paintChanged = false;
+    if (!identical(progress, this.progress)) {
+      if (attached) this.progress.removeListener(_handleProgressChanged);
+      this.progress = progress;
+      if (attached) this.progress.addListener(_handleProgressChanged);
+      paintChanged = true;
+    }
+    if (reduceMotion != this.reduceMotion) {
+      this.reduceMotion = reduceMotion;
+      paintChanged = true;
+    }
+    if (panelWidth != this.panelWidth) {
+      this.panelWidth = panelWidth;
+      layoutChanged = true;
+    }
+    if (panelMaxHeight != this.panelMaxHeight) {
+      this.panelMaxHeight = panelMaxHeight;
+      layoutChanged = true;
+    }
+    if (alignment != this.alignment) {
+      this.alignment = alignment;
+      layoutChanged = true;
+    }
+    if (anchorOffset != this.anchorOffset) {
+      this.anchorOffset = anchorOffset;
+      layoutChanged = true;
+    }
+    if (inset != this.inset) {
+      this.inset = inset;
+      layoutChanged = true;
+    }
+    if (anchorRect != this.anchorRect) {
+      this.anchorRect = anchorRect;
+      layoutChanged = true;
+    }
+    if (fallbackTriggerSize != this.fallbackTriggerSize) {
+      this.fallbackTriggerSize = fallbackTriggerSize;
+      paintChanged = true;
+    }
+    if (layoutChanged) markNeedsLayout();
+    if (paintChanged) markNeedsPaint();
+  }
+
+  void _handleProgressChanged() {
+    markNeedsPaint();
   }
 
   @override
-  bool shouldRelayout(_AppGlassMenuLayoutDelegate oldDelegate) {
-    return alignment != oldDelegate.alignment ||
-        offset != oldDelegate.offset ||
-        inset != oldDelegate.inset;
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    progress.addListener(_handleProgressChanged);
   }
+
+  @override
+  void detach() {
+    progress.removeListener(_handleProgressChanged);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final child = this.child;
+    if (child == null) return;
+    child.layout(
+      BoxConstraints(
+        minWidth: panelWidth,
+        maxWidth: panelWidth,
+        minHeight: 0.0,
+        maxHeight: math.max(0.0, panelMaxHeight),
+      ),
+      parentUsesSize: true,
+    );
+    final childParentData = child.parentData! as BoxParentData;
+    childParentData.offset = _appGlassMenuPanelOffset(
+      area: size,
+      childSize: child.size,
+      alignment: alignment,
+      offset: anchorOffset,
+      inset: inset,
+      anchorRect: anchorRect,
+    );
+  }
+
+  /// Bounds the morph starts from (in local coordinates), or null when the
+  /// child has not been laid out yet.
+  Rect? get _triggerRect {
+    final child = this.child;
+    if (child == null || child.size.isEmpty) return null;
+    final childParentData = child.parentData! as BoxParentData;
+    final anchor = anchorRect;
+    if (anchor != null &&
+        anchor.isFinite &&
+        anchor.width > 0 &&
+        anchor.height > 0) {
+      // Keep the trigger shape inside the morph box even when a caller hands
+      // us an anchor that is partially off-screen or under an inset, so the
+      // opening morph never paints outside the safe area.
+      final width = math.min(anchor.width, size.width);
+      final height = math.min(anchor.height, size.height);
+      final left = anchor.left
+          .clamp(0.0, math.max(0.0, size.width - width))
+          .toDouble();
+      final top = anchor.top
+          .clamp(0.0, math.max(0.0, size.height - height))
+          .toDouble();
+      return Rect.fromLTWH(left, top, width, height);
+    }
+    // No usable anchor: collapse into a circle the size of a circular button
+    // at the panel's alignment point, kept on screen.
+    final finalRect = childParentData.offset & child.size;
+    final fractionX = (alignment.x + 1) / 2;
+    final fractionY = (alignment.y + 1) / 2;
+    final radius = fallbackTriggerSize / 2;
+    final centerX = (finalRect.left + finalRect.width * fractionX)
+        .clamp(radius, math.max(radius, size.width - radius))
+        .toDouble();
+    final centerY = (finalRect.top + finalRect.height * fractionY)
+        .clamp(radius, math.max(radius, size.height - radius))
+        .toDouble();
+    return Rect.fromCircle(center: Offset(centerX, centerY), radius: radius);
+  }
+
+  /// Visual bounds of the panel for the current animation frame, in the morph
+  /// box's local coordinates.
+  Rect? get currentVisualRect {
+    final child = this.child;
+    if (child == null || child.size.isEmpty) return null;
+    final childParentData = child.parentData! as BoxParentData;
+    final finalRect = childParentData.offset & child.size;
+    final trigger = _triggerRect;
+    if (trigger == null) return finalRect;
+    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final rect = Rect.lerp(trigger, finalRect, t);
+    if (rect == null || !rect.isFinite) return finalRect;
+    return rect;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null || child.size.isEmpty) return;
+    final rect = currentVisualRect!;
+    // Map the child's laid-out rectangle [0, 0, w, h] onto [rect].
+    final transform = Matrix4.identity()
+      ..translateByDouble(rect.left, rect.top, 0.0, 1.0)
+      ..scaleByDouble(
+        rect.width / child.size.width,
+        rect.height / child.size.height,
+        1.0,
+        1.0,
+      );
+    context.pushTransform(
+      needsCompositing,
+      offset,
+      transform,
+      (context, offset) => context.paintChild(child, offset),
+    );
+  }
+}
+
+/// Fades and slides a single menu row in after the panel morph has started.
+///
+/// Rows are staggered by a few percent of the open progress, but every row
+/// starts revealing once the morph reaches roughly a third of its curve, so
+/// long lists never feel sluggish. Only opacity and a small translation are
+/// animated; layout stays fixed.
+class _AppGlassMenuReveal extends StatelessWidget {
+  const _AppGlassMenuReveal({
+    required this.progress,
+    required this.reduceMotion,
+    required this.index,
+    required this.count,
+    required this.child,
+  });
+
+  final Animation<double> progress;
+  final bool reduceMotion;
+  final int index;
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion) return child;
+    final step = count <= 1
+        ? 0.0
+        : math.min(_kMenuRowStagger, _kMenuRowStaggerSpan / (count - 1));
+    final start = _kMenuRowRevealStart + index * step;
+    return AnimatedBuilder(
+      animation: progress,
+      child: child,
+      builder: (context, child) {
+        final t = _appGlassMenuMotionValue(progress, reduceMotion: false);
+        final local = ((t - start) / _kMenuRowRevealDuration)
+            .clamp(0.0, 1.0)
+            .toDouble();
+        final eased = Curves.easeOutCubic.transform(local);
+        if (eased >= 1.0) return child!;
+        return Opacity(
+          opacity: eased,
+          child: Transform.translate(
+            offset: Offset(0, (1 - eased) * _kMenuRowSlide),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Returns the panel's current visual bounds (in global coordinates) for the
+/// compact glass menu, including the trigger-to-list morph transform.
+///
+/// Pass the element of the widget keyed `appGlassMenuMorph`. Returns null when
+/// the menu is not mounted. Intended for widget tests that sample the motion
+/// frame by frame.
+@visibleForTesting
+Rect? appGlassMenuVisualRectForTesting(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is! _RenderAppGlassMenuMorph || !renderObject.attached) {
+    return null;
+  }
+  final rect = renderObject.currentVisualRect;
+  if (rect == null) return null;
+  return Rect.fromPoints(
+    renderObject.localToGlobal(rect.topLeft),
+    renderObject.localToGlobal(rect.bottomRight),
+  );
 }

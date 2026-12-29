@@ -100,13 +100,14 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
 
 /// Miuix gradient-blur top bar overlay.
 ///
-/// The widget spans the status bar, a foreground band of [extent] (the title
-/// row plus any page-specific search or filter row) and the fade overhang
-/// below it. Only [child] reacts to pointers, so content underneath keeps
-/// receiving scrolls and taps everywhere except on the interactive actions.
-/// The page reserves the status bar plus [MiuixGradientBarDefaults.barHeight]
-/// as its top inset, so its first item starts below the title while the page
-/// background and scrolled content continue behind the taller band.
+/// The widget spans the status bar, a foreground band of [extent] (the action
+/// row, the rolling page title, plus any page-specific search or filter row)
+/// and the fade overhang below it. Only [child] reacts to pointers, so content
+/// underneath keeps receiving scrolls and taps everywhere except on the
+/// interactive actions. The page reserves the status bar plus
+/// [MiuixGradientBarDefaults.barHeight] as its top inset, so its first item
+/// starts below the title while the page background and scrolled content
+/// continue behind the taller band.
 class MiuixGradientTopBar extends StatelessWidget {
   const MiuixGradientTopBar({
     super.key,
@@ -114,6 +115,7 @@ class MiuixGradientTopBar extends StatelessWidget {
     required this.topInset,
     required this.child,
     this.extent = MiuixGradientBarDefaults.barHeight,
+    this.childHeight = MiuixGradientBarDefaults.barHeight,
   });
 
   /// Surface colour token painted into the band.
@@ -126,26 +128,37 @@ class MiuixGradientTopBar extends StatelessWidget {
   final Widget child;
 
   /// Total height of the foreground band below [topInset], excluding the
-  /// fading [MiuixGradientBarDefaults.overhang]. The default is the title row
-  /// alone. Pages with a search field or filter chips placed just below that
-  /// row can reserve a taller band so the blur/tint continues behind them.
+  /// fading [MiuixGradientBarDefaults.overhang]. The default is the action row
+  /// alone. Pages with a rolling title, a search field or filter chips placed
+  /// just below that row can reserve a taller band so the blur/tint continues
+  /// behind them. The navigation header shrinks this value in step with the
+  /// page's rolling-header collapse while [childHeight] stays fixed, so the
+  /// foreground title keeps its animation window.
   final double extent;
+
+  /// Height given to [child] directly below [topInset]. Defaults to the action
+  /// row alone; the navigation header passes the action row plus the rolling
+  /// title band here.
+  final double childHeight;
 
   @override
   Widget build(BuildContext context) {
-    const barHeight = MiuixGradientBarDefaults.barHeight;
     return SizedBox(
       height: topInset + extent + MiuixGradientBarDefaults.overhang,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
+        // The blur/tint band shrinks as the page collapses, while the
+        // foreground window ([childHeight]) stays tall enough for the rolling
+        // title. Never clip that foreground to the shorter backdrop.
+        clipBehavior: Clip.none,
         children: [
           IgnorePointer(child: MiuixGradientBarBackdrop(color: color)),
           Positioned(
             top: topInset,
             left: 0,
             right: 0,
-            height: barHeight,
+            height: childHeight,
             child: child,
           ),
         ],

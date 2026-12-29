@@ -44,6 +44,9 @@ const syncSkipCategories = <SyncSkipCategory>[
     "Theme, comic tiles, home layout and start page",
     [
       "color",
+      "customThemeColor",
+      "customFontPath",
+      "customFontName",
       "theme_mode",
       "systemStyle",
       "holidayEffects",

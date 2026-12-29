@@ -586,9 +586,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     Widget widget = GestureDetector(
       onLongPress: editMode ? null : _enterEditMode,
-      child: SmoothCustomScrollView(
-        scrollbarTopPadding: context.padding.top,
-        slivers: slivers,
+      child: MiuixRollingHeaderScrollListener(
+        child: SmoothCustomScrollView(
+          scrollbarTopPadding: context.padding.top,
+          slivers: slivers,
+        ),
       ),
     );
     return PopScope(
