@@ -20,18 +20,16 @@ Future<bool?> showChapterOrderEditor({
   final local = LocalManager().isInitialized
       ? LocalManager().find(comicId, ComicType.fromKey(sourceKey))
       : null;
-  return Navigator.of(context).push<bool>(
-    MaterialPageRoute(
-      builder: (_) => _ChapterOrderEditor(
-        chapters: chapters,
-        comicId: comicId,
-        sourceKey: sourceKey,
-        initialGroupIndex: initialGroupIndex,
-        loadModifiedTimes:
-            loadModifiedTimes ??
-            webdav?.chapterModifiedTimes ??
-            local?.chapterModifiedTimes,
-      ),
+  return context.to<bool>(
+    () => _ChapterOrderEditor(
+      chapters: chapters,
+      comicId: comicId,
+      sourceKey: sourceKey,
+      initialGroupIndex: initialGroupIndex,
+      loadModifiedTimes:
+          loadModifiedTimes ??
+          webdav?.chapterModifiedTimes ??
+          local?.chapterModifiedTimes,
     ),
   );
 }

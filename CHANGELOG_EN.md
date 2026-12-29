@@ -4,6 +4,19 @@
 
 [中文](CHANGELOG.md) | English
 
+## [v3.3.0](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.3.0) - 2026-12-29
+
+### Added
+- The top More menu on Explore and Categories now includes a source/category selector entry with search, switching, and management intact; the floating selector button beside the filter pills is removed in Miuix style.
+- The Miuix menu for a comic card's rightmost More button now originates from that button, chooses its opening direction from the available space above or below, stays clear of screen edges, and scrolls internally when the list is too tall.
+
+### Changed
+- Glass More-button menus now share the trigger's shape as they collapse: a circular button becomes a matching circle before expanding continuously into the rounded panel, instead of scaling back as a rectangle.
+- Switching filter pills on Favorites, Explore, and Categories preserves the title's current collapsed state. A newly shown filter tab resting at the top no longer pulls a collapsed title down; pulling down restores it.
+- The floating bottom navigation bar now hides downward on vertical scrolling and returns smoothly when scrolling up. It resets on bottom-tab changes, and horizontal scrolling does not trigger it.
+
+**Full Changelog**: https://github.com/ShiShaojie1003/MiVenera/releases
+
 ## [v3.2.3](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.2.3) - 2026-12-28
 
 ### Changed

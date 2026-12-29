@@ -205,6 +205,14 @@ Future<List<(double, double)>> _dragAndSample(
   return samples;
 }
 
+/// Scrolling down auto-hides the floating bottom capsule; a short pull-down
+/// brings it back without changing a header that is still collapsed.
+Future<void> _revealBottomBar(WidgetTester tester, Finder scroll) async {
+  await tester.drag(scroll, const Offset(0, 96));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 240));
+}
+
 void _createFavoriteFolders() {
   for (var i = 0; i < 24; i++) {
     LocalFavoritesManager().createFolder(
@@ -402,7 +410,7 @@ void main() {
     expect(position.pixels, greaterThan(_kTitleExtent));
     expect(
       tester.getRect(find.byType(MiuixGradientTopBar)).bottom,
-      greaterThanOrEqualTo(chipTop() + 38),
+      closeTo(MiuixGradientBarDefaults.barHeight, 0.05),
     );
 
     // At exactly collapse = 1 the scrolling overview is glued to the bottom
@@ -492,7 +500,7 @@ void main() {
     expect(tester.getRect(tabBar).bottom, closeTo(104, 0.05));
     expect(
       tester.getRect(find.byType(MiuixGradientTopBar)).bottom,
-      greaterThanOrEqualTo(104),
+      closeTo(MiuixGradientBarDefaults.barHeight, 0.05),
     );
     expect(
       _verticalScrollable(tester, comicList).position.pixels,
@@ -560,7 +568,7 @@ void main() {
     expect(tester.getRect(tabBar).bottom, closeTo(104, 0.05));
     expect(
       tester.getRect(find.byType(MiuixGradientTopBar)).bottom,
-      greaterThanOrEqualTo(104),
+      closeTo(MiuixGradientBarDefaults.barHeight, 0.05),
     );
     expect(
       _verticalScrollable(tester, categoryScroll).position.pixels,
@@ -637,8 +645,13 @@ void main() {
             matching: find.byType(SmoothCustomScrollView),
           )
           .first;
-      await tester.drag(favoritesScroll, const Offset(0, -120));
+      await tester.drag(favoritesScroll, const Offset(0, -200));
       await tester.pumpAndSettle();
+      expect(favoritesRowTop(), closeTo(56, 0.05));
+
+      // Scrolling down hides the floating bottom bar; reveal it again before
+      // switching tabs through the bottom navigation.
+      await _revealBottomBar(tester, favoritesScroll);
       expect(favoritesRowTop(), closeTo(56, 0.05));
 
       // Explore is a fresh tab, so it starts expanded and has its own collapse.
@@ -646,8 +659,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.getRect(exploreBar()).top, 112);
-      await tester.drag(find.byType(ComicList), const Offset(0, -120));
+      await tester.drag(find.byType(ComicList), const Offset(0, -200));
       await tester.pumpAndSettle();
+      expect(tester.getRect(exploreBar()).top, closeTo(56, 0.05));
+      await _revealBottomBar(tester, find.byType(ComicList));
       expect(tester.getRect(exploreBar()).top, closeTo(56, 0.05));
 
       // Categories is a fresh tab too; collapse it as well.
@@ -658,8 +673,10 @@ void main() {
         of: find.byType(TabBarView),
         matching: find.byType(SingleChildScrollView),
       );
-      await tester.drag(categoriesScroll, const Offset(0, -120));
+      await tester.drag(categoriesScroll, const Offset(0, -200));
       await tester.pumpAndSettle();
+      expect(tester.getRect(categoriesBar()).top, closeTo(56, 0.05));
+      await _revealBottomBar(tester, categoriesScroll);
       expect(tester.getRect(categoriesBar()).top, closeTo(56, 0.05));
 
       Future<void> expectFirstFrameCollapsed(double Function() rowTop) async {
@@ -689,6 +706,187 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await settleWrites(tester);
+    },
+  );
+
+  testWidgets(
+    'fresh Explore source stays glued under the collapsed capsule row',
+    (tester) async {
+      const key = 'capsule_gap_explore';
+      final source = _fixtureSource(
+        key: key,
+        name: 'Gap Explore Source',
+        explorePages: [
+          for (final label in ['A', 'B'])
+            ExplorePageData(
+              'Gap Explore $label',
+              ExplorePageType.multiPageComicList,
+              (page) async => Res([
+                for (var i = 0; i < 24; i++)
+                  Comic(
+                    '$label Comic $page-$i',
+                    '',
+                    '$label-$page-$i',
+                    null,
+                    null,
+                    '',
+                    key,
+                    null,
+                    null,
+                  ),
+              ]),
+              null,
+              null,
+              null,
+            ),
+        ],
+      );
+      ComicSourceManager().add(source);
+      addTearDown(() => ComicSourceManager().remove(key));
+      appdata.settings['explore_pages'] = ['Gap Explore A', 'Gap Explore B'];
+      await _pumpNaviPane(
+        tester,
+        items: [exploreItem, homeItem],
+        pages: const [ExplorePage(), SizedBox.expand()],
+        headerExtent: (page) => page == 0 ? 24 : 0,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final tabBar = find.descendant(
+        of: find.byType(ExplorePage),
+        matching: find.byType(AppTabBar),
+      );
+      // With the header fully expanded a top pull-down bounces normally and
+      // does not shrink the leading inset.
+      final bounce = await tester.startGesture(
+        tester.getCenter(find.byType(ComicList).first),
+      );
+      await bounce.moveBy(const Offset(0, 24));
+      await tester.pump();
+      expect(
+        tester.getSize(find.byType(MiuixHeaderPendingInset)).height,
+        closeTo(160, 0.05),
+      );
+      await bounce.up();
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ComicList).first, const Offset(0, -220));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(tabBar).bottom, closeTo(104, 0.05));
+
+      // Swipe to the second, freshly created Explore source.
+      await tester.drag(find.byType(ComicList).first, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('B Comic 1-0'), findsOneWidget);
+      expect(
+        find.byType(ExplorePage),
+        findsOneWidget,
+        reason: 'the filter swipe must not also switch the main bottom tab',
+      );
+      final pending = find.byType(MiuixHeaderPendingInset);
+      expect(pending, findsOneWidget);
+      expect(
+        tester.getSize(pending).height,
+        closeTo(tester.getRect(tabBar).bottom, 0.05),
+        reason: 'the fresh tab content starts at the pill row bottom',
+      );
+
+      // Pulling down on the bouncing list moves pixels negative; the content
+      // must stay glued to the descending capsule bottom throughout.
+      final pull = await tester.startGesture(
+        tester.getCenter(find.byType(ComicList).last),
+      );
+      await pull.moveBy(const Offset(0, 28));
+      await tester.pump();
+      expect(
+        tester.getRect(pending).bottom,
+        closeTo(tester.getRect(tabBar).bottom, 0.05),
+        reason: 'overscroll must not open a gap under the pill row',
+      );
+      await pull.up();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'fresh Category source stays glued under the collapsed capsule row',
+    (tester) async {
+      const key = 'capsule_gap_categories';
+      final categoryKeys = <String>[];
+      for (final label in ['A', 'B']) {
+        final categoryKey = '${key}_$label';
+        categoryKeys.add(categoryKey);
+        ComicSourceManager().add(
+          _fixtureSource(
+            key: '$key$label',
+            name: 'Gap Category Source $label',
+            categoryData: CategoryData(
+              title: 'Gap Category $label',
+              categories: [
+                FixedCategoryPart('$label Popular', [
+                  for (var i = 0; i < 80; i++)
+                    CategoryItem(
+                      '$label Tag $i',
+                      PageJumpTarget(key, 'category', {
+                        'category': '$label $i',
+                      }),
+                    ),
+                ]),
+              ],
+              enableRankingPage: false,
+              key: categoryKey,
+              buttons: const [],
+            ),
+          ),
+        );
+      }
+      addTearDown(() {
+        ComicSourceManager().remove('${key}A');
+        ComicSourceManager().remove('${key}B');
+      });
+      appdata.settings['categories'] = categoryKeys;
+      await _pumpNaviPane(
+        tester,
+        items: [categoriesItem, homeItem],
+        pages: const [CategoriesPage(), SizedBox.expand()],
+        headerExtent: (page) => page == 0 ? 24 : 0,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      final tabBar = find.descendant(
+        of: find.byType(CategoriesPage),
+        matching: find.byType(AppTabBar),
+      );
+      final firstScroll = find
+          .descendant(
+            of: find.byType(TabBarView),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      await tester.drag(firstScroll, const Offset(0, -220));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(tabBar).bottom, closeTo(104, 0.05));
+
+      await tester.drag(firstScroll, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('B Tag 0'), findsOneWidget);
+      expect(
+        find.byType(CategoriesPage),
+        findsOneWidget,
+        reason: 'the filter swipe must not also switch the main bottom tab',
+      );
+      final pending = find.byType(MiuixHeaderPendingInset);
+      expect(pending, findsOneWidget);
+      final padding = tester.widget<Padding>(
+        find.descendant(of: pending, matching: find.byType(Padding)).first,
+      );
+      expect(
+        (padding.padding as EdgeInsets).top,
+        closeTo(tester.getRect(tabBar).bottom, 0.05),
+        reason: 'the fresh tab content starts at the pill row bottom',
+      );
     },
   );
 

@@ -206,9 +206,7 @@ Future<SyncConfigPayload?> scanAndDecodeSyncConfig(BuildContext context) async {
     }
     raw = scanned;
   } else {
-    raw = await Navigator.of(context, rootNavigator: true).push<String>(
-      MaterialPageRoute(builder: (_) => const _SyncConfigScanPage()),
-    );
+    raw = await context.to<String>(() => const _SyncConfigScanPage());
   }
   if (raw == null || !context.mounted) return null;
   final String scannedUri = raw;

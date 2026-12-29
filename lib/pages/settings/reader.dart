@@ -343,77 +343,84 @@ class _ReaderSettingsState extends State<ReaderSettings> {
     _ReaderSettingsPanelState? panel,
     _SettingsSearchEntry? target,
   ) {
+    const searchHeaderExtent = _kMiuixSettingsHeaderExtent + 60.0;
+    final media = MediaQuery.of(context);
+    final contentTop = media.padding.top + searchHeaderExtent;
+    final header = Column(
+      children: [
+        _MiuixReaderTopBar(
+          title: 'Reading settings'.tl,
+          onBack: _miuixReaderBack(context, panel?.close),
+          backTooltip: 'Back'.tl,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+          child: _MiuixReaderSearchField(
+            controller: _searchController,
+            hintText: 'Search settings'.tl,
+            onChanged: (query) => setState(() {
+              _searchQuery = query;
+              _searchTarget = null;
+            }),
+          ),
+        ),
+      ],
+    );
+    final bodyMedia = media.copyWith(
+      padding: media.padding.copyWith(top: contentTop),
+    );
     return Theme(
       data: _miuixReaderTheme(context),
       child: _MiuixReaderSurface(
         inSheet: true,
-        child: Column(
-          children: [
-            _MiuixReaderTopBar(
-              title: 'Reading settings'.tl,
-              onBack: _miuixReaderBack(context, panel?.close),
-              backTooltip: 'Back'.tl,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-              child: _MiuixReaderSearchField(
-                controller: _searchController,
-                hintText: 'Search settings'.tl,
-                onChanged: (query) => setState(() {
-                  _searchQuery = query;
-                  _searchTarget = null;
-                }),
-              ),
-            ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: _searchQuery.trim().isNotEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-                        child: _MiuixReaderGlassCard(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: _buildSettingsSearchResults(
-                            context,
-                            _searchQuery,
-                            (entry) {
-                              FocusScope.of(context).unfocus();
-                              _searchController.clear();
-                              setState(() {
-                                _searchQuery = '';
-                                _searchTarget = entry;
-                              });
-                            },
-                            entries: [
-                              if (widget.comicId != null &&
-                                  widget.comicSource != null)
-                                const _SettingsSearchEntry(
-                                  'Enable comic specific settings',
-                                  1,
-                                ),
-                              ..._settingsSearchIndex.where(
-                                (entry) =>
-                                    (entry.category == 1 &&
-                                        (widget.comicId == null ||
-                                            entry.title !=
-                                                'Enable device specific settings')) ||
-                                    entry.title == 'AI Translation',
-                              ),
-                            ],
+        child: _MiuixGradientHeaderScaffold(
+          header: header,
+          headerExtent: searchHeaderExtent,
+          body: MediaQuery(
+            data: bodyMedia,
+            child: _searchQuery.trim().isNotEmpty
+                ? Padding(
+                    padding: EdgeInsets.fromLTRB(12, contentTop + 2, 12, 12),
+                    child: _MiuixReaderGlassCard(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: _buildSettingsSearchResults(
+                        context,
+                        _searchQuery,
+                        (entry) {
+                          FocusScope.of(context).unfocus();
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _searchTarget = entry;
+                          });
+                        },
+                        entries: [
+                          if (widget.comicId != null &&
+                              widget.comicSource != null)
+                            const _SettingsSearchEntry(
+                              'Enable comic specific settings',
+                              1,
+                            ),
+                          ..._settingsSearchIndex.where(
+                            (entry) =>
+                                (entry.category == 1 &&
+                                    (widget.comicId == null ||
+                                        entry.title !=
+                                            'Enable device specific settings')) ||
+                                entry.title == 'AI Translation',
                           ),
-                        ),
-                      )
-                    : target == null
-                    ? Builder(builder: _buildSettings)
-                    : _SettingsDestination(
-                        title: target.targetTitle,
-                        fallback: target.fallbackTitle,
-                        child: Builder(builder: _buildSettings),
+                        ],
                       ),
-              ),
-            ),
-          ],
+                    ),
+                  )
+                : target == null
+                ? Builder(builder: _buildSettings)
+                : _SettingsDestination(
+                    title: target.targetTitle,
+                    fallback: target.fallbackTitle,
+                    child: Builder(builder: _buildSettings),
+                  ),
+          ),
         ),
       ),
     );
@@ -592,7 +599,8 @@ class _ReaderSettingsState extends State<ReaderSettings> {
         ),
       ),
       onOpenSection: (section) async {
-        await context.to(
+        await _pushSettingsRoute(
+          context,
           () => ReaderSettings(
             section: section,
             translationOnly: widget.translationOnly,
@@ -1778,16 +1786,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
         ],
       ],
     );
-    if (!isMiuixStyle) return legacyPage;
-    return _MiuixReaderSettingsView(
-      title: legacyPage.title,
-      description: legacyPage.description,
-      section: legacyPage.section,
-      intro: legacyPage.intro,
-      sections: legacyPage.sections,
-      onOpenSection: legacyPage.onOpenSection,
-      showHeader: legacyPage.showHeader,
-    );
+    return legacyPage;
   }
 
   Widget _buildReadingModes(SelectSetting setting) => Padding(
@@ -2040,12 +2039,13 @@ class __CustomImageProcessingState extends State<_CustomImageProcessing> {
   }
 }
 
-// ===== Miuix / HyperOS reader settings =====
+// ===== Miuix / HyperOS settings =====
 //
 // The legacy material tree above is kept untouched for non-Miuix themes. The
-// helpers below only render the reader settings panel when `isMiuixStyle` is
-// enabled: translucent glass surfaces, rounded grouped cards and HyperOS style
-// controls built on top of the existing setting rows / callbacks.
+// helpers below render every Miuix settings page (Reading settings and the
+// Settings destinations) through the same glass chrome: a circular back
+// button, the destination title in the top bar, and grouped glass cards built
+// from the existing setting rows / callbacks.
 
 ThemeData _miuixReaderTheme(BuildContext context) {
   final base = Theme.of(context);
@@ -2261,19 +2261,57 @@ class _MiuixReaderSurface extends StatelessWidget {
               stops: const [0.0, 0.45, 1.0],
             ),
           ),
-          child: Material(
-            color: Colors.transparent,
-            child: Padding(
-              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: child,
-              ),
-            ),
-          ),
+          child: Material(color: Colors.transparent, child: child),
         ),
       ),
+    );
+  }
+}
+
+/// Height of the Miuix settings top bar (back button + title).
+const double _kMiuixSettingsHeaderExtent = 56.0;
+
+/// Puts a settings header over a gradient-blur band matching the main page,
+/// with the scrollable body flowing behind it so scrolling never hits a hard
+/// edge under the bar.
+class _MiuixGradientHeaderScaffold extends StatelessWidget {
+  const _MiuixGradientHeaderScaffold({
+    required this.header,
+    required this.body,
+    required this.headerExtent,
+  });
+
+  final Widget header;
+  final Widget body;
+  final double headerExtent;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final topInset = media.padding.top;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: body,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: MiuixGradientTopBar(
+            color: dark ? const Color(0xFF141519) : Colors.white,
+            topInset: topInset,
+            extent: headerExtent,
+            childHeight: headerExtent,
+            child: header,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2418,10 +2456,10 @@ class _MiuixReaderTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 14, 4),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+    return SizedBox(
+      height: _kMiuixSettingsHeaderExtent,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
         child: Row(
           children: [
             if (onBack != null) ...[
@@ -2762,7 +2800,10 @@ class _MiuixReaderSettingsView extends StatelessWidget {
             for (final item in sections.where((item) => item.common)) {
               if (item.children.isEmpty) continue;
               children.add(
-                _MiuixReaderSectionHeader(title: item.title, icon: item.icon),
+                _MiuixReaderSectionHeader(
+                  title: item.title.tl,
+                  icon: item.icon,
+                ),
               );
               children.add(
                 _MiuixReaderGlassCard(
@@ -2815,38 +2856,43 @@ class _MiuixReaderSettingsView extends StatelessWidget {
             }
           }
 
-          final column = Column(
-            children: [
-              if (showTopBar)
-                _MiuixReaderTopBar(
-                  title: (detail?.title ?? title).tl,
-                  onBack: back,
-                  backTooltip: 'Back'.tl,
-                ),
-              Expanded(
-                child: SmoothCustomScrollView(
-                  scrollbarTopPadding: 0,
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: children,
-                        ),
-                      ),
-                    ),
-                  ],
+          final topInset = MediaQuery.paddingOf(context).top;
+          final contentTop =
+              topInset + (showTopBar ? _kMiuixSettingsHeaderExtent : 0.0) + 4;
+          final scrollView = SmoothCustomScrollView(
+            scrollbarTopPadding: 0,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(12, contentTop, 12, 24),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
                 ),
               ),
             ],
           );
+          if (showTopBar) {
+            final page = _MiuixReaderSurface(
+              child: _MiuixGradientHeaderScaffold(
+                header: _MiuixReaderTopBar(
+                  title: (detail?.title ?? title).tl,
+                  onBack: back,
+                  backTooltip: 'Back'.tl,
+                ),
+                headerExtent: _kMiuixSettingsHeaderExtent,
+                body: scrollView,
+              ),
+            );
+            return page;
+          }
           if (!showHeader) {
             // Rendered inside the search scaffold, which already paints the
             // glass surface and its own top bar.
-            return column;
+            return scrollView;
           }
-          return _MiuixReaderSurface(child: column);
+          return _MiuixReaderSurface(child: scrollView);
         },
       ),
     );

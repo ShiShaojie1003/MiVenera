@@ -64,12 +64,29 @@ class AppPageRoute<T> extends PageRoute<T> with _AppRouteTransitionMixin {
     super.barrierDismissible = false,
     this.enableIOSGesture = true,
     this.preventRebuild = true,
+    this.pageTransitionsBuilder,
+    this.customTransitionDuration,
+    this.customReverseTransitionDuration,
   }) {
     assert(opaque);
   }
 
   /// Builds the primary contents of the route.
   final WidgetBuilder builder;
+
+  /// Overrides the platform/style transition selection for this route.
+  ///
+  /// Miuix settings navigation uses this to keep the side-push cover motion
+  /// even on Android where predictive back otherwise selects the system
+  /// fade-forwards transition for programmatic pushes.
+  @override
+  final PageTransitionsBuilder? pageTransitionsBuilder;
+
+  /// Optional forward duration override for this route.
+  final Duration? customTransitionDuration;
+
+  /// Optional reverse duration override for this route.
+  final Duration? customReverseTransitionDuration;
 
   String? label;
 
@@ -101,15 +118,23 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   @protected
   Widget buildContent(BuildContext context);
 
-  @override
-  Duration get transitionDuration => isMiuixStyle
-      ? const Duration(milliseconds: 420)
-      : const Duration(milliseconds: 240);
+  Duration? get customTransitionDuration;
+
+  Duration? get customReverseTransitionDuration;
 
   @override
-  Duration get reverseTransitionDuration => isMiuixStyle
-      ? const Duration(milliseconds: 360)
-      : const Duration(milliseconds: 240);
+  Duration get transitionDuration =>
+      customTransitionDuration ??
+      (isMiuixStyle
+          ? const Duration(milliseconds: 320)
+          : const Duration(milliseconds: 240));
+
+  @override
+  Duration get reverseTransitionDuration =>
+      customReverseTransitionDuration ??
+      (isMiuixStyle
+          ? const Duration(milliseconds: 260)
+          : const Duration(milliseconds: 240));
 
   @override
   Color? get barrierColor => null;
@@ -126,6 +151,8 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   bool get enableIOSGesture;
 
   bool get preventRebuild;
+
+  PageTransitionsBuilder? get pageTransitionsBuilder;
 
   /// Whether the system back gesture may pop this route.
   ///
@@ -213,20 +240,22 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
     Widget child,
   ) {
     PageTransitionsBuilder builder;
-    if (App.isAndroid) {
-      // #194: some systems force the back gesture on with no animation of
-      // their own, so a page that tracks the drag looks out of place. Off keeps
-      // no observer to claim the gesture; Miuix can then use its side-push
-      // animation instead, while Material falls back to the predictive
-      // builder's plain fade.
-      builder = appdata.settings['enablePredictiveBack'] == false
-          ? (isMiuixStyle
-                ? const MiuixPageTransitionsBuilder()
-                : const FadeForwardsPageTransitionsBuilder())
-          : const PredictiveBackPageTransitionsBuilder();
+    final override = pageTransitionsBuilder;
+    if (override != null) {
+      builder = override;
     } else if (isMiuixStyle) {
       // Miuix uses its own side-push navigation animation on every platform.
+      // On Android the builder itself also claims the predictive back gesture
+      // and drives the same side-push transition from it.
       builder = const MiuixPageTransitionsBuilder();
+    } else if (App.isAndroid) {
+      // #194: some systems force the back gesture on with no animation of
+      // their own, so a page that tracks the drag looks out of place. Off keeps
+      // no observer to claim the gesture; Material then uses the predictive
+      // builder's plain fade only while the setting is on.
+      builder = appdata.settings['enablePredictiveBack'] == false
+          ? const FadeForwardsPageTransitionsBuilder()
+          : const PredictiveBackPageTransitionsBuilder();
     } else {
       builder = SlidePageTransitionBuilder();
     }

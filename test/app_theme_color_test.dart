@@ -315,12 +315,13 @@ void main() {
     });
 
     testWidgets(
-      'custom color panel persists the picked color and updates the theme',
+      'custom color saves on demand, collapses and can be deleted',
       (tester) async {
         appdata.settings['color'] = 'custom';
         const initial = Color(0xFFFF0000);
         appdata.settings[AppThemeColor.customColorSettingKey] =
             AppThemeColor.encodeCustomColor(initial);
+        appdata.settings[AppThemeColor.customColorsSettingKey] = <int>[];
         final dataFile = File('${App.dataPath}/appdata.json');
         await tester.runAsync(() async {
           if (await dataFile.exists()) await dataFile.delete();
@@ -336,17 +337,28 @@ void main() {
           MaterialApp(
             theme: beforeTheme,
             home: const Scaffold(
-              body: SingleChildScrollView(
-                child: CustomColorPanel(initialColor: initial),
-              ),
+              body: SingleChildScrollView(child: ThemeColorSetting()),
             ),
           ),
         );
+        expect(find.byKey(const ValueKey('custom_color_panel')), findsOneWidget);
 
         final hueRect = tester.getRect(find.byKey(AppColorPicker.hueSliderKey));
         await tester.tapAt(
           Offset(hueRect.left + hueRect.width * 0.5, hueRect.center.dy),
         );
+        await tester.pump();
+        // Picking only stages the color; nothing is persisted until Save.
+        expect(
+          appdata.settings[AppThemeColor.customColorSettingKey],
+          AppThemeColor.encodeCustomColor(initial),
+        );
+        expect(
+          appdata.settings[AppThemeColor.customColorsSettingKey],
+          isEmpty,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('custom_color_save')));
         await tester.pump();
         // The save is real file IO started from the tap handler. Give each
         // async step (write temp file, rename) a real event-loop turn and a
@@ -357,6 +369,7 @@ void main() {
           );
           await tester.pump();
         }
+        await tester.pumpAndSettle();
 
         final persisted = appdata.settings[AppThemeColor.customColorSettingKey];
         expect(persisted, isA<int>());
@@ -364,6 +377,18 @@ void main() {
         expect(picked.toARGB32(), isNot(initial.toARGB32()));
         expect(HSVColor.fromColor(picked).hue, closeTo(180, 3));
         expect(app_main.translateColorSetting().toARGB32(), picked.toARGB32());
+        expect(
+          AppThemeColor.savedCustomColors(
+            appdata.settings[AppThemeColor.customColorsSettingKey],
+          ).map((color) => color.toARGB32()),
+          contains(picked.toARGB32()),
+        );
+        // Saving collapses the picker and exposes the saved color chip.
+        expect(find.byKey(const ValueKey('custom_color_panel')), findsNothing);
+        final savedChip = find.byKey(
+          ValueKey('saved_theme_color_${picked.toARGB32()}'),
+        );
+        expect(savedChip, findsOneWidget);
 
         final afterTheme = app_main.getTheme(
           app_main.translateColorSetting(),
@@ -383,6 +408,26 @@ void main() {
           (saved['settings'] as Map)[AppThemeColor.customColorSettingKey],
           persisted,
         );
+        expect(
+          (saved['settings'] as Map)[AppThemeColor.customColorsSettingKey],
+          contains(persisted),
+        );
+
+        await tester.tap(
+          find.byKey(ValueKey('delete_theme_color_${picked.toARGB32()}')),
+        );
+        await tester.pump();
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump();
+        }
+        expect(
+          appdata.settings[AppThemeColor.customColorsSettingKey],
+          isEmpty,
+        );
+        expect(appdata.settings['color'], AppThemeColor.system);
       },
     );
 

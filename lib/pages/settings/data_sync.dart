@@ -13,7 +13,8 @@ class DataSyncSettings extends StatefulWidget {
 
 class _DataSyncSettingsState extends State<DataSyncSettings> {
   Future<void> _openSection(String section) async {
-    await context.to(
+    await _pushSettingsRoute(
+      context,
       () => DataSyncSettings(storageOnly: widget.storageOnly, section: section),
     );
     if (mounted) setState(() {});

@@ -479,26 +479,19 @@ void main() {
       await openOverlayPage(tester, dark: false);
       expect(tester.takeException(), isNull);
 
-      // The shared band covers the action row (56) + rolling title band (56)
-      // + the pill row (48) + the extra 8 reserved by main_page (56), and
-      // fades over the 24px overhang.
+      // The shared band covers the action row (56) and rolling title band (56)
+      // and ends exactly above the floating pill row, so its progressive blur
+      // fades out before touching the pills.
       const pillsTop = 112.0;
       const pillsBottom = 160.0;
       final band = find.byType(MiuixGradientTopBar);
       expect(band, findsOneWidget);
       final topBar = tester.widget<MiuixGradientTopBar>(band);
-      expect(
-        topBar.extent,
-        MiuixGradientBarDefaults.barHeight +
-            MiuixRollingHeaderDefaults.titleExtent +
-            56,
-      );
+      expect(topBar.extent, 112);
+      expect(topBar.overhang, 0);
       final bandRect = tester.getRect(band);
       expect(bandRect.top, 0);
-      expect(
-        bandRect.bottom,
-        greaterThanOrEqualTo(pillsBottom + MiuixGradientBarDefaults.overhang),
-      );
+      expect(bandRect.bottom, closeTo(pillsTop, 0.01));
       // The band tint and blur mask both fade to fully transparent, so the
       // band cannot end in a hard clipped strip under the pills.
       final backdrop = find.descendant(
@@ -516,7 +509,18 @@ void main() {
           .toList();
       expect(gradients, isNotEmpty);
       expect(gradients.first.colors.last.a, 0);
-      expect(MiuixGradientBarDefaults.blurMask.colors.last.a, 0);
+      expect(
+        find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
+        findsNothing,
+      );
+      expect(
+        find
+            .descendant(of: backdrop, matching: find.byType(BackdropFilter))
+            .evaluate()
+            .length,
+        greaterThanOrEqualTo(2),
+      );
+      expect(MiuixGradientBarDefaults.blurHold, .55);
 
       // The glass filter row sits below the shared title row, inside the band.
       expect(allChip, findsOneWidget);
@@ -603,7 +607,7 @@ void main() {
       expect(collapsedChipRect.bottom, lessThanOrEqualTo(collapsedPillsBottom));
       expect(
         tester.getRect(band).bottom,
-        greaterThanOrEqualTo(collapsedPillsBottom),
+        closeTo(collapsedPillsTop, 0.05),
       );
       final scrollable = tester.state<ScrollableState>(
         find.descendant(of: scroll, matching: find.byType(Scrollable)).first,

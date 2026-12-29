@@ -11,7 +11,7 @@ class NetworkSettings extends StatefulWidget {
 
 class _NetworkSettingsState extends State<NetworkSettings> {
   Future<void> _openSection(String section) async {
-    await context.to(() => NetworkSettings(section: section));
+    await _pushSettingsRoute(context, () => NetworkSettings(section: section));
     if (mounted) setState(() {});
   }
 

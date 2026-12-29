@@ -11,7 +11,10 @@ class LocalFavoritesSettings extends StatefulWidget {
 
 class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
   Future<void> _openSection(String section) async {
-    await context.to(() => LocalFavoritesSettings(section: section));
+    await _pushSettingsRoute(
+      context,
+      () => LocalFavoritesSettings(section: section),
+    );
     if (mounted) setState(() {});
   }
 

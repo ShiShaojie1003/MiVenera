@@ -165,6 +165,17 @@ Future<void> _pumpNaviPane(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+/// Lets appdata file writes started by the page management pop-up finish,
+/// since their file IO is real and fake time alone never completes it.
+Future<void> _settleWrites(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 25));
+  }
+}
+
 void main() {
   late Directory dataDir;
 
@@ -216,6 +227,12 @@ void main() {
         matching: find.byType(AppGlassSurface),
       );
       expect(chips, findsNWidgets(labels.length));
+      // Pills use their translucent fill and rim without one live
+      // BackdropFilter per source; that keeps source switching smooth.
+      expect(
+        find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
       expect(tester.getSize(bar).height, 48);
 
       final scrollable = find.descendant(
@@ -461,12 +478,26 @@ void main() {
         expect(tester.getTopLeft(tabBar).dy, 112);
         expect(tester.getSize(tabBar).height, 48);
 
-        final selector = find.descendant(
-          of: tabBar,
-          matching: find.byType(TabPageSelectorButton),
+        // The source selector moved from the tab bar into the shared top More
+        // menu, so no selector button remains beside the caps.
+        expect(
+          find.descendant(
+            of: tabBar,
+            matching: find.byType(TabPageSelectorButton),
+          ),
+          findsNothing,
         );
-        expect(selector, findsOneWidget);
-        expect(find.byTooltip('Select Source'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: tabBar,
+            matching: find.byType(AppGlassCircleButton),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('miuix_top_more_button')),
+          findsOneWidget,
+        );
 
         final fab = find.byKey(const Key('FAB'));
         expect(fab, findsOneWidget);
@@ -490,6 +521,120 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         expect(loads, before + 1);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'More menu opens the shared source selector and applies the chosen page',
+      (tester) async {
+        const keyA = 'browse_miuix_explore_more_a';
+        const keyB = 'browse_miuix_explore_more_b';
+        ComicSourceManager().add(
+          _fixtureSource(
+            key: keyA,
+            name: 'Glass Source A',
+            explorePages: [
+              ExplorePageData(
+                'Explore A',
+                ExplorePageType.singlePageWithMultiPart,
+                null,
+                null,
+                () async => Res(<ExplorePagePart>[]),
+                null,
+              ),
+            ],
+          ),
+        );
+        ComicSourceManager().add(
+          _fixtureSource(
+            key: keyB,
+            name: 'Glass Source B',
+            explorePages: [
+              ExplorePageData(
+                'Explore B',
+                ExplorePageType.singlePageWithMultiPart,
+                null,
+                null,
+                () async => Res(<ExplorePagePart>[]),
+                null,
+              ),
+            ],
+          ),
+        );
+        addTearDown(() {
+          ComicSourceManager().remove(keyA);
+          ComicSourceManager().remove(keyB);
+        });
+        appdata.settings['explore_pages'] = ['Explore A', 'Explore B'];
+
+        await _pumpNaviPane(tester, page: const ExplorePage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        final controller = tester
+            .widget<TabBarView>(find.byType(TabBarView))
+            .controller!;
+        final more = find.byKey(const ValueKey('miuix_top_more_button'));
+        expect(more, findsOneWidget);
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(find.text('Select Source'), findsOneWidget);
+        await tester.tap(find.text('Select Source'));
+        await tester.pumpAndSettle();
+
+        // The panel keeps the shared search, current selection and manage
+        // affordances of the removed trailing selector button.
+        expect(find.text('Search Sources'), findsOneWidget);
+        expect(find.text('Enabled 2'), findsOneWidget);
+        final itemA = find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Glass Source A'),
+        );
+        final itemB = find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Glass Source B'),
+        );
+        expect(itemA, findsOneWidget);
+        expect(itemB, findsOneWidget);
+        expect(
+          tester
+              .widget<ListTile>(
+                find.ancestor(of: itemA, matching: find.byType(ListTile)),
+              )
+              .selected,
+          isTrue,
+        );
+
+        expect(controller.index, 0);
+        await tester.tap(itemB);
+        await tester.pumpAndSettle();
+        expect(controller.index, 1);
+        expect(find.text('Select Source'), findsNothing);
+
+        // Reopening marks the newly selected page.
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select Source'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ListTile>(
+                find.ancestor(of: itemB, matching: find.byType(ListTile)),
+              )
+              .selected,
+          isTrue,
+        );
+
+        // Manage still reaches the page management UI.
+        await tester.tap(find.text('Manage'));
+        await tester.pumpAndSettle();
+        expect(find.text('Explore Pages'), findsOneWidget);
+        expect(find.text('Select Source'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byIcon(Icons.arrow_back_sharp));
+        await tester.pumpAndSettle();
+        expect(find.text('Explore Pages'), findsNothing);
+        await _settleWrites(tester);
       },
     );
 
@@ -616,6 +761,16 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(loads, before + 1);
+      final tabBar = find.byType(AppTabBar);
+      expect(
+        find.descendant(
+          of: tabBar,
+          matching: find.byType(TabPageSelectorButton),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Select Source'), findsOneWidget);
+      expect(find.byKey(const ValueKey('miuix_top_more_button')), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -694,18 +849,24 @@ void main() {
           find.descendant(of: tabBar, matching: find.text('Glass Category')),
           findsOneWidget,
         );
+        // The selector lives in the shared top More menu, leaving no extra
+        // glass button beside the category caps.
         expect(
           find.descendant(
             of: tabBar,
             matching: find.byType(TabPageSelectorButton),
           ),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.descendant(
             of: tabBar,
             matching: find.byType(AppGlassCircleButton),
           ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('miuix_top_more_button')),
           findsOneWidget,
         );
 
@@ -783,6 +944,110 @@ void main() {
         expect(buttonTaps, 1);
         expect(tester.takeException(), isNull);
         expect(find.text('Sci-Fi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'More menu opens the shared source selector and applies the chosen category',
+      (tester) async {
+        const keyA = 'browse_miuix_category_more_a';
+        const keyB = 'browse_miuix_category_more_b';
+        const categoryA = 'browse_miuix_category_more_page_a';
+        const categoryB = 'browse_miuix_category_more_page_b';
+        ComicSourceManager().add(
+          _fixtureSource(
+            key: keyA,
+            name: 'Category Source A',
+            categoryData: const CategoryData(
+              title: 'Cat A',
+              categories: [],
+              enableRankingPage: false,
+              key: categoryA,
+            ),
+          ),
+        );
+        ComicSourceManager().add(
+          _fixtureSource(
+            key: keyB,
+            name: 'Category Source B',
+            categoryData: const CategoryData(
+              title: 'Cat B',
+              categories: [],
+              enableRankingPage: false,
+              key: categoryB,
+            ),
+          ),
+        );
+        addTearDown(() {
+          ComicSourceManager().remove(keyA);
+          ComicSourceManager().remove(keyB);
+        });
+        appdata.settings['categories'] = [categoryA, categoryB];
+
+        await _pumpNaviPane(tester, page: const CategoriesPage());
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        final controller = tester
+            .widget<TabBarView>(find.byType(TabBarView))
+            .controller!;
+        final more = find.byKey(const ValueKey('miuix_top_more_button'));
+        expect(more, findsOneWidget);
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(find.text('Select Source'), findsOneWidget);
+        await tester.tap(find.text('Select Source'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Search Sources'), findsOneWidget);
+        expect(find.text('Enabled 2'), findsOneWidget);
+        final itemA = find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Category Source A'),
+        );
+        final itemB = find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Category Source B'),
+        );
+        expect(itemA, findsOneWidget);
+        expect(itemB, findsOneWidget);
+        expect(
+          tester
+              .widget<ListTile>(
+                find.ancestor(of: itemA, matching: find.byType(ListTile)),
+              )
+              .selected,
+          isTrue,
+        );
+
+        expect(controller.index, 0);
+        await tester.tap(itemB);
+        await tester.pumpAndSettle();
+        expect(controller.index, 1);
+        expect(find.text('Select Source'), findsNothing);
+
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select Source'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ListTile>(
+                find.ancestor(of: itemB, matching: find.byType(ListTile)),
+              )
+              .selected,
+          isTrue,
+        );
+
+        await tester.tap(find.text('Manage'));
+        await tester.pumpAndSettle();
+        expect(find.text('Category Pages'), findsOneWidget);
+        expect(find.text('Select Source'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byIcon(Icons.arrow_back_sharp));
+        await tester.pumpAndSettle();
+        expect(find.text('Category Pages'), findsNothing);
+        await _settleWrites(tester);
       },
     );
 
@@ -873,6 +1138,16 @@ void main() {
         find.descendant(of: page, matching: find.byType(AppGlassCircleButton)),
         findsNothing,
       );
+      final tabBar = find.byType(AppTabBar);
+      expect(
+        find.descendant(
+          of: tabBar,
+          matching: find.byType(TabPageSelectorButton),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Select Source'), findsOneWidget);
+      expect(find.byKey(const ValueKey('miuix_top_more_button')), findsNothing);
       expect(
         find.ancestor(of: find.text('Action'), matching: find.byType(InkWell)),
         findsOneWidget,

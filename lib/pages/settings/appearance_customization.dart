@@ -4,76 +4,317 @@ part of 'settings_page.dart';
 ///
 /// Keeps the existing system/preset options and adds the "Custom" option. When
 /// "Custom" is selected, [CustomColorPanel] is shown below the selector.
-class ThemeColorSetting extends StatelessWidget {
+class ThemeColorSetting extends StatefulWidget {
   const ThemeColorSetting({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: appdata.settings,
-      builder: (context, _) {
-        final selected = appdata.settings['color'];
-        final isCustom = AppThemeColor.isCustomSetting(selected);
-        final customColor =
-            AppThemeColor.parseCustomColor(
+  State<ThemeColorSetting> createState() => _ThemeColorSettingState();
+}
+
+class _ThemeColorSettingState extends State<ThemeColorSetting> {
+  bool _pickerOpen = false;
+  bool _suppressPickerOpen = false;
+  Object? _lastSelected;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastSelected = appdata.settings['color'];
+    _pickerOpen = AppThemeColor.isCustomSetting(_lastSelected);
+    appdata.settings.addListener(_handleSettingsChanged);
+  }
+
+  @override
+  void dispose() {
+    appdata.settings.removeListener(_handleSettingsChanged);
+    super.dispose();
+  }
+
+  void _handleSettingsChanged() {
+    final selected = appdata.settings['color'];
+    final isCustom = AppThemeColor.isCustomSetting(selected);
+    if (!_suppressPickerOpen) {
+      if (isCustom &&
+          !AppThemeColor.isCustomSetting(_lastSelected)) {
+        _pickerOpen = true;
+      } else if (!isCustom) {
+        _pickerOpen = false;
+      }
+    }
+    _lastSelected = selected;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveCustomColor(Color color) async {
+    final encoded = AppThemeColor.encodeCustomColor(color);
+    final existing = AppThemeColor.savedCustomColors(
+      appdata.settings[AppThemeColor.customColorsSettingKey],
+    );
+    _suppressPickerOpen = true;
+    appdata.settings[AppThemeColor.customColorSettingKey] = encoded;
+    appdata.settings[AppThemeColor.customColorsSettingKey] =
+        AppThemeColor.encodeSavedCustomColors([
+          color,
+          ...existing.where(
+            (item) => AppThemeColor.encodeCustomColor(item) != encoded,
+          ),
+        ]);
+    appdata.settings['color'] = AppThemeColor.custom;
+    _suppressPickerOpen = false;
+    _lastSelected = AppThemeColor.custom;
+    if (mounted) {
+      setState(() => _pickerOpen = false);
+    }
+    await appdata.saveData();
+    App.forceRebuild();
+  }
+
+  Future<void> _selectSavedColor(Color color) async {
+    final encoded = AppThemeColor.encodeCustomColor(color);
+    _suppressPickerOpen = true;
+    appdata.settings[AppThemeColor.customColorSettingKey] = encoded;
+    appdata.settings['color'] = AppThemeColor.custom;
+    _suppressPickerOpen = false;
+    _lastSelected = AppThemeColor.custom;
+    await appdata.saveData();
+    App.forceRebuild();
+    if (mounted) setState(() => _pickerOpen = false);
+  }
+
+  Future<void> _deleteSavedColor(Color color) async {
+    final encoded = AppThemeColor.encodeCustomColor(color);
+    final remaining = AppThemeColor.savedCustomColors(
+      appdata.settings[AppThemeColor.customColorsSettingKey],
+    ).where((item) => AppThemeColor.encodeCustomColor(item) != encoded).toList();
+    final current = AppThemeColor.parseCustomColor(
+      appdata.settings[AppThemeColor.customColorSettingKey],
+    );
+    _suppressPickerOpen = true;
+    appdata.settings[AppThemeColor.customColorsSettingKey] =
+        AppThemeColor.encodeSavedCustomColors(remaining);
+    if (current != null && AppThemeColor.encodeCustomColor(current) == encoded) {
+      if (remaining.isNotEmpty) {
+        appdata.settings[AppThemeColor.customColorSettingKey] =
+            AppThemeColor.encodeCustomColor(remaining.first);
+      } else {
+        appdata.settings['color'] = AppThemeColor.system;
+      }
+      _pickerOpen = false;
+    }
+    _suppressPickerOpen = false;
+    _lastSelected = appdata.settings['color'];
+    await appdata.saveData();
+    App.forceRebuild();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _onSelectionChanged() async {
+    final isCustom = AppThemeColor.isCustomSetting(appdata.settings['color']);
+    if (isCustom &&
+        AppThemeColor.parseCustomColor(
               appdata.settings[AppThemeColor.customColorSettingKey],
-            ) ??
-            AppThemeColor.defaultCustomColor;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+            ) ==
+            null) {
+      appdata.settings[AppThemeColor.customColorSettingKey] =
+          AppThemeColor.encodeCustomColor(AppThemeColor.defaultCustomColor);
+      await appdata.saveData();
+    }
+    if (mounted) setState(() => _pickerOpen = isCustom);
+    App.forceRebuild();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = appdata.settings['color'];
+    final isCustom = AppThemeColor.isCustomSetting(selected);
+    final currentCustom =
+        AppThemeColor.parseCustomColor(
+          appdata.settings[AppThemeColor.customColorSettingKey],
+        ) ??
+        AppThemeColor.defaultCustomColor;
+    final savedColors = AppThemeColor.savedCustomColors(
+      appdata.settings[AppThemeColor.customColorsSettingKey],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SelectSetting(
+          title: "Theme Color".tl,
+          settingKey: "color",
+          optionTranslation: {
+            "system": "System".tl,
+            "red": "Red".tl,
+            "pink": "Pink".tl,
+            "purple": "Purple".tl,
+            "green": "Green".tl,
+            "orange": "Orange".tl,
+            "blue": "Blue".tl,
+            "yellow": "Yellow".tl,
+            "cyan": "Cyan".tl,
+            "custom": "Custom".tl,
+          },
+          onChanged: _onSelectionChanged,
+        ),
+        if (savedColors.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Saved colors".tl,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: context.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (isCustom && !_pickerOpen)
+                      IconButton(
+                        key: const ValueKey('custom_color_edit'),
+                        tooltip: "Edit".tl,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        icon: const Icon(Icons.tune_rounded),
+                        onPressed: () => setState(() => _pickerOpen = true),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final color in savedColors)
+                      _SavedThemeColorChip(
+                        color: color,
+                        selected:
+                            isCustom &&
+                            AppThemeColor.encodeCustomColor(color) ==
+                                AppThemeColor.encodeCustomColor(currentCustom),
+                        onSelect: () => _selectSavedColor(color),
+                        onDelete: () => _deleteSavedColor(color),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        if (isCustom && _pickerOpen)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: CustomColorPanel(
+              key: const ValueKey('custom_color_panel'),
+              initialColor: currentCustom,
+              onSave: _saveCustomColor,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SavedThemeColorChip extends StatelessWidget {
+  const _SavedThemeColorChip({
+    required this.color,
+    required this.selected,
+    required this.onSelect,
+    required this.onDelete,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onSelect;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final checkColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? scheme.primary
+              : scheme.outlineVariant.withValues(alpha: 0.55),
+          width: selected ? 1.4 : 0.8,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(5, 4, 2, 4),
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SelectSetting(
-              title: "Theme Color".tl,
-              settingKey: "color",
-              optionTranslation: {
-                "system": "System".tl,
-                "red": "Red".tl,
-                "pink": "Pink".tl,
-                "purple": "Purple".tl,
-                "green": "Green".tl,
-                "orange": "Orange".tl,
-                "blue": "Blue".tl,
-                "yellow": "Yellow".tl,
-                "cyan": "Cyan".tl,
-                "custom": "Custom".tl,
-              },
-              onChanged: () async {
-                if (AppThemeColor.isCustomSetting(appdata.settings['color']) &&
-                    AppThemeColor.parseCustomColor(
-                          appdata.settings[AppThemeColor.customColorSettingKey],
-                        ) ==
-                        null) {
-                  appdata.settings[AppThemeColor.customColorSettingKey] =
-                      AppThemeColor.encodeCustomColor(
-                        AppThemeColor.defaultCustomColor,
-                      );
-                  await appdata.saveData();
-                }
-                await App.init();
-                App.forceRebuild();
-              },
+            InkWell(
+              key: ValueKey(
+                'saved_theme_color_${AppThemeColor.encodeCustomColor(color)}',
+              ),
+              customBorder: const CircleBorder(),
+              onTap: onSelect,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: scheme.surface.withValues(alpha: 0.9),
+                    width: 1.5,
+                  ),
+                ),
+                child: selected
+                    ? Icon(Icons.check_rounded, size: 15, color: checkColor)
+                    : null,
+              ),
             ),
-            if (isCustom)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: CustomColorPanel(
-                  key: const ValueKey('custom_color_panel'),
-                  initialColor: customColor,
+            const SizedBox(width: 2),
+            Tooltip(
+              message: "Delete".tl,
+              child: InkWell(
+                key: ValueKey(
+                  'delete_theme_color_${AppThemeColor.encodeCustomColor(color)}',
+                ),
+                customBorder: const CircleBorder(),
+                onTap: onDelete,
+                child: SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
+            ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
 /// Inline HSV picker panel for the custom theme colour.
 class CustomColorPanel extends StatefulWidget {
-  const CustomColorPanel({super.key, required this.initialColor});
+  const CustomColorPanel({
+    super.key,
+    required this.initialColor,
+    required this.onSave,
+  });
 
   final Color initialColor;
+  final ValueChanged<Color> onSave;
 
   @override
   State<CustomColorPanel> createState() => _CustomColorPanelState();
@@ -91,19 +332,11 @@ class _CustomColorPanelState extends State<CustomColorPanel> {
   @override
   void didUpdateWidget(covariant CustomColorPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Follow external changes (e.g. resetting settings) unless the user is in
-    // the middle of dragging the local picker.
+    // Follow external changes (e.g. switching saved colors) unless the user is
+    // in the middle of dragging the local picker.
     if (oldWidget.initialColor.toARGB32() != widget.initialColor.toARGB32()) {
       _color = widget.initialColor;
     }
-  }
-
-  Future<void> _apply(Color color) async {
-    if (mounted) setState(() => _color = color);
-    appdata.settings[AppThemeColor.customColorSettingKey] =
-        AppThemeColor.encodeCustomColor(color);
-    await appdata.saveData();
-    App.forceRebuild();
   }
 
   @override
@@ -131,7 +364,7 @@ class _CustomColorPanelState extends State<CustomColorPanel> {
           ),
           const SizedBox(height: 4),
           Text(
-            "Drag to pick a color. Release to apply.".tl,
+            "Drag to pick a color, then tap Save.".tl,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
               fontSize: 12.5,
@@ -144,7 +377,16 @@ class _CustomColorPanelState extends State<CustomColorPanel> {
             onChanged: (color) {
               if (mounted) setState(() => _color = color);
             },
-            onChangeEnd: _apply,
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const ValueKey('custom_color_save'),
+              onPressed: () => widget.onSave(_color),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: Text("Save".tl),
+            ),
           ),
         ],
       ),

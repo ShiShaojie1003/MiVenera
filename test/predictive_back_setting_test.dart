@@ -32,6 +32,27 @@ void main() {
     return const StandardMethodCodec().decodeEnvelope(reply!) as bool;
   }
 
+  Future<void> sendBackGesture(
+    WidgetTester tester,
+    String method, {
+    double progress = 0.0,
+  }) async {
+    final args = method == 'commitBackGesture' || method == 'cancelBackGesture'
+        ? null
+        : <String, dynamic>{
+            'touchOffset': <double>[5.0, 300.0],
+            'progress': progress,
+            'swipeEdge': 0,
+          };
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter/backgesture',
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(method, args),
+      ),
+      (_) {},
+    );
+  }
+
   Future<void> pumpPushedRoute(WidgetTester tester) async {
     final navigatorKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
@@ -53,6 +74,34 @@ void main() {
       await pumpPushedRoute(tester);
 
       expect(await startBackGesture(tester), isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'Miuix route follows predictive back progress and snaps back on cancel',
+    (tester) async {
+      appdata.settings['enablePredictiveBack'] = true;
+      await pumpPushedRoute(tester);
+      expect(await startBackGesture(tester), isTrue);
+      await sendBackGesture(
+        tester,
+        'updateBackGestureProgress',
+        progress: 0.5,
+      );
+      await tester.pump();
+      final offsets = tester
+          .widgetList<FractionalTranslation>(find.byType(FractionalTranslation))
+          .map((widget) => widget.translation.dx);
+      expect(offsets.any((dx) => dx > 0.02), isTrue);
+
+      await sendBackGesture(tester, 'cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('pushed'), findsOneWidget);
+      final settled = tester
+          .widgetList<FractionalTranslation>(find.byType(FractionalTranslation))
+          .map((widget) => widget.translation.dx);
+      expect(settled.every((dx) => dx.abs() < 0.01), isTrue);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

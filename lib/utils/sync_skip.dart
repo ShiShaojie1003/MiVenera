@@ -45,6 +45,7 @@ const syncSkipCategories = <SyncSkipCategory>[
     [
       "color",
       "customThemeColor",
+      "customThemeColors",
       "customFontPath",
       "customFontName",
       "theme_mode",

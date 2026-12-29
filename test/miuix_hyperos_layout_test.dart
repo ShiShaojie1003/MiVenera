@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
+import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
@@ -141,6 +143,13 @@ void main() {
 
       final settings = find.byType(SettingsPage);
       expect(settings, findsOneWidget);
+
+      // The menu top uses the same fading gradient-blur band as the main
+      // pages instead of a clipped opaque header.
+      final gradient = find.byType(MiuixGradientTopBar);
+      expect(gradient, findsOneWidget);
+      expect(find.byType(MiuixGradientBarBackdrop), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       // The title sits centered in the flat Miuix masthead.
       expect(tester.getCenter(find.text('Settings')).dx, closeTo(390 / 2, 0.5));
@@ -315,6 +324,50 @@ void main() {
         findsWidgets,
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'every Miuix settings destination shares the reading-settings chrome',
+    (tester) async {
+      const destinations = <int, String>{
+        0: 'Appearance & layout',
+        2: 'Library & favorites',
+        4: 'Browsing & filters',
+        9: 'Downloads & storage',
+        3: 'Sync & data',
+        5: 'Network connection',
+        10: 'Privacy & device',
+        7: 'About & help',
+      };
+      for (final entry in destinations.entries) {
+        await _pumpMiuixSettings(tester);
+        final row = find.byKey(ValueKey('settings-category-${entry.key}'));
+        final scrollable = find
+            .descendant(
+              of: find.byType(SettingsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(row, 120, scrollable: scrollable);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Appbar), findsNothing);
+        expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+        expect(find.text(entry.value), findsOneWidget);
+        expect(
+          find.byType(MiuixGradientBarBackdrop),
+          findsOneWidget,
+          reason: '${entry.value} should use the fading menu header',
+        );
+        expect(tester.takeException(), isNull, reason: entry.value);
+
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsPage), findsOneWidget);
+      }
     },
   );
 

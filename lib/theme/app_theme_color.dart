@@ -13,6 +13,7 @@ class AppThemeColor {
   static const String system = 'system';
   static const String custom = 'custom';
   static const String customColorSettingKey = 'customThemeColor';
+  static const String customColorsSettingKey = 'customThemeColors';
 
   /// Default color used when [custom] is selected before the user picks one.
   static const Color defaultCustomColor = Color(0xFF2196F3);
@@ -50,6 +51,30 @@ class AppThemeColor {
       if (preset != null) return preset;
     }
     return fallback;
+  }
+
+  /// Decodes the saved custom theme colors list, dropping malformed entries
+  /// and duplicates while preserving the user's saved order.
+  static List<Color> savedCustomColors(Object? raw) {
+    if (raw is! List) return const [];
+    final seen = <int>{};
+    final colors = <Color>[];
+    for (final entry in raw) {
+      final color = parseCustomColor(entry);
+      if (color == null) continue;
+      final value = encodeCustomColor(color);
+      if (seen.add(value)) colors.add(color);
+    }
+    return colors;
+  }
+
+  /// Encodes saved custom theme colors for persistence.
+  static List<int> encodeSavedCustomColors(Iterable<Color> colors) {
+    final seen = <int>{};
+    return [
+      for (final color in colors)
+        if (seen.add(encodeCustomColor(color))) encodeCustomColor(color),
+    ];
   }
 
   /// Parses a persisted custom color.

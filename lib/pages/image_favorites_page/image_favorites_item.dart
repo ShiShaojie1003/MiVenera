@@ -43,11 +43,12 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
   }
 
   void goPhotoView(ImageFavorite imageFavorite) {
-    Navigator.of(App.rootContext).push(MaterialPageRoute(
-        builder: (context) => ImageFavoritesPhotoView(
-              comic: widget.imageFavoritesComic,
-              imageFavorite: imageFavorite,
-            )));
+    App.rootContext.to(
+      () => ImageFavoritesPhotoView(
+        comic: widget.imageFavoritesComic,
+        imageFavorite: imageFavorite,
+      ),
+    );
   }
 
   void copyTitle() {
@@ -324,12 +325,12 @@ class _ImageFavoritesGridItem extends StatelessWidget {
   }
 
   void goPhotoView() {
-    Navigator.of(App.rootContext).push(MaterialPageRoute(
-      builder: (context) => ImageFavoritesPhotoView(
+    App.rootContext.to(
+      () => ImageFavoritesPhotoView(
         comic: comic,
         imageFavorite: image,
       ),
-    ));
+    );
   }
 
   @override

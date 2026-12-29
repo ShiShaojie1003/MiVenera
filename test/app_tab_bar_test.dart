@@ -194,6 +194,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.format_list_bulleted_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Select Source'), findsOneWidget);
+    // Opening the selector must not animate the IME in on top of the route.
+    expect(
+      tester.widget<AppSearchField>(find.byType(AppSearchField)).autofocus,
+      isFalse,
+    );
 
     await tester.enterText(find.byType(TextField), 'Source 12');
     await tester.pump();

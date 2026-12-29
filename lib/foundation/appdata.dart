@@ -420,6 +420,7 @@ class Settings with ChangeNotifier {
     'color':
         'system', // system, red, pink, purple, green, orange, blue, yellow, cyan, custom
     'customThemeColor': 0xFF2196F3, // ARGB int used when color == 'custom'
+    'customThemeColors': <int>[], // saved custom theme colors
     'customFontPath': '', // relative path under dataPath/custom_fonts
     'customFontName': '', // original font file name shown in settings
     'theme_mode': 'system', // light, dark, system

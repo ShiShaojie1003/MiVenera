@@ -567,12 +567,6 @@ final _settingsSearchIndex = <_SettingsSearchEntry>[
   ),
   _SettingsSearchEntry("Home Page Layout", 0, keywords: ["home", "layout"]),
   _SettingsSearchEntry("Image Favorites Tabs", 0, keywords: ["tabs"]),
-  _SettingsSearchEntry(
-    "App Icon",
-    0,
-    keywords: ["launcher", "icon"],
-    visible: () => LauncherIconService.isSupported,
-  ),
 
   // --- 2: Local Favorites ---
   _SettingsSearchEntry("Show local favorites before network favorites", 2),
@@ -799,15 +793,19 @@ Widget _buildSettingsSearchResults(
   String query,
   void Function(_SettingsSearchEntry entry) onOpen, {
   Iterable<_SettingsSearchEntry>? entries,
+  double topPadding = 0,
 }) {
   final results = _matchSettingsSearch(query, entries: entries);
   if (results.isEmpty) {
     return Center(
       child: Text("No matching settings".tl, style: ts.s14),
-    ).paddingTop(32);
+    ).paddingTop(32 + topPadding);
   }
   return ListView.builder(
-    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+    padding: EdgeInsets.only(
+      top: topPadding,
+      bottom: MediaQuery.paddingOf(context).bottom,
+    ),
     itemCount: results.length,
     itemBuilder: (context, index) {
       final e = results[index];

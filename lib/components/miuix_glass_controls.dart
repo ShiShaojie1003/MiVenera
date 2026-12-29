@@ -295,17 +295,22 @@ class AppGlassSurface extends StatelessWidget {
       ],
     );
 
+    // A zero-blur surface only needs its translucent gradient fill and rim.
+    // Keeping BackdropFilter would still capture and resample the backdrop
+    // every frame, which is especially costly for a long row of source pills.
     final clipped = ClipRRect(
       borderRadius: resolvedRadius,
       clipBehavior: Clip.antiAlias,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: blur,
-          sigmaY: blur,
-          tileMode: TileMode.mirror,
-        ),
-        child: surface,
-      ),
+      child: blur > 0
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: blur,
+                sigmaY: blur,
+                tileMode: TileMode.mirror,
+              ),
+              child: surface,
+            )
+          : surface,
     );
 
     Widget result = DecoratedBox(
@@ -740,6 +745,7 @@ class AppGlassMenuItem<T> {
     this.trailing,
     this.selected = false,
     this.enabled = true,
+    this.instantDismiss = false,
   });
 
   final T value;
@@ -749,6 +755,12 @@ class AppGlassMenuItem<T> {
   final Widget? trailing;
   final bool selected;
   final bool enabled;
+
+  /// Removes the menu route without the collapse-back-to-trigger morph.
+  ///
+  /// Used when the chosen entry immediately pushes another page so the new
+  /// page slides in over the current one without a retracting button first.
+  final bool instantDismiss;
 }
 
 /// Shared visual metrics of the compact, phone-sized glass menus.
@@ -800,6 +812,34 @@ abstract final class AppGlassMenuMetrics {
 
   /// Diameter of the circular origin used when a menu has no trigger anchor.
   static const double fallbackTriggerSize = 42;
+
+  /// Corner radius a non-square trigger rectangle collapses into.
+  static const double triggerRoundedRadius = 12;
+
+  /// Gap kept between the trigger and an adaptively placed panel so the
+  /// trigger stays visible (and tappable) while the menu is open.
+  static const double adaptiveGap = 8;
+}
+
+/// Shape a glass menu collapses into while it is anchored to a trigger.
+///
+/// The expanded panel always settles at [AppGlassMenuMetrics.radius]; this
+/// only controls the shape at the start/end of the morph, so a menu opened
+/// from a circular button visibly shrinks back into a circle instead of
+/// inheriting the panel's rounded-corner rectangle scaled down.
+enum AppGlassMenuTriggerShape {
+  /// A circle when the trigger bounds are square, otherwise a rounded
+  /// rectangle sized to the trigger. This keeps every existing caller
+  /// (including the 42dp circular top "more" button) working automatically.
+  auto,
+
+  /// Always collapse into a circle fitting inside the trigger bounds.
+  circle,
+
+  /// Always collapse into a rounded rectangle using
+  /// [AppGlassMenuMetrics.triggerRoundedRadius] (clamped to the trigger's
+  /// shorter side).
+  roundedRect,
 }
 
 // List rows start revealing once the morph has covered roughly a third of its
@@ -818,6 +858,141 @@ double _compactGlassMenuWidth(double usableWidth) => math.min(
 
 double _compactGlassMenuMaxHeight(double usableHeight) =>
     usableHeight * AppGlassMenuMetrics.heightFactor;
+
+bool _appGlassMenuHasUsableAnchor(Rect? rect) =>
+    rect != null && rect.isFinite && rect.width > 0 && rect.height > 0;
+
+/// Corner radius of the collapsed trigger shape.
+double _appGlassMenuTriggerRadius(
+  Rect trigger,
+  AppGlassMenuTriggerShape shape,
+) {
+  final shortSide = math.min(trigger.width, trigger.height);
+  if (!shortSide.isFinite || shortSide <= 0) return 0;
+  const rounded = AppGlassMenuMetrics.triggerRoundedRadius;
+  switch (shape) {
+    case AppGlassMenuTriggerShape.circle:
+      return shortSide / 2;
+    case AppGlassMenuTriggerShape.roundedRect:
+      return math.min(rounded, shortSide / 2);
+    case AppGlassMenuTriggerShape.auto:
+      // Square bounds (the 42dp circular top "more" button and the 48dp
+      // square IconButton on comic tiles) collapse into a circle; any other
+      // trigger keeps a rounded-rectangle silhouette.
+      return (trigger.width - trigger.height).abs() <= 0.5
+          ? shortSide / 2
+          : math.min(rounded, shortSide / 2);
+  }
+}
+
+/// Trigger bounds clamped into the safe area, matching the render object's
+/// [currentVisualRect] origin.
+Rect _appGlassMenuTriggerBounds({required Rect anchor, required Size area}) {
+  final width = math.min(anchor.width, area.width);
+  final height = math.min(anchor.height, area.height);
+  final left = anchor.left
+      .clamp(0.0, math.max(0.0, area.width - width))
+      .toDouble();
+  final top = anchor.top
+      .clamp(0.0, math.max(0.0, area.height - height))
+      .toDouble();
+  return Rect.fromLTWH(left, top, width, height);
+}
+
+/// Corner radius for the current trigger. Must stay in sync with the render
+/// object so the painted shell and the clip around the rows agree.
+double _appGlassMenuTriggerRadiusFor({
+  required Size area,
+  required Rect? anchorRect,
+  required double fallbackTriggerSize,
+  required AppGlassMenuTriggerShape shape,
+}) {
+  if (_appGlassMenuHasUsableAnchor(anchorRect) && !area.isEmpty) {
+    return _appGlassMenuTriggerRadius(
+      _appGlassMenuTriggerBounds(anchor: anchorRect!, area: area),
+      shape,
+    );
+  }
+  return fallbackTriggerSize / 2;
+}
+
+/// Keeps the trigger bounds inside the morph box so space calculations stay
+/// finite and never depend on an off-screen/invalid anchor.
+Rect _appGlassMenuAnchorInArea(Rect anchor, Size area) {
+  final left = anchor.left.clamp(0.0, math.max(0.0, area.width)).toDouble();
+  final top = anchor.top.clamp(0.0, math.max(0.0, area.height)).toDouble();
+  final right = anchor.right.clamp(left, math.max(left, area.width)).toDouble();
+  final bottom = anchor.bottom
+      .clamp(top, math.max(top, area.height))
+      .toDouble();
+  return Rect.fromLTRB(left, top, right, bottom);
+}
+
+/// Free vertical space above and below the trigger, and the side the panel
+/// should open into. Ties open below so the panel reads top-to-bottom.
+({bool opensAbove, double above, double below}) _appGlassMenuVerticalSpaces({
+  required Size area,
+  required Rect anchor,
+  required double inset,
+  required double gap,
+}) {
+  final above = math.max(0.0, anchor.top - inset - gap);
+  final below = math.max(0.0, area.height - inset - anchor.bottom - gap);
+  return (opensAbove: above > below, above: above, below: below);
+}
+
+/// Maximum panel height an adaptively placed menu may use: the trigger-side
+/// free space, never exceeding the normal panel limit or the safe area.
+double _appGlassMenuAdaptiveMaxHeight({
+  required Size area,
+  required Rect anchorRect,
+  required double preferredMaxHeight,
+  required double inset,
+  required double gap,
+}) {
+  final anchor = _appGlassMenuAnchorInArea(anchorRect, area);
+  final spaces = _appGlassMenuVerticalSpaces(
+    area: area,
+    anchor: anchor,
+    inset: inset,
+    gap: gap,
+  );
+  final available = spaces.opensAbove ? spaces.above : spaces.below;
+  final maxScreenHeight = math.max(0.0, area.height - inset * 2);
+  return math.min(math.min(preferredMaxHeight, available), maxScreenHeight);
+}
+
+/// Offset of an adaptively placed panel.
+///
+/// Horizontally the panel's right edge hugs the trigger's right edge and the
+/// panel grows leftwards (then clamps into the safe-area inset). Vertically
+/// it opens into whichever side has more room, [gap] away from the trigger,
+/// and is clamped inside the safe area.
+Offset _appGlassMenuAdaptiveOffset({
+  required Size area,
+  required Size childSize,
+  required Rect anchorRect,
+  required double inset,
+  required double gap,
+}) {
+  final anchor = _appGlassMenuAnchorInArea(anchorRect, area);
+  final spaces = _appGlassMenuVerticalSpaces(
+    area: area,
+    anchor: anchor,
+    inset: inset,
+    gap: gap,
+  );
+  final maxX = math.max(inset, area.width - inset - childSize.width);
+  final minX = math.min(inset, maxX);
+  final x = (anchor.right - childSize.width).clamp(minX, maxX).toDouble();
+  final maxY = math.max(inset, area.height - inset - childSize.height);
+  final minY = math.min(inset, maxY);
+  final desiredY = spaces.opensAbove
+      ? anchor.top - gap - childSize.height
+      : anchor.bottom + gap;
+  final y = desiredY.clamp(minY, maxY).toDouble();
+  return Offset(x, y);
+}
 
 /// A single compact row used by every glass menu (generic value menus and
 /// [MenuEntry] action menus alike).
@@ -1024,12 +1199,23 @@ Rect? _overlayLocalAnchorRect(BuildContext context, Rect? globalRect) {
 /// [anchorContext], to open the menu from that button: the panel's
 /// [alignment] point (its top-right by default, so the panel's top edge) is
 /// aligned with the same point on the button. The panel morphs out of the
-/// trigger rectangle (a small rounded shape the size of the button) into the
-/// full list, and collapses back into it when closed. [anchorOffset] is
+/// trigger rectangle. The collapsed shape follows [triggerShape]; by default
+/// a square trigger (such as the 42dp circular "more" button) becomes a
+/// circle, so the menu grows out of / collapses back into the button's round
+/// silhouette, while the panel itself always settles at
+/// [AppGlassMenuMetrics.radius]. [anchorOffset] is
 /// ignored in anchored mode and only applies to legacy callers without an
 /// anchor; those morph out of a [AppGlassMenuMetrics.fallbackTriggerSize]
 /// circle at the panel's alignment point instead. Anchored placement is
 /// shifted only as far as needed to keep the panel fully on screen.
+///
+/// With [adaptivePlacement] enabled, the panel opens into whichever side of
+/// the trigger (above or below) has more free space — triggers near the
+/// bottom open upwards, triggers in the upper half open downwards — staying
+/// a small gap away from the trigger. Horizontally the panel's right edge is
+/// aligned with the trigger's right edge and grows leftwards. The panel is
+/// clamped into the safe area and its maximum height is limited to the space
+/// on the chosen side, so tall menus scroll instead of being clipped.
 Future<T?> showAppGlassMenu<T>({
   required BuildContext context,
   required List<AppGlassMenuItem<T>> items,
@@ -1040,6 +1226,8 @@ Future<T?> showAppGlassMenu<T>({
   double? width,
   double? maxHeight,
   String? semanticLabel,
+  AppGlassMenuTriggerShape triggerShape = AppGlassMenuTriggerShape.auto,
+  bool adaptivePlacement = false,
 }) {
   if (items.isEmpty) return Future<T?>.value();
   final theme = Theme.of(context);
@@ -1074,6 +1262,8 @@ Future<T?> showAppGlassMenu<T>({
         width: width,
         maxHeight: maxHeight,
         semanticLabel: semanticLabel,
+        triggerShape: triggerShape,
+        adaptivePlacement: adaptivePlacement,
         rowsBuilder: (rowContext, colors) => [
           for (final item in items)
             _CompactGlassMenuRow(
@@ -1094,7 +1284,18 @@ Future<T?> showAppGlassMenu<T>({
               selected: item.selected,
               enabled: item.enabled,
               onTap: item.enabled
-                  ? () => Navigator.of(rowContext).pop(item.value)
+                  ? () {
+                      if (item.instantDismiss) {
+                        final route = ModalRoute.of(rowContext);
+                        if (route != null) {
+                          Navigator.of(
+                            rowContext,
+                          ).removeRoute(route, item.value);
+                          return;
+                        }
+                      }
+                      Navigator.of(rowContext).pop(item.value);
+                    }
                   : null,
             ),
         ],
@@ -1128,6 +1329,8 @@ Future<void> showAppGlassActionMenu({
   Alignment alignment = Alignment.topRight,
   Rect? anchorRect,
   BuildContext? anchorContext,
+  AppGlassMenuTriggerShape triggerShape = AppGlassMenuTriggerShape.auto,
+  bool adaptivePlacement = false,
 }) async {
   if (entries.isEmpty) return;
   final theme = Theme.of(context);
@@ -1164,6 +1367,8 @@ Future<void> showAppGlassActionMenu({
         alignment: alignment,
         anchorOffset: anchorOffset ?? Offset.zero,
         anchorRect: overlayAnchorRect,
+        triggerShape: triggerShape,
+        adaptivePlacement: adaptivePlacement,
       );
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) => child,
@@ -1183,6 +1388,8 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
     required this.alignment,
     required this.anchorOffset,
     this.anchorRect,
+    this.triggerShape = AppGlassMenuTriggerShape.auto,
+    this.adaptivePlacement = false,
   });
 
   final Animation<double> animation;
@@ -1195,6 +1402,8 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
   final Alignment alignment;
   final Offset anchorOffset;
   final Rect? anchorRect;
+  final AppGlassMenuTriggerShape triggerShape;
+  final bool adaptivePlacement;
 
   @override
   Widget build(BuildContext context) {
@@ -1207,6 +1416,8 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
       width: null,
       maxHeight: null,
       semanticLabel: semanticLabel ?? title ?? 'Actions'.tl,
+      triggerShape: triggerShape,
+      adaptivePlacement: adaptivePlacement,
       rowsBuilder: _buildRows,
     );
   }
@@ -1393,6 +1604,8 @@ class _CompactGlassMenuPanel extends StatefulWidget {
     required this.maxHeight,
     required this.semanticLabel,
     required this.rowsBuilder,
+    this.triggerShape = AppGlassMenuTriggerShape.auto,
+    this.adaptivePlacement = false,
   });
 
   final Animation<double> animation;
@@ -1405,6 +1618,8 @@ class _CompactGlassMenuPanel extends StatefulWidget {
   final String? semanticLabel;
   final List<Widget> Function(BuildContext context, AppGlassColors colors)
   rowsBuilder;
+  final AppGlassMenuTriggerShape triggerShape;
+  final bool adaptivePlacement;
 
   @override
   State<_CompactGlassMenuPanel> createState() => _CompactGlassMenuPanelState();
@@ -1433,21 +1648,33 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
         builder: (context, constraints) {
           final usableWidth = constraints.maxWidth;
           final usableHeight = constraints.maxHeight;
+          final area = Size(usableWidth, usableHeight);
+          const inset = AppGlassMenuMetrics.inset;
           final preferredWidth =
               widget.width ?? _compactGlassMenuWidth(usableWidth);
           final panelWidth = preferredWidth
-              .clamp(
-                0.0,
-                math.max(0.0, usableWidth - AppGlassMenuMetrics.inset * 2),
-              )
+              .clamp(0.0, math.max(0.0, usableWidth - inset * 2))
               .toDouble();
-          final panelMaxHeight =
+          final preferredMaxHeight =
               (widget.maxHeight ?? _compactGlassMenuMaxHeight(usableHeight))
-                  .clamp(
-                    0.0,
-                    math.max(0.0, usableHeight - AppGlassMenuMetrics.inset * 2),
-                  )
+                  .clamp(0.0, math.max(0.0, usableHeight - inset * 2))
                   .toDouble();
+          // Adaptive placement is opt-in so the legacy callers (top "more"
+          // button, `showMenuX` fallback) keep their aligned placement. When
+          // enabled, the panel opens into the side with more room and is
+          // capped to that side's free space.
+          final adaptive =
+              widget.adaptivePlacement &&
+              _appGlassMenuHasUsableAnchor(safeAnchorRect);
+          final panelMaxHeight = adaptive
+              ? _appGlassMenuAdaptiveMaxHeight(
+                  area: area,
+                  anchorRect: safeAnchorRect!,
+                  preferredMaxHeight: preferredMaxHeight,
+                  inset: inset,
+                  gap: AppGlassMenuMetrics.adaptiveGap,
+                )
+              : preferredMaxHeight;
           final rows = widget.rowsBuilder(context, colors);
           return _AppGlassMenuMorph(
             key: const ValueKey('appGlassMenuMorph'),
@@ -1457,26 +1684,32 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
             panelMaxHeight: panelMaxHeight,
             alignment: widget.alignment,
             anchorOffset: widget.anchorOffset,
-            inset: AppGlassMenuMetrics.inset,
+            inset: inset,
             anchorRect: safeAnchorRect,
             fallbackTriggerSize: AppGlassMenuMetrics.fallbackTriggerSize,
-            child: SizedBox(
+            triggerShape: widget.triggerShape,
+            adaptivePlacement: adaptive,
+            adaptiveGap: AppGlassMenuMetrics.adaptiveGap,
+            shell: _AppGlassMenuShell(
+              key: const ValueKey('appGlassMenuShell'),
+              animation: widget.animation,
+              reduceMotion: widget.reduceMotion,
+              area: area,
+              anchorRect: safeAnchorRect,
+              fallbackTriggerSize: AppGlassMenuMetrics.fallbackTriggerSize,
+              triggerShape: widget.triggerShape,
+              colors: colors,
+            ),
+            content: SizedBox(
               width: panelWidth,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: panelMaxHeight),
-                child: AppGlassSurface(
-                  radius: AppGlassMenuMetrics.radius,
-                  blur: AppGlassMenuMetrics.blur,
+                constraints: BoxConstraints(
+                  minHeight: 0.0,
+                  maxHeight: panelMaxHeight,
+                ),
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: AppGlassMenuMetrics.panelVerticalPadding,
-                  ),
-                  tint: colors.menuTint,
-                  borderColor: colors.menuBorder,
-                  shadow: BoxShadow(
-                    color: colors.menuShadow,
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                    spreadRadius: -6,
                   ),
                   child: Semantics(
                     container: true,
@@ -1518,6 +1751,70 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
   }
 }
 
+/// Painted liquid-glass surface of the menu.
+///
+/// The morph lays this widget out at the *current* visual bounds (instead of
+/// scaling it from the final panel size), so the corner radius, the 1dp rim
+/// and the shadow keep their proportions the whole way: a menu opened from a
+/// 42dp circular button is a true circle at both ends, and the panel settles
+/// at [AppGlassMenuMetrics.radius]. Only the menu rows are scaled/clipped by
+/// the morph and only at the very end do they disappear.
+class _AppGlassMenuShell extends StatelessWidget {
+  const _AppGlassMenuShell({
+    super.key,
+    required this.animation,
+    required this.reduceMotion,
+    required this.area,
+    required this.anchorRect,
+    required this.fallbackTriggerSize,
+    required this.triggerShape,
+    required this.colors,
+  });
+
+  final Animation<double> animation;
+  final bool reduceMotion;
+  final Size area;
+  final Rect? anchorRect;
+  final double fallbackTriggerSize;
+  final AppGlassMenuTriggerShape triggerShape;
+  final AppGlassColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final triggerRadius = _appGlassMenuTriggerRadiusFor(
+      area: area,
+      anchorRect: anchorRect,
+      fallbackTriggerSize: fallbackTriggerSize,
+      shape: triggerShape,
+    );
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final t = _appGlassMenuMotionValue(
+          animation,
+          reduceMotion: reduceMotion,
+        );
+        final radius =
+            triggerRadius + (AppGlassMenuMetrics.radius - triggerRadius) * t;
+        return AppGlassSurface(
+          radius: radius,
+          blur: AppGlassMenuMetrics.blur,
+          padding: EdgeInsets.zero,
+          tint: colors.menuTint,
+          borderColor: colors.menuBorder,
+          shadow: BoxShadow(
+            color: colors.menuShadow,
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+            spreadRadius: -6,
+          ),
+          child: const SizedBox.expand(),
+        );
+      },
+    );
+  }
+}
+
 /// Final (full-size) offset of the panel in the morph box's safe-area space.
 Offset _appGlassMenuPanelOffset({
   required Size area,
@@ -1526,7 +1823,18 @@ Offset _appGlassMenuPanelOffset({
   required Offset offset,
   required double inset,
   Rect? anchorRect,
+  bool adaptive = false,
+  double gap = 0,
 }) {
+  if (adaptive && _appGlassMenuHasUsableAnchor(anchorRect)) {
+    return _appGlassMenuAdaptiveOffset(
+      area: area,
+      childSize: childSize,
+      anchorRect: anchorRect!,
+      inset: inset,
+      gap: gap,
+    );
+  }
   final anchor = anchorRect;
   final fractionX = (alignment.x + 1) / 2;
   final fractionY = (alignment.y + 1) / 2;
@@ -1577,14 +1885,18 @@ double _appGlassMenuMotionValue(
   return Curves.easeOutCubic.transform(raw);
 }
 
-/// Applies the trigger-to-list morph as a paint-only rectangle transform.
+/// Applies the trigger-to-panel morph.
 ///
-/// The child is laid out once at its final size and position; painting maps
-/// that rectangle onto the interpolated rectangle between the trigger bounds
-/// and the final panel bounds. Because layout (and therefore hit testing and
-/// semantics) stay at the final position, rows become tappable immediately
-/// while the morph only costs a transform layer per frame.
-class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
+/// Two children are managed: the painted shell ([_AppGlassMenuShell]) and the
+/// scrollable rows. The rows are laid out once at their final size/position
+/// (so hit testing and semantics stay at the final panel bounds) and are
+/// painted through a transform + rounded clip that maps the final rectangle
+/// onto the interpolated trigger→panel rectangle. The shell, on the other
+/// hand, is laid out at the *current* rectangle and only its corner radius is
+/// interpolated, so the collapsing silhouette is a real circle for circular
+/// triggers instead of the panel's rounded rectangle squeezed down. At the
+/// end of the open animation the rows are painted unscaled and unclipped.
+class _AppGlassMenuMorph extends MultiChildRenderObjectWidget {
   const _AppGlassMenuMorph({
     super.key,
     required this.progress,
@@ -1596,7 +1908,11 @@ class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
     required this.inset,
     required this.anchorRect,
     required this.fallbackTriggerSize,
-    required Widget super.child,
+    required this.triggerShape,
+    required this.adaptivePlacement,
+    required this.adaptiveGap,
+    required this.shell,
+    required this.content,
   });
 
   final Animation<double> progress;
@@ -1608,6 +1924,14 @@ class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
   final double inset;
   final Rect? anchorRect;
   final double fallbackTriggerSize;
+  final AppGlassMenuTriggerShape triggerShape;
+  final bool adaptivePlacement;
+  final double adaptiveGap;
+  final Widget shell;
+  final Widget content;
+
+  @override
+  List<Widget> get children => [shell, content];
 
   @override
   _RenderAppGlassMenuMorph createRenderObject(BuildContext context) {
@@ -1621,6 +1945,9 @@ class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
       inset: inset,
       anchorRect: anchorRect,
       fallbackTriggerSize: fallbackTriggerSize,
+      triggerShape: triggerShape,
+      adaptivePlacement: adaptivePlacement,
+      adaptiveGap: adaptiveGap,
     );
   }
 
@@ -1639,11 +1966,22 @@ class _AppGlassMenuMorph extends SingleChildRenderObjectWidget {
       inset: inset,
       anchorRect: anchorRect,
       fallbackTriggerSize: fallbackTriggerSize,
+      triggerShape: triggerShape,
+      adaptivePlacement: adaptivePlacement,
+      adaptiveGap: adaptiveGap,
     );
   }
 }
 
-class _RenderAppGlassMenuMorph extends RenderShiftedBox {
+class _AppGlassMenuMorphParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderAppGlassMenuMorph extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _AppGlassMenuMorphParentData>,
+        RenderBoxContainerDefaultsMixin<
+          RenderBox,
+          _AppGlassMenuMorphParentData
+        > {
   _RenderAppGlassMenuMorph({
     required this.progress,
     required this.reduceMotion,
@@ -1654,7 +1992,10 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
     required this.inset,
     required this.anchorRect,
     required this.fallbackTriggerSize,
-  }) : super(null);
+    required this.triggerShape,
+    required this.adaptivePlacement,
+    required this.adaptiveGap,
+  });
 
   Animation<double> progress;
   bool reduceMotion;
@@ -1665,6 +2006,23 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
   double inset;
   Rect? anchorRect;
   double fallbackTriggerSize;
+  AppGlassMenuTriggerShape triggerShape;
+  bool adaptivePlacement;
+  double adaptiveGap;
+
+  RenderBox? get _shell => firstChild;
+
+  RenderBox? get _content {
+    final shell = firstChild;
+    return shell == null ? null : childAfter(shell);
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _AppGlassMenuMorphParentData) {
+      child.parentData = _AppGlassMenuMorphParentData();
+    }
+  }
 
   /// Applies new configuration, marking only what actually changed.
   void update({
@@ -1677,6 +2035,9 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
     required double inset,
     required Rect? anchorRect,
     required double fallbackTriggerSize,
+    required AppGlassMenuTriggerShape triggerShape,
+    required bool adaptivePlacement,
+    required double adaptiveGap,
   }) {
     var layoutChanged = false;
     var paintChanged = false;
@@ -1718,12 +2079,26 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
       this.fallbackTriggerSize = fallbackTriggerSize;
       paintChanged = true;
     }
+    if (triggerShape != this.triggerShape) {
+      this.triggerShape = triggerShape;
+      paintChanged = true;
+    }
+    if (adaptivePlacement != this.adaptivePlacement) {
+      this.adaptivePlacement = adaptivePlacement;
+      layoutChanged = true;
+    }
+    if (adaptiveGap != this.adaptiveGap) {
+      this.adaptiveGap = adaptiveGap;
+      layoutChanged = true;
+    }
     if (layoutChanged) markNeedsLayout();
     if (paintChanged) markNeedsPaint();
   }
 
   void _handleProgressChanged() {
-    markNeedsPaint();
+    // The painted shell is laid out at the current visual bounds, so each
+    // animation tick changes its size as well as the paint transform.
+    markNeedsLayout();
   }
 
   @override
@@ -1741,9 +2116,10 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
   @override
   void performLayout() {
     size = constraints.biggest;
-    final child = this.child;
-    if (child == null) return;
-    child.layout(
+    final content = _content;
+    final shell = _shell;
+    if (content == null || shell == null) return;
+    content.layout(
       BoxConstraints(
         minWidth: panelWidth,
         maxWidth: panelWidth,
@@ -1752,44 +2128,48 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
       ),
       parentUsesSize: true,
     );
-    final childParentData = child.parentData! as BoxParentData;
-    childParentData.offset = _appGlassMenuPanelOffset(
+    final contentParentData = content.parentData! as BoxParentData;
+    contentParentData.offset = _appGlassMenuPanelOffset(
       area: size,
-      childSize: child.size,
+      childSize: content.size,
       alignment: alignment,
       offset: anchorOffset,
       inset: inset,
       anchorRect: anchorRect,
+      adaptive: adaptivePlacement,
+      gap: adaptiveGap,
     );
+    // The painted shell follows the current visual rectangle so its corner
+    // radius stays a true circle/rounded-rect at the trigger and its rim and
+    // shadow keep constant proportions while the menu grows.
+    final visualRect = currentVisualRect;
+    final shellSize = visualRect == null
+        ? Size.zero
+        : Size(
+            math.max(0.0, visualRect.width),
+            math.max(0.0, visualRect.height),
+          );
+    shell.layout(BoxConstraints.tight(shellSize), parentUsesSize: true);
+    (shell.parentData! as BoxParentData).offset =
+        visualRect?.topLeft ?? Offset.zero;
   }
 
   /// Bounds the morph starts from (in local coordinates), or null when the
-  /// child has not been laid out yet.
+  /// rows have not been laid out yet.
   Rect? get _triggerRect {
-    final child = this.child;
-    if (child == null || child.size.isEmpty) return null;
-    final childParentData = child.parentData! as BoxParentData;
+    final content = _content;
+    if (content == null || content.size.isEmpty) return null;
+    final contentParentData = content.parentData! as BoxParentData;
     final anchor = anchorRect;
-    if (anchor != null &&
-        anchor.isFinite &&
-        anchor.width > 0 &&
-        anchor.height > 0) {
+    if (_appGlassMenuHasUsableAnchor(anchor) && !size.isEmpty) {
       // Keep the trigger shape inside the morph box even when a caller hands
       // us an anchor that is partially off-screen or under an inset, so the
       // opening morph never paints outside the safe area.
-      final width = math.min(anchor.width, size.width);
-      final height = math.min(anchor.height, size.height);
-      final left = anchor.left
-          .clamp(0.0, math.max(0.0, size.width - width))
-          .toDouble();
-      final top = anchor.top
-          .clamp(0.0, math.max(0.0, size.height - height))
-          .toDouble();
-      return Rect.fromLTWH(left, top, width, height);
+      return _appGlassMenuTriggerBounds(anchor: anchor!, area: size);
     }
     // No usable anchor: collapse into a circle the size of a circular button
     // at the panel's alignment point, kept on screen.
-    final finalRect = childParentData.offset & child.size;
+    final finalRect = contentParentData.offset & content.size;
     final fractionX = (alignment.x + 1) / 2;
     final fractionY = (alignment.y + 1) / 2;
     final radius = fallbackTriggerSize / 2;
@@ -1802,13 +2182,28 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
     return Rect.fromCircle(center: Offset(centerX, centerY), radius: radius);
   }
 
+  /// Corner radius at the trigger end of the morph (0..half the short side).
+  double get _triggerRadius => _appGlassMenuTriggerRadiusFor(
+    area: size,
+    anchorRect: anchorRect,
+    fallbackTriggerSize: fallbackTriggerSize,
+    shape: triggerShape,
+  );
+
+  /// Interpolated panel corner radius for the current animation frame.
+  double get currentCornerRadius {
+    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final start = _triggerRadius;
+    return start + (AppGlassMenuMetrics.radius - start) * t;
+  }
+
   /// Visual bounds of the panel for the current animation frame, in the morph
   /// box's local coordinates.
   Rect? get currentVisualRect {
-    final child = this.child;
-    if (child == null || child.size.isEmpty) return null;
-    final childParentData = child.parentData! as BoxParentData;
-    final finalRect = childParentData.offset & child.size;
+    final content = _content;
+    if (content == null || content.size.isEmpty) return null;
+    final contentParentData = content.parentData! as BoxParentData;
+    final finalRect = contentParentData.offset & content.size;
     final trigger = _triggerRect;
     if (trigger == null) return finalRect;
     final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
@@ -1818,25 +2213,64 @@ class _RenderAppGlassMenuMorph extends RenderShiftedBox {
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null || child.size.isEmpty) return;
-    final rect = currentVisualRect!;
-    // Map the child's laid-out rectangle [0, 0, w, h] onto [rect].
-    final transform = Matrix4.identity()
-      ..translateByDouble(rect.left, rect.top, 0.0, 1.0)
-      ..scaleByDouble(
-        rect.width / child.size.width,
-        rect.height / child.size.height,
-        1.0,
-        1.0,
-      );
-    context.pushTransform(
-      needsCompositing,
-      offset,
-      transform,
-      (context, offset) => context.paintChild(child, offset),
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    // Only the rows are interactive, at their final laid-out bounds; the
+    // decorative shell follows the morph and must not create a hit area that
+    // moves while the menu is animating.
+    final content = _content;
+    if (content == null) return false;
+    final contentParentData = content.parentData! as BoxParentData;
+    return result.addWithPaintOffset(
+      offset: contentParentData.offset,
+      position: position,
+      hitTest: (result, transformed) {
+        return content.hitTest(result, position: transformed);
+      },
     );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final shell = _shell;
+    final content = _content;
+    if (shell == null || content == null || content.size.isEmpty) return;
+    final shellOffset = (shell.parentData! as BoxParentData).offset;
+    context.paintChild(shell, offset + shellOffset);
+
+    final rect = currentVisualRect!;
+    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final contentParentData = content.parentData! as BoxParentData;
+    if (t >= 1.0) {
+      // Fully open: paint the rows untouched (no clip, no transform) so the
+      // settled panel keeps its original content, shadow and blur.
+      context.paintChild(content, offset + contentParentData.offset);
+      return;
+    }
+    // Rows stay laid out at their final bounds and are mapped onto [rect]
+    // (the scaled-down panel) and clipped to its interpolated rounded shape.
+    // Without the clip the scaled rounded rectangle would read as a sharp
+    // rectangle near the trigger.
+    final radius = currentCornerRadius;
+    final clipRRect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    context.pushClipRRect(needsCompositing, offset, rect, clipRRect, (
+      context,
+      offset,
+    ) {
+      final transform = Matrix4.identity()
+        ..translateByDouble(rect.left, rect.top, 0.0, 1.0)
+        ..scaleByDouble(
+          rect.width / content.size.width,
+          rect.height / content.size.height,
+          1.0,
+          1.0,
+        );
+      context.pushTransform(
+        needsCompositing,
+        offset,
+        transform,
+        (context, offset) => context.paintChild(content, offset),
+      );
+    });
   }
 }
 
@@ -1908,4 +2342,20 @@ Rect? appGlassMenuVisualRectForTesting(BuildContext context) {
     renderObject.localToGlobal(rect.topLeft),
     renderObject.localToGlobal(rect.bottomRight),
   );
+}
+
+/// Returns the corner radius the glass menu morph is painting at the current
+/// animation frame.
+///
+/// At the trigger end this is half the trigger's shorter side for square
+/// triggers (a true circle) and interpolates to [AppGlassMenuMetrics.radius]
+/// when the panel is fully open. Returns null when the menu is not mounted.
+/// Intended for widget tests that verify the collapse shape.
+@visibleForTesting
+double? appGlassMenuCornerRadiusForTesting(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is! _RenderAppGlassMenuMorph || !renderObject.attached) {
+    return null;
+  }
+  return renderObject.currentCornerRadius;
 }

@@ -411,9 +411,16 @@ class _AppTabBarState extends State<AppTabBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      // Each Miuix pill listens to the controller itself and only rebuilds
+      // when its selected state flips. Wrapping the whole row in an
+      // AnimatedBuilder rebuilt every pill (and its glass layer) on every
+      // animation tick while switching sources.
+      return buildMiuixTabBar(context, null);
+    }
     return AnimatedBuilder(
       animation: _controller.animation ?? _controller,
-      builder: isMiuixStyle ? buildMiuixTabBar : buildTabBar,
+      builder: buildTabBar,
     );
   }
 
@@ -509,7 +516,13 @@ class _AppTabBarState extends State<AppTabBar> {
               for (var i = 0; i < widget.tabs.length; i++)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: buildMiuixTab(i),
+                  child: _MiuixGlassTabChip(
+                    key: ValueKey('miuix-tab-${widget.tabs[i].key ?? i}'),
+                    index: i,
+                    controller: _controller,
+                    tab: widget.tabs[i],
+                    onTap: () => onTabClicked(i),
+                  ),
                 ),
             ],
           ),
@@ -543,92 +556,6 @@ class _AppTabBarState extends State<AppTabBar> {
       height: _kTabHeight,
       width: double.infinity,
       child: widget.tabs.isEmpty ? const SizedBox() : child,
-    );
-  }
-
-  Widget buildMiuixTab(int i) {
-    final selected =
-        i == (_controller.animation?.value.round() ?? _controller.index);
-    final colors = AppGlassColors.of(context);
-    final tab = widget.tabs[i];
-    final foreground = selected
-        ? colors.chipSelectedForeground
-        : colors.foreground;
-
-    // Keep a real [Tab] in the tree for a text-only tab so the public widget
-    // structure (and callers looking up `Tab` widgets) stays intact, but let
-    // the chip's [DefaultTextStyle] drive its color and weight.
-    final Widget label;
-    if (tab.icon == null && tab.text != null) {
-      label = SizedBox(
-        height: 20,
-        child: Tab(key: tab.key, text: tab.text, height: 20),
-      );
-    } else if (tab.child != null) {
-      label = tab.child!;
-    } else if (tab.icon != null && tab.text == null) {
-      label = IconTheme.merge(
-        data: IconThemeData(size: 18, color: foreground),
-        child: tab.icon!,
-      );
-    } else {
-      label = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (tab.icon != null)
-            IconTheme.merge(
-              data: IconThemeData(size: 18, color: foreground),
-              child: tab.icon!,
-            ),
-          if (tab.icon != null && tab.text != null) const SizedBox(width: 6),
-          if (tab.text != null) Text(tab.text!),
-        ],
-      );
-    }
-
-    return AppGlassSurface(
-      borderRadius: BorderRadius.circular(999),
-      selected: selected,
-      tint: selected ? colors.chipSelectedBackground : null,
-      borderColor: selected ? colors.chipSelectedBorder : null,
-      blur: 16,
-      padding: EdgeInsets.zero,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => onTabClicked(i),
-          customBorder: const StadiumBorder(),
-          overlayColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.pressed)) {
-              return foreground.withValues(alpha: 0.12);
-            }
-            if (states.contains(WidgetState.hovered)) {
-              return foreground.withValues(alpha: 0.06);
-            }
-            return null;
-          }),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DefaultTextStyle(
-                    style: DefaultTextStyle.of(context).style.copyWith(
-                      color: foreground,
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      height: 1.2,
-                    ),
-                    child: label,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -724,6 +651,67 @@ class TabPageSelectorItem {
   final String searchTerms;
 }
 
+/// Opens the shared source selector panel for a tab controller.
+///
+/// A selected item is applied to [controller]; choosing manage invokes
+/// [onManage] without changing the selected tab. Returns after the panel is
+/// closed and any pending action has been dispatched.
+Future<void> showTabPageSelector(
+  BuildContext context, {
+  required TabController controller,
+  required List<TabPageSelectorItem> items,
+  VoidCallback? onManage,
+}) async {
+  if (items.isEmpty) {
+    return;
+  }
+  var selectedIndex = controller.index;
+  if (selectedIndex < 0 || selectedIndex >= items.length) {
+    selectedIndex = 0;
+  }
+  var applied = false;
+  void apply(Object? result) {
+    if (applied) return;
+    if (result is int && result >= 0 && result < controller.length) {
+      applied = true;
+      controller.animateTo(result);
+    } else if (result == _TabPageSelectorAction.manage) {
+      applied = true;
+      onManage?.call();
+    }
+  }
+
+  if (isMiuixStyle) {
+    // In Miuix the source selector is a secondary page like every other
+    // full-screen menu: push it with the shared side-push transition and
+    // predictive back instead of a fading dialog route. Apply the chosen
+    // source as soon as the row is tapped so switching does not wait for the
+    // outgoing transition before loading the new page.
+    final result = await context.to<Object?>(
+      () => _TabPageSelectorPanel(
+        items: items,
+        selectedIndex: selectedIndex,
+        canManage: onManage != null,
+        onSelect: apply,
+        popRoot: false,
+      ),
+    );
+    if (!context.mounted) return;
+    apply(result);
+  } else {
+    final result = await showPopUpWidget<Object?>(
+      context,
+      _TabPageSelectorPanel(
+        items: items,
+        selectedIndex: selectedIndex,
+        canManage: onManage != null,
+      ),
+    );
+    if (!context.mounted) return;
+    apply(result);
+  }
+}
+
 class TabPageSelectorButton extends StatelessWidget {
   const TabPageSelectorButton({
     super.key,
@@ -739,29 +727,12 @@ class TabPageSelectorButton extends StatelessWidget {
   final VoidCallback? onManage;
 
   Future<void> _openSelector(BuildContext context) async {
-    if (items.isEmpty) {
-      return;
-    }
-    var selectedIndex = controller.index;
-    if (selectedIndex < 0 || selectedIndex >= items.length) {
-      selectedIndex = 0;
-    }
-    final result = await showPopUpWidget<Object?>(
+    await showTabPageSelector(
       context,
-      _TabPageSelectorPanel(
-        items: items,
-        selectedIndex: selectedIndex,
-        canManage: onManage != null,
-      ),
+      controller: controller,
+      items: items,
+      onManage: onManage,
     );
-    if (!context.mounted) {
-      return;
-    }
-    if (result is int && result >= 0 && result < controller.length) {
-      controller.animateTo(result);
-    } else if (result == _TabPageSelectorAction.manage) {
-      onManage?.call();
-    }
   }
 
   @override
@@ -787,6 +758,162 @@ class TabPageSelectorButton extends StatelessWidget {
   }
 }
 
+/// One Miuix glass pill in [AppTabBar].
+///
+/// It subscribes to the shared controller animation and only calls [setState]
+/// when the rounded selection flips, so a source switch does not rebuild every
+/// pill on every frame. The pill intentionally skips [BackdropFilter] blur: its
+/// nearly opaque glass fill and rim carry the look while avoiding one backdrop
+/// capture per source pill on every frame.
+class _MiuixGlassTabChip extends StatefulWidget {
+  const _MiuixGlassTabChip({
+    super.key,
+    required this.index,
+    required this.controller,
+    required this.tab,
+    required this.onTap,
+  });
+
+  final int index;
+  final TabController controller;
+  final Tab tab;
+  final VoidCallback onTap;
+
+  @override
+  State<_MiuixGlassTabChip> createState() => _MiuixGlassTabChipState();
+}
+
+class _MiuixGlassTabChipState extends State<_MiuixGlassTabChip> {
+  Animation<double>? _animation;
+  late bool _selected;
+
+  bool _resolveSelected() {
+    final animation = widget.controller.animation;
+    final current = animation?.value.round() ?? widget.controller.index;
+    return widget.index == current;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = _resolveSelected();
+    _animation = widget.controller.animation;
+    _animation?.addListener(_handleAnimation);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MiuixGlassTabChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _animation?.removeListener(_handleAnimation);
+      _animation = widget.controller.animation;
+      _animation?.addListener(_handleAnimation);
+    }
+    final next = _resolveSelected();
+    if (next != _selected) {
+      _selected = next;
+    }
+  }
+
+  void _handleAnimation() {
+    final next = _resolveSelected();
+    if (next == _selected) return;
+    setState(() => _selected = next);
+  }
+
+  @override
+  void dispose() {
+    _animation?.removeListener(_handleAnimation);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selected;
+    final colors = AppGlassColors.of(context);
+    final tab = widget.tab;
+    final foreground = selected
+        ? colors.chipSelectedForeground
+        : colors.foreground;
+
+    // Keep a real [Tab] in the tree for a text-only tab so the public widget
+    // structure (and callers looking up `Tab` widgets) stays intact, but let
+    // the chip's [DefaultTextStyle] drive its color and weight.
+    final Widget label;
+    if (tab.icon == null && tab.text != null) {
+      label = SizedBox(
+        height: 20,
+        child: Tab(key: tab.key, text: tab.text, height: 20),
+      );
+    } else if (tab.child != null) {
+      label = tab.child!;
+    } else if (tab.icon != null && tab.text == null) {
+      label = IconTheme.merge(
+        data: IconThemeData(size: 18, color: foreground),
+        child: tab.icon!,
+      );
+    } else {
+      label = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tab.icon != null)
+            IconTheme.merge(
+              data: IconThemeData(size: 18, color: foreground),
+              child: tab.icon!,
+            ),
+          if (tab.icon != null && tab.text != null) const SizedBox(width: 6),
+          if (tab.text != null) Text(tab.text!),
+        ],
+      );
+    }
+
+    return AppGlassSurface(
+      borderRadius: BorderRadius.circular(999),
+      selected: selected,
+      tint: selected ? colors.chipSelectedBackground : null,
+      borderColor: selected ? colors.chipSelectedBorder : null,
+      blur: 0,
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onTap,
+          customBorder: const StadiumBorder(),
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return foreground.withValues(alpha: 0.12);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return foreground.withValues(alpha: 0.06);
+            }
+            return null;
+          }),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DefaultTextStyle(
+                    style: DefaultTextStyle.of(context).style.copyWith(
+                      color: foreground,
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.2,
+                    ),
+                    child: label,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _TabPageSelectorAction { manage }
 
 class _TabPageSelectorPanel extends StatefulWidget {
@@ -794,6 +921,8 @@ class _TabPageSelectorPanel extends StatefulWidget {
     required this.items,
     required this.selectedIndex,
     required this.canManage,
+    this.onSelect,
+    this.popRoot = true,
   });
 
   final List<TabPageSelectorItem> items;
@@ -801,6 +930,12 @@ class _TabPageSelectorPanel extends StatefulWidget {
   final int selectedIndex;
 
   final bool canManage;
+
+  final ValueChanged<Object?>? onSelect;
+
+  /// Whether the panel lives on the root navigator (legacy popup) instead of
+  /// the nearest navigator (Miuix side-push page).
+  final bool popRoot;
 
   @override
   State<_TabPageSelectorPanel> createState() => _TabPageSelectorPanelState();
@@ -855,7 +990,8 @@ class _TabPageSelectorPanelState extends State<_TabPageSelectorPanel> {
   }
 
   void closeWith(Object result) {
-    Navigator.of(context, rootNavigator: true).pop(result);
+    if (result is int) widget.onSelect?.call(result);
+    Navigator.of(context, rootNavigator: widget.popRoot).pop(result);
   }
 
   @override
@@ -880,7 +1016,10 @@ class _TabPageSelectorPanelState extends State<_TabPageSelectorPanel> {
               child: AppSearchField(
                 controller: searchController,
                 hintText: 'Search Sources'.tl,
-                autofocus: true,
+                // Let the selector panel finish opening before the keyboard
+                // animates in; autofocus made every open stutter behind a
+                // resizing IME and an animating route.
+                autofocus: false,
                 onChanged: updateQuery,
               ),
             ),

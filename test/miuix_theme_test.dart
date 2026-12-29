@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/local.dart';
@@ -446,24 +447,26 @@ void main() {
 
     final backdrop = find.byType(MiuixGradientBarBackdrop);
     expect(backdrop, findsOneWidget);
-    final filter = tester.widget<BackdropFilter>(
-      find.descendant(of: backdrop, matching: find.byType(BackdropFilter)),
-    );
+    final filters = tester
+        .widgetList<BackdropFilter>(
+          find.descendant(of: backdrop, matching: find.byType(BackdropFilter)),
+        )
+        .toList();
+    expect(filters.length, greaterThanOrEqualTo(2));
     expect(
-      filter.filter,
+      filters.first.filter,
       ui.ImageFilter.blur(
         sigmaX: MiuixGradientBarDefaults.blurSigma,
         sigmaY: MiuixGradientBarDefaults.blurSigma,
         tileMode: ui.TileMode.mirror,
       ),
     );
-    final mask = tester.widget<ShaderMask>(
+    expect(
       find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
+      findsNothing,
     );
-    expect(mask.blendMode, BlendMode.dstIn);
-    expect(MiuixGradientBarDefaults.blurMask.stops, [0, .55, 1]);
-    expect(MiuixGradientBarDefaults.blurMask.colors.first.a, 1);
-    expect(MiuixGradientBarDefaults.blurMask.colors.last.a, 0);
+    expect(MiuixGradientBarDefaults.blurHold, .55);
+    expect(MiuixGradientBarDefaults.blurFadeBands, greaterThan(1));
     final tint =
         tester
                 .widget<DecoratedBox>(
@@ -540,4 +543,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'AppPageRoute transition override keeps Miuix side push with predictive back',
+    (tester) async {
+      final previous = appdata.settings['enablePredictiveBack'];
+      appdata.settings[kSystemStyleKey] = 'miuix';
+      appdata.settings['enablePredictiveBack'] = true;
+      addTearDown(() => appdata.settings['enablePredictiveBack'] = previous);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: miuixTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      AppPageRoute<void>(
+                        pageTransitionsBuilder:
+                            const MiuixPageTransitionsBuilder(),
+                        builder: (_) => const Scaffold(
+                          body: Center(child: Text('Settings')),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final offsets = tester
+          .widgetList<FractionalTranslation>(find.byType(FractionalTranslation))
+          .map((widget) => widget.translation.dx);
+      expect(offsets.any((dx) => dx > 0 && dx < 1), isTrue);
+      expect(find.text('Settings'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 }

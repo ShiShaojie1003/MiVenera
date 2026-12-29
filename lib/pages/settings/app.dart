@@ -21,19 +21,20 @@ class _AppSettingsState extends State<AppSettings> {
   }
 
   Future<void> _openSection(String section) async {
-    await context.to(
+    await _pushSettingsRoute(
+      context,
       () => AppSettings(deviceOnly: widget.deviceOnly, section: section),
     );
     if (mounted) setState(() {});
   }
 
-  Widget _themeSample(bool dark) {
+  Widget _themeSample(bool dark, {double? height = 56}) {
     final ink = dark ? const Color(0xFFAAA5B7) : const Color(0xFFDAD6E4);
     return Container(
-      height: 56,
+      height: height,
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF24232A) : Colors.white,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: ink.withValues(alpha: 0.5)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -45,6 +46,7 @@ class _AppSettingsState extends State<AppSettings> {
               padding: const EdgeInsets.all(4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(height: 5, color: ink),
                   const SizedBox(height: 6),
@@ -60,61 +62,60 @@ class _AppSettingsState extends State<AppSettings> {
     );
   }
 
+  Widget _themeModePreview(String mode) {
+    final light = _themeSample(false, height: null);
+    final dark = _themeSample(true, height: null);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: mode == 'dark'
+            ? const Color(0xFF0D0E10)
+            : const Color(0xFFF4F5F8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(7),
+        child: mode == 'system'
+            ? Row(
+                children: [
+                  Expanded(child: light),
+                  const SizedBox(width: 5),
+                  Expanded(child: dark),
+                ],
+              )
+            : (mode == 'dark' ? dark : light),
+      ),
+    );
+  }
+
   Widget _themeModes() {
-    final colors = context.colorScheme;
-    const modes = {'system': 'System', 'light': 'Light', 'dark': 'Dark'};
+    const modes = <({String key, String label, IconData icon})>[
+      (
+        key: 'system',
+        label: 'System',
+        icon: Icons.brightness_auto_rounded,
+      ),
+      (key: 'light', label: 'Light', icon: Icons.light_mode_rounded),
+      (key: 'dark', label: 'Dark', icon: Icons.dark_mode_rounded),
+    ];
+    final selectedMode = appdata.settings['theme_mode'];
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final mode in modes.entries) ...[
-            if (mode.key != modes.keys.first) const SizedBox(width: 10),
+          for (final mode in modes) ...[
+            if (mode != modes.first) const SizedBox(width: 10),
             Expanded(
-              child: Semantics(
-                selected: appdata.settings['theme_mode'] == mode.key,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.all(10),
-                    foregroundColor: colors.onSurface,
-                    backgroundColor: appdata.settings['theme_mode'] == mode.key
-                        ? colors.primaryContainer.withValues(alpha: 0.4)
-                        : colors.surfaceContainerLow,
-                    side: BorderSide(
-                      color: appdata.settings['theme_mode'] == mode.key
-                          ? colors.primary
-                          : colors.outlineVariant,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () {
-                    setState(() => appdata.settings['theme_mode'] = mode.key);
-                    appdata.saveData();
-                    App.forceRebuild();
-                  },
-                  child: Column(
-                    children: [
-                      ExcludeSemantics(
-                        child: mode.key == 'system'
-                            ? Row(
-                                children: [
-                                  Expanded(child: _themeSample(false)),
-                                  const SizedBox(width: 2),
-                                  Expanded(child: _themeSample(true)),
-                                ],
-                              )
-                            : _themeSample(mode.key == 'dark'),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        mode.value.tl,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
+              child: _AppearanceOptionCard(
+                key: ValueKey('theme-mode-${mode.key}'),
+                selected: selectedMode == mode.key,
+                label: mode.label.tl,
+                icon: mode.icon,
+                preview: _themeModePreview(mode.key),
+                onTap: () {
+                  if (selectedMode == mode.key) return;
+                  setState(() => appdata.settings['theme_mode'] = mode.key);
+                  appdata.saveData();
+                  App.forceRebuild();
+                },
               ),
             ),
           ],
@@ -139,80 +140,23 @@ class _AppSettingsState extends State<AppSettings> {
   }
 
   Widget _buildSystemStyleCard(AppSystemStyle style) {
-    final colors = context.colorScheme;
     final selected = currentSystemStyle == style;
-    return Semantics(
+    return _AppearanceOptionCard(
+      key: ValueKey('system-style-${style.value}'),
       selected: selected,
       label: style.label.tl,
-      child: OutlinedButton(
-        key: ValueKey('system-style-${style.value}'),
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.all(10),
-          minimumSize: const Size(0, 0),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          foregroundColor: colors.onSurface,
-          backgroundColor: selected
-              ? colors.primaryContainer.withValues(alpha: 0.4)
-              : colors.surfaceContainerLow,
-          side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
-            width: selected ? 1.6 : 1,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        onPressed: () {
-          if (selected) return;
-          setState(() => appdata.settings[kSystemStyleKey] = style.value);
-          appdata.saveData();
-          App.forceRebuild();
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(
-              child: SizedBox(
-                width: double.infinity,
-                height: 88,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: style == AppSystemStyle.miuix
-                      ? const _MiuixStylePreview()
-                      : const _MaterialDesignPreview(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      style.label.tl,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                if (selected) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 14,
-                    color: colors.primary,
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
+      icon: style == AppSystemStyle.miuix
+          ? Icons.auto_awesome_rounded
+          : Icons.layers_outlined,
+      preview: style == AppSystemStyle.miuix
+          ? const _MiuixStylePreview()
+          : const _MaterialDesignPreview(),
+      onTap: () {
+        if (selected) return;
+        setState(() => appdata.settings[kSystemStyleKey] = style.value);
+        appdata.saveData();
+        App.forceRebuild();
+      },
     );
   }
 
@@ -275,8 +219,7 @@ class _AppSettingsState extends State<AppSettings> {
               _SettingsSection(
                 title: 'Layout and navigation',
                 common: true,
-                subtitle:
-                    'Home sections, image tabs, app icon and page transitions',
+                subtitle: 'Home sections, image tabs and page transitions',
                 icon: Icons.dashboard_customize_outlined,
                 children: [
                   if (App.isAndroid)
@@ -294,7 +237,10 @@ class _AppSettingsState extends State<AppSettings> {
                     leading: const Icon(Icons.dashboard_customize_outlined),
                     trailing: const Icon(Icons.arrow_right),
                     onTap: () {
-                      context.to(() => const HomeLayoutSettings());
+                      _pushSettingsRoute(
+                        context,
+                        () => const HomeLayoutSettings(),
+                      );
                     },
                   ),
                   ListTile(
@@ -305,23 +251,12 @@ class _AppSettingsState extends State<AppSettings> {
                     leading: const Icon(Icons.tab_outlined),
                     trailing: const Icon(Icons.arrow_right),
                     onTap: () {
-                      context.to(() => const ImageFavoritesTabsSettings());
+                      _pushSettingsRoute(
+                        context,
+                        () => const ImageFavoritesTabsSettings(),
+                      );
                     },
                   ),
-                  if (LauncherIconService.isSupported)
-                    ListTile(
-                      title: Text("App Icon".tl),
-                      subtitle: Text(
-                        LauncherIconService.isWindowIconOnly
-                            ? "Choose the window and taskbar icon".tl
-                            : "Choose the home screen icon".tl,
-                      ),
-                      leading: const Icon(Icons.apps_outlined),
-                      trailing: const Icon(Icons.arrow_right),
-                      onTap: () {
-                        context.to(() => const LauncherIconSettings());
-                      },
-                    ),
                 ],
               ),
             ],
@@ -1943,11 +1878,135 @@ class _PreviewTile extends StatelessWidget {
   }
 }
 
+/// Shared selectable card used by the system-style and theme-mode pickers.
+///
+/// The preview, leading icon, label and selection mark each have their own
+/// layout slot, so none of them can cover another when the text scales up or
+/// the card narrows on small phones.
+class _AppearanceOptionCard extends StatelessWidget {
+  const _AppearanceOptionCard({
+    super.key,
+    required this.selected,
+    required this.label,
+    required this.icon,
+    required this.preview,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final String label;
+  final IconData icon;
+  final Widget preview;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected
+            ? colors.primaryContainer.withValues(alpha: 0.38)
+            : colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox(
+                    height: 88,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: preview,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 15,
+                      color: selected
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (selected) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 15,
+                        color: colors.primary,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MiuixStylePreview extends StatelessWidget {
   const _MiuixStylePreview();
 
   @override
   Widget build(BuildContext context) {
+    Widget navIcon(IconData icon, {bool selected = false}) {
+      return Expanded(
+        child: Center(
+          child: Container(
+            width: 26,
+            height: 16,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFFD6E4FF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              size: 10,
+              color: selected
+                  ? const Color(0xFF2E63D9)
+                  : const Color(0xFF77808F),
+            ),
+          ),
+        ),
+      );
+    }
+
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -1956,72 +2015,64 @@ class _MiuixStylePreview extends StatelessWidget {
           colors: [Color(0xFFE7F0FF), Color(0xFFF3EDFF), Color(0xFFFCFCFF)],
         ),
       ),
-      child: Stack(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(7, 7, 7, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Padding(
+        padding: const EdgeInsets.all(7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1B1D22),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: const Color(0xD9FFFFFF),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 0.6),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x142B3E64),
-                            blurRadius: 4,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Container(
+                  width: 34,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B1D22),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Expanded(
-                  child: Row(
-                    children: const [
-                      Expanded(
-                        child: _MiuixPreviewTile(
-                          top: Color(0xFFFDFDFF),
-                          bottom: Color(0xFFEFF4FF),
-                          tint: Color(0xFFB7CBF5),
-                        ),
-                      ),
-                      SizedBox(width: 5),
-                      Expanded(
-                        child: _MiuixPreviewTile(
-                          top: Color(0xFFFDFBFF),
-                          bottom: Color(0xFFF3EDFF),
-                          tint: Color(0xFFD4C2F4),
-                        ),
+                const Spacer(),
+                Container(
+                  width: 13,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: const Color(0xD9FFFFFF),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 0.7),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x142B3E64),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-          Positioned(
-            left: 9,
-            right: 9,
-            bottom: 5,
-            child: Container(
+            const SizedBox(height: 6),
+            Expanded(
+              child: Row(
+                children: const [
+                  Expanded(
+                    child: _MiuixPreviewTile(
+                      top: Color(0xFFFDFDFF),
+                      bottom: Color(0xFFEFF4FF),
+                      tint: Color(0xFFB7CBF5),
+                    ),
+                  ),
+                  SizedBox(width: 5),
+                  Expanded(
+                    child: _MiuixPreviewTile(
+                      top: Color(0xFFFDFBFF),
+                      bottom: Color(0xFFF3EDFF),
+                      tint: Color(0xFFD4C2F4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
               height: 21,
               padding: const EdgeInsets.symmetric(horizontal: 3),
               decoration: BoxDecoration(
@@ -2039,47 +2090,15 @@ class _MiuixStylePreview extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Container(
-                      height: 15,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD6E4FF),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.home_rounded,
-                        size: 9,
-                        color: Color(0xFF2E63D9),
-                      ),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Icon(
-                      Icons.explore_outlined,
-                      size: 9,
-                      color: Color(0xFF77808F),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Icon(
-                      Icons.favorite_border,
-                      size: 9,
-                      color: Color(0xFF77808F),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Icon(
-                      Icons.person_outline,
-                      size: 9,
-                      color: Color(0xFF77808F),
-                    ),
-                  ),
+                  navIcon(Icons.home_rounded, selected: true),
+                  navIcon(Icons.explore_outlined),
+                  navIcon(Icons.favorite_border),
+                  navIcon(Icons.person_outline),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

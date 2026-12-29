@@ -50,12 +50,23 @@ class _MainPageState extends State<MainPage> {
     };
   }
 
-  void to(Widget Function() widget, {bool preventDuplicate = false}) async {
+  void to(
+    Widget Function() widget, {
+    bool preventDuplicate = false,
+    PageTransitionsBuilder? transition,
+    Duration? transitionDuration,
+    Duration? reverseTransitionDuration,
+  }) async {
     if (preventDuplicate) {
       var page = widget();
       if ("/${page.runtimeType}" == _observer.routes.last.toString()) return;
     }
-    _navigatorKey!.currentContext!.to(widget);
+    _navigatorKey!.currentContext!.to(
+      widget,
+      transition: transition,
+      transitionDuration: transitionDuration,
+      reverseTransitionDuration: reverseTransitionDuration,
+    );
   }
 
   void back() {
@@ -136,14 +147,12 @@ class _MainPageState extends State<MainPage> {
           index = i;
         });
       },
-      // Extra height of the shared gradient-blur band below the title row:
-      // home's search entry and edit/sync controls now live in the glass
-      // toolbar, favorites reserves its filter chips, and the browse tabs
-      // their capsule tab selector.
+      // Pages with a floating 48dp pill row (Favorites, Explore, Categories)
+      // reserve that row below the title. The shared gradient band ends at
+      // the pill top so its blur/tint can never cover the interactive chips.
       miuixHeaderExtent: (page) => switch (page) {
         0 => 0,
-        1 => 56,
-        _ => 52,
+        _ => 48,
       },
       paneActions: [
         if (index != 0 || isMiuixStyle)
@@ -216,8 +225,18 @@ class _MainPageState extends State<MainPage> {
           icon: Icons.settings,
           label: "Settings".tl,
           miuixOverflow: true,
+          miuixInstantDismiss: true,
           onTap: () {
-            to(() => const SettingsPage(), preventDuplicate: true);
+            to(
+              () => const SettingsPage(),
+              preventDuplicate: true,
+              transitionDuration: isMiuixStyle
+                  ? const Duration(milliseconds: 680)
+                  : null,
+              reverseTransitionDuration: isMiuixStyle
+                  ? const Duration(milliseconds: 420)
+                  : null,
+            );
           },
         ),
       ],

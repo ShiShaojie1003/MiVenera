@@ -19,23 +19,48 @@ abstract final class MiuixGradientBarDefaults {
   /// Surface tint alpha at the top of the band.
   static const double tintAlpha = 0.73;
 
-  /// Blur mask: full strength until 55 % of the band, then fading out so the
-  /// blurred and tinted areas end together instead of at a hard edge.
-  static const LinearGradient blurMask = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    stops: [0, .55, 1],
-    colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-  );
+  /// Fraction of the band that keeps the full blur strength. The rest fades
+  /// progressively to sharp.
+  static const double blurHold = 0.55;
+
+  /// Number of clipped blur bands used by the fallback when custom shader
+  /// image filters are unavailable (Skia/web). Impeller uses a smooth
+  /// variable-radius Gaussian shader instead, so no bands are visible there.
+  static const int blurFadeBands = 12;
+}
+
+/// Lazily loads the progressive blur shader once for the process.
+abstract final class _ProgressiveBlurProgram {
+  static Future<ui.FragmentProgram?>? _future;
+  static ui.FragmentProgram? _cached;
+
+  static ui.FragmentProgram? get cached => _cached;
+
+  static Future<ui.FragmentProgram?> load() {
+    return _future ??= _load();
+  }
+
+  static Future<ui.FragmentProgram?> _load() async {
+    if (!ui.ImageFilter.isShaderFilterSupported) return null;
+    try {
+      final program = await ui.FragmentProgram.fromAsset(
+        'shaders/progressive_blur.frag',
+      );
+      _cached = program;
+      return program;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 /// The blurred, tinted band painted behind a [MiuixGradientTopBar].
 ///
 /// It fills its parent's bounds (the whole band, from the top of the pane down
 /// to [MiuixGradientBarDefaults.overhang] below the bar row). The backdrop is
-/// blurred under a vertical `dstIn` mask so the blur strength fades to zero
-/// toward the bottom, and the surface tint is painted above it with a matching
-/// fade.
+/// blurred at full strength through the foreground and then by progressively
+/// smaller blur bands in the fade tail, ending completely sharp, while the
+/// surface tint is painted above it with a matching fade.
 ///
 /// Place it outside the page's backdrop-capture layer so the band samples the
 /// page underneath and the floating glass capsule never samples the band.
@@ -61,38 +86,266 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
   static const _tintStopRatios = <double>[0, .45, .58, .72, .86, 1];
   static const _tintAlphaFactors = <double>[1, 1, .806, .548, .29, 0];
 
+  /// Warms the progressive blur shader once at startup so the first header
+  /// frame does not use the banded fallback.
+  static Future<void> preload() async {
+    await _ProgressiveBlurProgram.load();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tint = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: _tintStopRatios,
+          colors: [
+            for (final factor in _tintAlphaFactors)
+              color.withValues(alpha: tintAlpha * factor),
+          ],
+        ),
+      ),
+    );
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: MiuixGradientBarDefaults.blurMask.createShader,
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: blurSigma,
-                sigmaY: blurSigma,
-                tileMode: ui.TileMode.mirror,
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: _tintStopRatios,
-                colors: [
-                  for (final factor in _tintAlphaFactors)
-                    color.withValues(alpha: tintAlpha * factor),
-                ],
-              ),
-            ),
+          _MiuixProgressiveBlurLayer(
+            blurSigma: blurSigma,
+            hold: MiuixGradientBarDefaults.blurHold,
+            tint: tint,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One blurred backdrop. On Impeller this runs a smooth variable-radius
+/// Gaussian through two separable shader passes; elsewhere it falls back to
+/// clipped bands.
+class _MiuixProgressiveBlurLayer extends StatefulWidget {
+  const _MiuixProgressiveBlurLayer({
+    required this.blurSigma,
+    required this.hold,
+    required this.tint,
+  });
+
+  final double blurSigma;
+  final double hold;
+  final Widget tint;
+
+  @override
+  State<_MiuixProgressiveBlurLayer> createState() =>
+      _MiuixProgressiveBlurLayerState();
+}
+
+class _MiuixProgressiveBlurLayerState
+    extends State<_MiuixProgressiveBlurLayer> {
+  ui.FragmentProgram? _program;
+  ui.FragmentShader? _horizontal;
+  ui.FragmentShader? _vertical;
+  bool _loadStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadStarted || !ui.ImageFilter.isShaderFilterSupported) return;
+    _loadStarted = true;
+    final cached = _ProgressiveBlurProgram.cached;
+    if (cached != null) {
+      _program = cached;
+      _horizontal = cached.fragmentShader();
+      _vertical = cached.fragmentShader();
+      return;
+    }
+    _ProgressiveBlurProgram.load().then((program) {
+      if (!mounted || program == null) return;
+      setState(() {
+        _program = program;
+        _horizontal = program.fragmentShader();
+        _vertical = program.fragmentShader();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _horizontal?.dispose();
+    _vertical?.dispose();
+    super.dispose();
+  }
+
+  void _configure(
+    ui.FragmentShader shader, {
+    required double dx,
+    required double dy,
+    required double sigma,
+    required Size view,
+    required double regionHeight,
+    required double hold,
+  }) {
+    // Floats 0 and 1 (uSize) are written by the engine.
+    shader
+      ..setFloat(2, dx)
+      ..setFloat(3, dy)
+      ..setFloat(4, sigma)
+      ..setFloat(5, view.width)
+      ..setFloat(6, view.height)
+      ..setFloat(7, 0.0)
+      ..setFloat(8, 0.0)
+      ..setFloat(9, 1.0)
+      ..setFloat(10, regionHeight)
+      ..setFloat(11, hold);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = _horizontal;
+    final vertical = _vertical;
+    if (_program == null || horizontal == null || vertical == null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _MiuixProgressiveBlurBand(
+            blurSigma: widget.blurSigma,
+            hold: widget.hold,
+            bands: MiuixGradientBarDefaults.blurFadeBands,
+          ),
+          widget.tint,
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final view = MediaQuery.sizeOf(context);
+        final height = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : view.height;
+        final regionHeight = view.height <= 0
+            ? 1.0
+            : (height / view.height).clamp(0.0, 1.0).toDouble();
+        final sigma = widget.blurSigma;
+        _configure(
+          horizontal,
+          dx: 1.0,
+          dy: 0.0,
+          sigma: sigma,
+          view: view,
+          regionHeight: regionHeight,
+          hold: widget.hold,
+        );
+        _configure(
+          vertical,
+          dx: 0.0,
+          dy: 1.0,
+          sigma: sigma,
+          view: view,
+          regionHeight: regionHeight,
+          hold: widget.hold,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            BackdropFilter(
+              filter: ui.ImageFilter.shader(horizontal),
+              child: const SizedBox.expand(),
+            ),
+            BackdropFilter(
+              filter: ui.ImageFilter.shader(vertical),
+              child: const SizedBox.expand(),
+            ),
+            IgnorePointer(child: widget.tint),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Progressive backdrop blur built from disjoint clipped blur bands.
+///
+/// The first [hold] fraction of the height keeps [blurSigma]. The remaining
+/// fade tail is split into [bands] strips whose sigma falls linearly to zero.
+/// Each strip filters the original backdrop independently; because the strips
+/// are disjoint, no strip blurs the output of another, and the small sigma step
+/// between neighbouring strips is imperceptible while avoiding the broken
+/// `ShaderMask` + `BackdropFilter` composition on Impeller.
+class _MiuixProgressiveBlurBand extends StatelessWidget {
+  const _MiuixProgressiveBlurBand({
+    required this.blurSigma,
+    required this.hold,
+    required this.bands,
+  });
+
+  final double blurSigma;
+  final double hold;
+  final int bands;
+
+  @override
+  Widget build(BuildContext context) {
+    if (blurSigma <= 0) return const SizedBox.expand();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        if (!height.isFinite || height <= 0) {
+          return const SizedBox.shrink();
+        }
+        final fullHeight = height * hold.clamp(0.0, 1.0);
+        final fadeHeight = height - fullHeight;
+        final children = <Widget>[];
+        if (fullHeight > 0.01) {
+          children.add(
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: fullHeight,
+              child: _BandBlur(sigma: blurSigma),
+            ),
+          );
+        }
+        if (fadeHeight > 0.01 && bands > 0) {
+          final stripHeight = fadeHeight / bands;
+          for (var i = 0; i < bands; i++) {
+            // Sample the middle of the strip so the step between the full
+            // blur above and the first fade strip is symmetric.
+            final t = (i + 0.5) / bands;
+            final sigma = blurSigma * (1 - t);
+            if (sigma < 0.25) continue;
+            children.add(
+              Positioned(
+                top: fullHeight + stripHeight * i,
+                left: 0,
+                right: 0,
+                height: stripHeight,
+                child: _BandBlur(sigma: sigma),
+              ),
+            );
+          }
+        }
+        return Stack(fit: StackFit.expand, children: children);
+      },
+    );
+  }
+}
+
+class _BandBlur extends StatelessWidget {
+  const _BandBlur({required this.sigma});
+
+  final double sigma;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: ui.TileMode.mirror,
+        ),
+        child: const SizedBox.expand(),
       ),
     );
   }
@@ -116,6 +369,7 @@ class MiuixGradientTopBar extends StatelessWidget {
     required this.child,
     this.extent = MiuixGradientBarDefaults.barHeight,
     this.childHeight = MiuixGradientBarDefaults.barHeight,
+    this.overhang = MiuixGradientBarDefaults.overhang,
   });
 
   /// Surface colour token painted into the band.
@@ -141,10 +395,15 @@ class MiuixGradientTopBar extends StatelessWidget {
   /// title band here.
   final double childHeight;
 
+  /// Extra blur/tint height after [extent]. Zero makes the band stop cleanly
+  /// at the foreground edge (used above floating filter pills so the overlay
+  /// never covers them).
+  final double overhang;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: topInset + extent + MiuixGradientBarDefaults.overhang,
+      height: topInset + extent + overhang,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,

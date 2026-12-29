@@ -49,7 +49,7 @@ class _AboutSettingsState extends State<AboutSettings> {
   }
 
   Future<void> _openSection(String section) async {
-    await context.to(() => AboutSettings(section: section));
+    await _pushSettingsRoute(context, () => AboutSettings(section: section));
     if (mounted) setState(() {});
   }
 
@@ -63,43 +63,46 @@ class _AboutSettingsState extends State<AboutSettings> {
       description: 'Version information, help and troubleshooting',
       section: section,
       onOpenSection: _openSection,
-      intro: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image(
-              width: 64,
-              height: 64,
-              image: AssetImage(LauncherIconService.current.inAppLogoAsset),
-              filterQuality: FilterQuality.medium,
+      intro: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image(
+                width: 64,
+                height: 64,
+                image: AssetImage(LauncherIconService.current.inAppLogoAsset),
+                filterQuality: FilterQuality.medium,
+              ),
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'VeneraMi · ${App.version}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'VeneraMi · ${App.version}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  "VeneraMi is a free and open-source, multi-platform comic reader forked from Venera and maintained with enhancements over the original."
-                      .tl,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 6),
+                  Text(
+                    "VeneraMi is a free and open-source, multi-platform comic reader forked from Venera and maintained with enhancements over the original."
+                        .tl,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       sections: [
         _SettingsSection(

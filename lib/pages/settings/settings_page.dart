@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:uuid/uuid.dart';
 import 'package:venera/components/app_slider_theme.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/components/app_update_dialog.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -85,7 +86,6 @@ part 'translation_languages_settings.dart';
 part 'explore_settings.dart';
 part 'setting_components.dart';
 part 'appearance_customization.dart';
-part 'launcher_icon_settings.dart';
 part 'keyboard_shortcuts_settings.dart';
 part 'home_layout.dart';
 part 'local_favorites.dart';
@@ -305,65 +305,113 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 
   Widget buildLeft() {
+    if (isMiuixStyle && !enableTwoViews) {
+      final media = MediaQuery.of(context);
+      final topInset = media.padding.top;
+      const headerExtent = 52.0 + 64.0;
+      final header = Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  left: 4,
+                  child: IconButton(
+                    tooltip: 'Back'.tl,
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                    iconSize: 20,
+                    onPressed: context.pop,
+                  ),
+                ),
+                Text(
+                  'Settings'.tl,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 64,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: buildSearchField(),
+            ),
+          ),
+        ],
+      );
+      final body = _searchQuery.trim().isNotEmpty
+          ? _buildSettingsSearchResults(
+              context,
+              _searchQuery,
+              _openSettingsResult,
+              topPadding: topInset + headerExtent + 6,
+            )
+          : buildCategories(topPadding: topInset + headerExtent + 8);
+      return Material(
+        color: colors.surface,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: body,
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: MiuixGradientTopBar(
+                color: colors.surface,
+                topInset: topInset,
+                extent: headerExtent,
+                childHeight: headerExtent,
+                child: header,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final content = SafeArea(
       bottom: false,
       child: Column(
         children: [
-          if (isMiuixStyle && !enableTwoViews)
-            SizedBox(
-              height: 52,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned(
-                    left: 4,
-                    child: IconButton(
-                      tooltip: 'Back'.tl,
-                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                      iconSize: 20,
-                      onPressed: context.pop,
-                    ),
-                  ),
-                  Text(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              8,
+              enableTwoViews ? 8 : 0,
+              16,
+              enableTwoViews ? 8 : 0,
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back'.tl,
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: context.pop,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
                     'Settings'.tl,
                     style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: colors.onSurface,
-                      letterSpacing: 0.2,
+                      fontSize: enableTwoViews ? 22 : 24,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-              ),
-            )
-          else
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                8,
-                enableTwoViews ? 8 : 0,
-                16,
-                enableTwoViews ? 8 : 0,
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Back'.tl,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: context.pop,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Settings'.tl,
-                      style: TextStyle(
-                        fontSize: enableTwoViews ? 22 : 24,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
           buildSearchField(),
           Expanded(
             child: !enableTwoViews && _searchQuery.trim().isNotEmpty
@@ -386,9 +434,9 @@ class _SettingsPageState extends State<SettingsPage> {
     return Material(color: colors.surface, child: content);
   }
 
-  Widget buildCategories() {
+  Widget buildCategories({double? topPadding}) {
     if (isMiuixStyle && !enableTwoViews) {
-      return _buildMiuixCategories();
+      return _buildMiuixCategories(topPadding: topPadding ?? 10);
     }
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -450,10 +498,10 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Each cluster sits on the flat canvas as one continuous rounded card with
   /// no dividers. Rows keep both title and supporting description, and the
   /// whole list remains a single scroll view for small screens and large text.
-  Widget _buildMiuixCategories() {
+  Widget _buildMiuixCategories({double topPadding = 10}) {
     final cardColor = colors.surfaceContainerLow;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 36),
       children: [
         for (
           var clusterIndex = 0;
@@ -615,7 +663,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _destinationVersion++;
       });
     } else {
-      context.to(() => _SettingsDetailPage(pageIndex: id));
+      _pushSettingsRoute(context, () => _SettingsDetailPage(pageIndex: id));
     }
   }
 
@@ -630,7 +678,8 @@ class _SettingsPageState extends State<SettingsPage> {
       });
     } else {
       _searchFocus.unfocus();
-      context.to(
+      _pushSettingsRoute(
+        context,
         () => _SettingsDetailPage(
           pageIndex: entry.category,
           focusTitle: entry.targetTitle,

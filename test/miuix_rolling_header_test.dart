@@ -150,6 +150,24 @@ Future<void> _tapTab(WidgetTester tester, IconData icon) async {
   await tester.pumpAndSettle();
 }
 
+/// The floating bottom capsule auto-hides while the page scrolls down.
+/// Pulling the list down a little brings it back without changing a compact
+/// header: the list keeps well over one collapse distance of offset.
+///
+/// Uses explicit gesture steps because [BouncingScrollPhysics] eases into a
+/// new drag (`dragStartDistanceMotionThreshold`): the first update after the
+/// touch slop only moves the list by 3.5 / 3 px, so a plain two-step
+/// `tester.drag` would not reveal the bar on pages that use bouncing physics.
+Future<void> _revealBottomBar(WidgetTester tester, Finder scroll) async {
+  final gesture = await tester.startGesture(tester.getCenter(scroll));
+  await gesture.moveBy(const Offset(0, 20)); // touch slop: starts the drag
+  await gesture.moveBy(const Offset(0, 12)); // first update: eased-in scroll
+  await gesture.moveBy(const Offset(0, 20)); // next updates: full deltas
+  await gesture.up();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 240));
+}
+
 /// A lightweight page that mimics a real tab: its own scroll view inside the
 /// rolling-header listener, with a pointer counter to detect phantom hits from
 /// offstage pages.
@@ -416,6 +434,7 @@ void main() {
         final homeScroll = find.byKey(const ValueKey('probe-scroll-0'));
         await tester.drag(homeScroll, const Offset(0, -120));
         await tester.pumpAndSettle();
+        await _revealBottomBar(tester, homeScroll);
         final homePixels = _scrollableOf(tester, homeScroll).position.pixels;
         expect(homePixels, greaterThanOrEqualTo(_collapseDistance));
         _expectCollapsedTitle(tester, 'Home');
@@ -451,6 +470,10 @@ void main() {
 
         // Returning to Home keeps its scroll offset and compact title, with
         // no intermediate rewind towards the expanded state.
+        await _revealBottomBar(
+          tester,
+          find.byKey(const ValueKey('probe-scroll-1')),
+        );
         await tester.tap(find.byIcon(Icons.home_outlined).hitTestable());
         await tester.pump();
         for (var i = 0; i < 4; i++) {
@@ -510,6 +533,12 @@ void main() {
             lessThanOrEqualTo(search.left - _buttonGap + 0.01),
             reason: '${_labels[tab]} collapsed title stays inside the buttons',
           );
+          // Bring the auto-hidden bottom bar back before switching tabs.
+          await _revealBottomBar(
+            tester,
+            find.byKey(ValueKey('probe-scroll-$tab')),
+          );
+          _expectCollapsedTitle(tester, _labels[tab]);
         }
       },
     );
@@ -630,7 +659,11 @@ void main() {
         // Leave Home collapsed for the tab-switch persistence check below.
         await tester.drag(homeScroll, const Offset(0, -110));
         await tester.pumpAndSettle();
+        // Reveal the auto-hidden bottom bar; Home stays compact and keeps
+        // the rest of its scroll offset.
+        await _revealBottomBar(tester, homeScroll);
         final collapsedPixels = homePosition.pixels;
+        expect(collapsedPixels, greaterThanOrEqualTo(_collapseDistance));
         _expectCollapsedTitle(tester, 'Home');
 
         // ---- Favorites: expanded header; filter chips and single More.
@@ -643,6 +676,13 @@ void main() {
         _expectExpandedTitle(tester, 'Favorites');
         final allChip = find.byKey(const ValueKey('miuix_favorites_chip_all'));
         expect(allChip, findsOneWidget);
+        // The gradient band ends exactly above the pill row; its progressive
+        // blur fades to zero there so it never covers or tints the pills.
+        expect(
+          tester.widget<MiuixGradientTopBar>(_topBar()).extent,
+          closeTo(_barHeight + _titleExtent, 0.01),
+        );
+        expect(tester.getRect(_topBar()).bottom, closeTo(112, 0.01));
         expect(
           tester.getRect(allChip).top,
           greaterThanOrEqualTo(_barHeight + _titleExtent - 0.01),
@@ -873,11 +913,12 @@ void _registerVisibilityTests() {
     final handles = await _pumpCaptureProbe(tester, extraExtent: extra);
     double bandHeight() =>
         tester.getSize(find.byType(MiuixGradientTopBar)).height;
-    double expected(double t) =>
-        _barHeight +
-        _titleExtent * (1 - t) +
-        extra +
-        MiuixGradientBarDefaults.overhang;
+    double expected(double t) {
+      // Pages with a floating pill row (extra > 0) stop the band exactly at
+      // the foreground edge; Home keeps its fade overhang.
+      final overhang = extra > 0 ? 0.0 : MiuixGradientBarDefaults.overhang;
+      return _barHeight + _titleExtent * (1 - t) + overhang;
+    }
 
     expect(bandHeight(), closeTo(expected(0), 0.01));
     // Expanded title ink sits in the title band.

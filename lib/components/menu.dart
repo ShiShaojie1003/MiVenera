@@ -7,6 +7,8 @@ Future<void> showMenuX(
   String? title,
   String? subtitle,
   Widget? leading,
+  Rect? anchorRect,
+  bool adaptivePlacement = false,
 }) async {
   // Keep each action in place while allowing page-specific callbacks to win.
   final actions = <MenuAction, MenuEntry>{};
@@ -26,17 +28,27 @@ Future<void> showMenuX(
     // The Miuix style replaces the tall phone bottom sheet with a compact
     // glass panel anchored at the trigger. It keeps the same entries, header
     // and callbacks while covering far less of the screen.
+    //
+    // When the caller knows the trigger's bounds (for example a comic tile's
+    // "more" button), the panel is anchored to that button and may open
+    // adaptively above/below it. Without an anchor the legacy fixed location
+    // placement is preserved.
+    final anchored = anchorRect != null;
     await showAppGlassActionMenu(
       context: context,
       entries: resolved,
       title: title,
       subtitle: subtitle,
       leading: leading,
-      alignment: Alignment.topLeft,
-      anchorOffset: Offset(
-        location.dx - AppGlassMenuMetrics.inset,
-        location.dy - AppGlassMenuMetrics.inset,
-      ),
+      alignment: anchored ? Alignment.topRight : Alignment.topLeft,
+      anchorRect: anchorRect,
+      adaptivePlacement: anchored && adaptivePlacement,
+      anchorOffset: anchored
+          ? Offset.zero
+          : Offset(
+              location.dx - AppGlassMenuMetrics.inset,
+              location.dy - AppGlassMenuMetrics.inset,
+            ),
     );
     return;
   }

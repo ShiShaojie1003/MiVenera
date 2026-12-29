@@ -592,22 +592,18 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                               icon: const Icon(Icons.code),
                               label: Text("Edit translation script".tl),
                               onPressed: () async {
-                                final script = await Navigator.of(context)
-                                    .push<String>(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            _TranslationScriptEditor(
-                                              provider: LlmProvider(
-                                                id: widget.existing?.id ?? '',
-                                                name: _name.text,
-                                                url: _url.text.trim(),
-                                                key: _key.text.trim(),
-                                                model: _model,
-                                                kind: LlmProviderKind
-                                                    .customScript,
-                                                script: _script,
-                                              ),
-                                            ),
+                                final script = await context
+                                    .to<String>(
+                                      () => _TranslationScriptEditor(
+                                        provider: LlmProvider(
+                                          id: widget.existing?.id ?? '',
+                                          name: _name.text,
+                                          url: _url.text.trim(),
+                                          key: _key.text.trim(),
+                                          model: _model,
+                                          kind: LlmProviderKind.customScript,
+                                          script: _script,
+                                        ),
                                       ),
                                     );
                                 if (script != null && mounted) {

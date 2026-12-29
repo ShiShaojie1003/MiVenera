@@ -84,7 +84,9 @@ void _warmCollectionCover(String collectionId) {
 
 /// Picks the loader for a comic's cover. Exposed for tests.
 ImageProvider? findImageProvider(Comic comic) {
-  final custom = ComicCoverStore.fileFor(ComicCoverStore.reference(comic.sourceKey, comic.id));
+  final custom = ComicCoverStore.fileFor(
+    ComicCoverStore.reference(comic.sourceKey, comic.id),
+  );
   if (custom != null) return CachedImageProvider('file://${custom.path}');
   ImageProvider image;
   // A collection's cover is resolved from the store, not from the passed-in
@@ -270,7 +272,12 @@ class ComicTile extends StatelessWidget {
     showMenu(details.globalPosition, context);
   }
 
-  void showMenu(Offset location, BuildContext context) {
+  void showMenu(
+    Offset location,
+    BuildContext context, {
+    Rect? anchorRect,
+    bool adaptivePlacement = false,
+  }) {
     if (!enableContextMenu) return;
     final type = ComicType.fromKey(comic.sourceKey);
     final source = ComicSource.find(comic.sourceKey);
@@ -449,6 +456,8 @@ class ComicTile extends StatelessWidget {
           child: buildImage(context),
         ),
       ),
+      anchorRect: anchorRect,
+      adaptivePlacement: adaptivePlacement,
     );
   }
 
@@ -540,13 +549,49 @@ class ComicTile extends StatelessWidget {
   }
 
   Widget _menuButton(BuildContext context) {
-    return IconButton(
-      tooltip: 'Actions'.tl,
-      icon: const Icon(Icons.more_horiz),
-      iconSize: 20,
-      onPressed: () => onLongPress(context),
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    // The tile's context is used for the menu (and its items' navigation);
+    // the button's own render box is captured separately so the glass menu
+    // can be anchored to the button and open away from the screen edge.
+    return Builder(
+      builder: (buttonContext) => IconButton(
+        tooltip: 'Actions'.tl,
+        icon: const Icon(Icons.more_horiz),
+        iconSize: 20,
+        onPressed: () => _onMenuButtonPressed(context, buttonContext),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      ),
     );
+  }
+
+  void _onMenuButtonPressed(
+    BuildContext tileContext,
+    BuildContext buttonContext,
+  ) {
+    final renderObject = buttonContext.findRenderObject();
+    Rect? anchorRect;
+    if (renderObject is RenderBox &&
+        renderObject.attached &&
+        renderObject.hasSize &&
+        renderObject.size.isFinite) {
+      final topLeft = renderObject.localToGlobal(Offset.zero);
+      if (topLeft.isFinite) {
+        anchorRect = topLeft & renderObject.size;
+      }
+    }
+    if (anchorRect != null && App.isMobile && isMiuixStyle) {
+      // Miuix on phones: pop the glass panel out of this very button and
+      // adapt its vertical direction to the available space.
+      showMenu(
+        Offset.zero,
+        tileContext,
+        anchorRect: anchorRect,
+        adaptivePlacement: true,
+      );
+      return;
+    }
+    // Other platforms/styles keep their original tap behaviour (desktop
+    // popup at the tile-derived location, phone bottom sheet).
+    onLongPress(tileContext);
   }
 
   Widget _buildEpisodeBadge(

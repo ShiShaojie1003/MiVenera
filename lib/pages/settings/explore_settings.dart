@@ -11,7 +11,7 @@ class ExploreSettings extends StatefulWidget {
 
 class _ExploreSettingsState extends State<ExploreSettings> {
   Future<void> _openSection(String section) async {
-    await context.to(() => ExploreSettings(section: section));
+    await _pushSettingsRoute(context, () => ExploreSettings(section: section));
     if (mounted) setState(() {});
   }
 

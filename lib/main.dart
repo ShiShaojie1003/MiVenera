@@ -22,6 +22,7 @@ import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/app_slider_theme.dart';
 import 'components/components.dart';
+import 'components/miuix_gradient_bar.dart';
 import 'components/window_frame.dart';
 import 'foundation/app.dart';
 import 'foundation/appdata.dart';
@@ -47,6 +48,7 @@ void main(List<String> args) {
     runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        unawaited(MiuixGradientBarBackdrop.preload());
         if (App.isWindows) await prepareWindowsStorage();
         // A debug run is stopped from the IDE all the time, which is no crash.
         if (!kDebugMode || const bool.fromEnvironment('SESSION_GUARD')) {

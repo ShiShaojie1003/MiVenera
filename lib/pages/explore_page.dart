@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart' as fm;
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -58,9 +59,16 @@ double _exploreContentTopInset(BuildContext context) =>
 /// Transparent leading sliver reserving the overlaid pill row on Miuix, so
 /// content starts below it yet can scroll behind it (and the shared gradient
 /// header blurs it).
+///
+/// A freshly created filter tab starts at offset zero while the shared header
+/// may already be collapsed; [MiuixHeaderPendingInset] removes that pending
+/// collapse distance so the first item stays glued to the capsule bottom.
 Widget _exploreTopInsetSliver(BuildContext context) {
   return SliverToBoxAdapter(
-    child: SizedBox(height: _exploreContentTopInset(context)),
+    child: MiuixHeaderPendingInset(
+      builder: (context, pending) =>
+          SizedBox(height: _exploreContentTopInset(context) - pending),
+    ),
   );
 }
 
@@ -100,6 +108,23 @@ class _ExplorePageState extends State<ExplorePage>
 
   late List<String> pages;
 
+  late List<TabPageSelectorItem> selectorItems;
+
+  List<Widget>? _tabPages;
+  bool _tabPagesMiuix = false;
+  List<String>? _tabPagesSource;
+
+  List<Widget> _tabPageChildren() {
+    if (_tabPages == null ||
+        _tabPagesMiuix != isMiuixStyle ||
+        !pages.isEqualTo(_tabPagesSource!)) {
+      _tabPagesMiuix = isMiuixStyle;
+      _tabPagesSource = List<String>.of(pages);
+      _tabPages = [for (final page in pages) buildBody(page)];
+    }
+    return _tabPages!;
+  }
+
   void onSettingsChanged() {
     var explorePages = List<String>.from(appdata.settings["explore_pages"]);
     var all = ComicSource.all()
@@ -112,15 +137,40 @@ class _ExplorePageState extends State<ExplorePage>
       var newController = TabController(
         length: explorePages.length,
         vsync: this,
+        animationDuration: const Duration(milliseconds: 200),
       );
+      final newSelectorItems = _buildSelectorItems(explorePages);
       setState(() {
         pages = explorePages;
+        selectorItems = newSelectorItems;
         controller = newController;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         oldController.dispose();
       });
     }
+  }
+
+  List<TabPageSelectorItem> _buildSelectorItems(List<String> items) {
+    // Resolve sources once per settings change instead of scanning every
+    // source for every page on every build of the page.
+    final byTitle = <String, ComicSource>{};
+    for (final source in ComicSource.all()) {
+      for (final entry in source.explorePages) {
+        byTitle[entry.title] = source;
+      }
+    }
+    return [
+      for (final page in items)
+        if (byTitle[page] case final source?)
+          TabPageSelectorItem(
+            label: source.name,
+            subtitle: page.ts(source.key) == source.name
+                ? null
+                : page.ts(source.key),
+            searchTerms: '${source.key} $page',
+          ),
+    ];
   }
 
   void onNaviItemTapped(int index) {
@@ -148,7 +198,12 @@ class _ExplorePageState extends State<ExplorePage>
         .expand((e) => e.map((e) => e.title))
         .toList();
     pages = pages.where((e) => all.contains(e)).toList();
-    controller = TabController(length: pages.length, vsync: this);
+    selectorItems = _buildSelectorItems(pages);
+    controller = TabController(
+      length: pages.length,
+      vsync: this,
+      animationDuration: const Duration(milliseconds: 200),
+    );
     appdata.settings.addListener(onSettingsChanged);
     NaviPane.of(context).addNaviItemTapListener(onNaviItemTapped);
     super.initState();
@@ -201,23 +256,6 @@ class _ExplorePageState extends State<ExplorePage>
     );
   }
 
-  ComicSource findSource(String page) {
-    var comicSource = ComicSource.all().firstWhere(
-      (source) => source.explorePages.any((data) => data.title == page),
-    );
-    return comicSource;
-  }
-
-  TabPageSelectorItem buildSelectorItem(String page) {
-    final source = findSource(page);
-    final pageLabel = page.ts(source.key);
-    return TabPageSelectorItem(
-      label: source.name,
-      subtitle: pageLabel == source.name ? null : pageLabel,
-      searchTerms: '${source.key} $page',
-    );
-  }
-
   Widget buildBody(String i) {
     final page = _SingleExplorePage(i, key: PageStorageKey(i));
     return isMiuixStyle
@@ -267,12 +305,31 @@ class _ExplorePageState extends State<ExplorePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final miuix = isMiuixStyle;
+    final showsMiuixMore = miuix && fm.MiuixTheme.maybeOf(context) != null;
+    if (showsMiuixMore) {
+      MiuixRollingHeaderScope.registerOverflowEntries(
+        context,
+        pages.isEmpty
+            ? const <MenuEntry>[]
+            : [
+                MenuEntry(
+                  icon: Icons.format_list_bulleted_rounded,
+                  text: 'Select Source'.tl,
+                  onClick: () => showTabPageSelector(
+                    context,
+                    controller: controller,
+                    items: selectorItems,
+                    onManage: addPage,
+                  ),
+                ),
+              ],
+      );
+    }
     if (pages.isEmpty) {
       return buildEmpty();
     }
 
-    final miuix = isMiuixStyle;
-    final selectorItems = pages.map(buildSelectorItem).toList();
     final bar = AppTabBar(
       key: PageStorageKey(pages.toString()),
       tabs: List.generate(
@@ -283,11 +340,13 @@ class _ExplorePageState extends State<ExplorePage>
         ),
       ),
       controller: controller,
-      trailing: TabPageSelectorButton(
-        controller: controller,
-        items: selectorItems,
-        onManage: addPage,
-      ),
+      trailing: showsMiuixMore
+          ? null
+          : TabPageSelectorButton(
+              controller: controller,
+              items: selectorItems,
+              onManage: addPage,
+            ),
     );
     Widget tabBar =
         (miuix
@@ -308,7 +367,10 @@ class _ExplorePageState extends State<ExplorePage>
               showFB = true;
             });
           }
-          return true;
+          // Keep horizontal pager notifications bubbling so the shell knows
+          // a filter swipe owns the gesture and does not also switch the
+          // main bottom tab.
+          return false;
         }
 
         var current = notifications.metrics.pixels;
@@ -330,9 +392,11 @@ class _ExplorePageState extends State<ExplorePage>
       child: MediaQuery.removePadding(
         context: context,
         removeTop: !miuix,
-        child: TabBarView(
-          controller: controller,
-          children: pages.map((e) => buildBody(e)).toList(),
+        child: MiuixFilterPager(
+          child: TabBarView(
+            controller: controller,
+            children: _tabPageChildren(),
+          ),
         ),
       ),
     );
@@ -721,6 +785,10 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
     "parts": parts,
   };
 
+  bool _restored = false;
+
+  bool _loadRequested = false;
+
   void restoreState(dynamic state) {
     if (state == null) return;
     loading = state["loading"];
@@ -746,6 +814,7 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
       loading = true;
       message = null;
       parts = null;
+      _loadRequested = false;
     });
     storeState();
   }
@@ -759,17 +828,25 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    restoreState(
-      PageStorage.of(context).readState(context, identifier: _storageId),
-    );
+    if (!_restored) {
+      _restored = true;
+      restoreState(
+        PageStorage.of(context).readState(context, identifier: _storageId),
+      );
+    }
     widget.refreshHandlerCallback(refresh);
   }
 
-  void load() async {
-    var res = await data.loadMultiPart!();
-    loading = false;
-    if (mounted) {
+  void load() {
+    // build() calls load() while loading; without this guard every rebuild
+    // while the request was in flight started a duplicate source request and
+    // made tab switches much slower on the network-heavy sources.
+    if (_loadRequested) return;
+    _loadRequested = true;
+    data.loadMultiPart!().then((res) {
+      if (!mounted) return;
       setState(() {
+        loading = false;
         if (res.error) {
           message = res.errorMessage;
         } else {
@@ -777,7 +854,7 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
         }
       });
       storeState();
-    }
+    });
   }
 
   @override
@@ -806,6 +883,7 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
           setState(() {
             loading = true;
             message = null;
+            _loadRequested = false;
           });
         },
         withAppbar: false,

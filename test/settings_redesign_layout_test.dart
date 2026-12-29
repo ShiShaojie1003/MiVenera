@@ -235,7 +235,14 @@ void main() {
               .first,
         );
       }
-      await tester.ensureVisible(tile);
+      // The settings list scrolls behind the gradient-blur header now, so
+      // bring the row into the visible centre instead of pinning it under the
+      // top bar like ensureVisible's leading-edge alignment would.
+      await Scrollable.ensureVisible(
+        tile.evaluate().single,
+        alignment: 0.5,
+        duration: Duration.zero,
+      );
       await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();

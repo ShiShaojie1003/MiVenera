@@ -1,5 +1,17 @@
 part of 'settings_page.dart';
 
+/// Pushes a nested settings page with the Miuix side-push cover motion on
+/// every platform, so the current settings page slides left and is covered by
+/// the next one instead of using the platform's fade transition.
+Future<T?> _pushSettingsRoute<T>(
+  BuildContext context,
+  Widget Function() builder,
+) {
+  // AppPageRoute picks the unified Miuix side-push + predictive-back builder
+  // whenever the Miuix style is active, and the platform transition otherwise.
+  return context.to<T>(builder);
+}
+
 class _SettingsSection {
   const _SettingsSection({
     required this.title,
@@ -51,10 +63,23 @@ class _SettingsPageView extends StatelessWidget {
   final bool showHeader;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) =>
-        _buildView(context, constraints.maxWidth),
-  );
+  Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      return _MiuixReaderSettingsView(
+        title: title,
+        description: description,
+        section: section,
+        intro: intro,
+        sections: sections,
+        onOpenSection: onOpenSection,
+        showHeader: showHeader,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildView(context, constraints.maxWidth),
+    );
+  }
 
   Widget _buildView(BuildContext context, double width) {
     final selected = sections

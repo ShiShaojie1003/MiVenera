@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart' as fm;
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -60,6 +61,41 @@ class _CategoriesPageState extends State<CategoriesPage>
 
   late TabController controller;
 
+  List<TabPageSelectorItem> selectorItems = const [];
+
+  List<Widget>? _categoryPages;
+  List<String>? _categoryPagesSource;
+
+  List<Widget> _categoryPageChildren() {
+    if (_categoryPages == null ||
+        !categories.isEqualTo(_categoryPagesSource!)) {
+      _categoryPagesSource = List<String>.of(categories);
+      _categoryPages = [
+        for (final category in categories) _CategoryPage(category),
+      ];
+    }
+    return _categoryPages!;
+  }
+
+  List<TabPageSelectorItem> _buildSelectorItems(List<String> items) {
+    final byKey = <String, ComicSource>{};
+    for (final source in ComicSource.all()) {
+      final categoryData = source.categoryData;
+      if (categoryData != null) byKey[categoryData.key] = source;
+    }
+    return [
+      for (final key in items)
+        if (byKey[key] case final source?)
+          TabPageSelectorItem(
+            label: source.name,
+            subtitle: source.categoryData!.title == source.name
+                ? null
+                : source.categoryData!.title,
+            searchTerms: '${source.key} $key',
+          ),
+    ];
+  }
+
   void onSettingsChanged() {
     var categories = List.from(
       appdata.settings["categories"],
@@ -74,9 +110,15 @@ class _CategoriesPageState extends State<CategoriesPage>
         .toList();
     if (!categories.isEqualTo(this.categories)) {
       var oldController = controller;
-      var newController = TabController(length: categories.length, vsync: this);
+      var newController = TabController(
+        length: categories.length,
+        vsync: this,
+        animationDuration: const Duration(milliseconds: 200),
+      );
+      final newSelectorItems = _buildSelectorItems(categories);
       setState(() {
         this.categories = categories;
+        selectorItems = newSelectorItems;
         controller = newController;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -99,24 +141,17 @@ class _CategoriesPageState extends State<CategoriesPage>
     this.categories = categories
         .where((element) => allCategories.contains(element))
         .toList();
+    selectorItems = _buildSelectorItems(this.categories);
     appdata.settings.addListener(onSettingsChanged);
-    controller = TabController(length: this.categories.length, vsync: this);
+    controller = TabController(
+      length: this.categories.length,
+      vsync: this,
+      animationDuration: const Duration(milliseconds: 200),
+    );
   }
 
   void addPage() {
     showPopUpWidget(App.rootContext, setCategoryPagesWidget());
-  }
-
-  TabPageSelectorItem buildSelectorItem(String category) {
-    final source = ComicSource.all().firstWhere(
-      (source) => source.categoryData?.key == category,
-    );
-    final pageLabel = source.categoryData!.title;
-    return TabPageSelectorItem(
-      label: source.name,
-      subtitle: pageLabel == source.name ? null : pageLabel,
-      searchTerms: '${source.key} $category',
-    );
   }
 
   @override
@@ -163,11 +198,31 @@ class _CategoriesPageState extends State<CategoriesPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final showsMiuixMore =
+        isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
+    if (showsMiuixMore) {
+      MiuixRollingHeaderScope.registerOverflowEntries(
+        context,
+        categories.isEmpty
+            ? const <MenuEntry>[]
+            : [
+                MenuEntry(
+                  icon: Icons.format_list_bulleted_rounded,
+                  text: 'Select Source'.tl,
+                  onClick: () => showTabPageSelector(
+                    context,
+                    controller: controller,
+                    items: selectorItems,
+                    onManage: addPage,
+                  ),
+                ),
+              ],
+      );
+    }
     if (categories.isEmpty) {
       return buildEmpty();
     }
 
-    final selectorItems = categories.map(buildSelectorItem).toList();
     final bar = AppTabBar(
       controller: controller,
       key: PageStorageKey(categories.toString()),
@@ -178,15 +233,19 @@ class _CategoriesPageState extends State<CategoriesPage>
           key: Key(categories[index]),
         ),
       ),
-      trailing: TabPageSelectorButton(
-        controller: controller,
-        items: selectorItems,
-        onManage: addPage,
-      ),
+      trailing: showsMiuixMore
+          ? null
+          : TabPageSelectorButton(
+              controller: controller,
+              items: selectorItems,
+              onManage: addPage,
+            ),
     );
-    final pages = TabBarView(
-      controller: controller,
-      children: categories.map((e) => _CategoryPage(e)).toList(),
+    final pages = MiuixFilterPager(
+      child: TabBarView(
+        controller: controller,
+        children: _categoryPageChildren(),
+      ),
     );
     if (!isMiuixStyle) {
       return Material(
@@ -232,20 +291,11 @@ class _CategoriesPageState extends State<CategoriesPage>
 typedef ClickTagCallback = void Function(String, String?);
 
 class _CategoryPage extends StatelessWidget {
-  const _CategoryPage(this.category);
+  _CategoryPage(this.category) : data = getCategoryDataWithKey(category);
 
   final String category;
 
-  CategoryData get data => getCategoryDataWithKey(category);
-
-  String findComicSourceKey() {
-    for (var source in ComicSource.all()) {
-      if (source.categoryData?.key == category) {
-        return source.key;
-      }
-    }
-    return "";
-  }
+  final CategoryData data;
 
   @override
   Widget build(BuildContext context) {
@@ -296,17 +346,29 @@ class _CategoryPage extends StatelessWidget {
         children.add(buildTags(part.categories));
       }
     }
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
+    if (!isMiuixStyle) {
+      return MiuixRollingHeaderScrollListener(
+        child: SingleChildScrollView(child: content),
+      );
+    }
+    final bottom = isUnderMiuixOverlayHeader(context)
+        ? context.padding.bottom
+        : 0.0;
     return MiuixRollingHeaderScrollListener(
       child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          top: isMiuixStyle ? _categoriesContentTopInset(context) : 0,
-          bottom: isMiuixStyle && isUnderMiuixOverlayHeader(context)
-              ? context.padding.bottom
-              : 0,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
+        padding: EdgeInsets.zero,
+        child: MiuixHeaderPendingInset(
+          builder: (context, pending) => Padding(
+            padding: EdgeInsets.only(
+              top: _categoriesContentTopInset(context) - pending,
+              bottom: bottom,
+            ),
+            child: content,
+          ),
         ),
       ),
     );

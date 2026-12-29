@@ -124,32 +124,40 @@ Future<void> _pumpShell(
   await tester.pump(const Duration(milliseconds: 50));
 }
 
-/// Asserts the shared gradient band covers title + pills and fades fully to
-/// transparent at its lower edge (so no blurred/tinted strip ends in a cut).
+/// Asserts the shared gradient band ends exactly above the pill row (so it
+/// can never blur or tint the interactive capsules) while its blur/tint fades
+/// smoothly to zero by that lower edge.
 void _expectGradientBand(
   WidgetTester tester, {
-  required double pillsBottom,
+  required double pillsTop,
   required double expectedExtent,
 }) {
   final band = find.byType(MiuixGradientTopBar);
   expect(band, findsOneWidget);
   final topBar = tester.widget<MiuixGradientTopBar>(band);
   expect(topBar.extent, expectedExtent);
+  expect(topBar.overhang, 0);
   final bandRect = tester.getRect(band);
   expect(bandRect.top, 0);
-  expect(
-    bandRect.bottom,
-    greaterThanOrEqualTo(pillsBottom + MiuixGradientBarDefaults.overhang),
-  );
+  expect(bandRect.bottom, closeTo(pillsTop, 0.01));
 
   final backdrop = find.descendant(
     of: band,
     matching: find.byType(MiuixGradientBarBackdrop),
   );
   expect(backdrop, findsOneWidget);
+  // A backdrop filter masked by ShaderMask loses its mask on Impeller and
+  // ends in a hard strip. Progressive blur bands avoid that composition.
   expect(
-    find.descendant(of: backdrop, matching: find.byType(BackdropFilter)),
-    findsOneWidget,
+    find.descendant(of: backdrop, matching: find.byType(ShaderMask)),
+    findsNothing,
+  );
+  expect(
+    find
+        .descendant(of: backdrop, matching: find.byType(BackdropFilter))
+        .evaluate()
+        .length,
+    greaterThanOrEqualTo(2),
   );
   final gradients = find
       .descendant(of: backdrop, matching: find.byType(DecoratedBox))
@@ -164,7 +172,8 @@ void _expectGradientBand(
   expect(tint.colors.last.a, 0);
   expect(tint.stops, isNotNull);
   expect(tint.stops!.last, 1);
-  expect(MiuixGradientBarDefaults.blurMask.colors.last.a, 0);
+  expect(MiuixGradientBarDefaults.blurHold, .55);
+  expect(MiuixGradientBarDefaults.blurFadeBands, greaterThan(1));
 
   // Tint colour follows the Miuix surface token of the active brightness.
   final surface = fm.MiuixTheme.of(tester.element(band)).colors.surface;
@@ -262,7 +271,13 @@ void main() {
         expect(tester.getRect(tabBar).top, 112);
         expect(tester.getSize(tabBar).height, 48);
 
-        _expectGradientBand(tester, pillsBottom: 160, expectedExtent: 112 + 52);
+        _expectGradientBand(
+          tester,
+          pillsTop: 112,
+          expectedExtent:
+              MiuixGradientBarDefaults.barHeight +
+              MiuixRollingHeaderDefaults.titleExtent,
+        );
 
         // The active tab's scroll view spans the whole pane: there is no
         // clipping boundary at the bottom of the title or pill row.
@@ -303,8 +318,8 @@ void main() {
         expect(collapsedTabBar.bottom, closeTo(56 + 48, 0.01));
         _expectGradientBand(
           tester,
-          pillsBottom: collapsedTabBar.bottom,
-          expectedExtent: MiuixGradientBarDefaults.barHeight + 52,
+          pillsTop: collapsedTabBar.top,
+          expectedExtent: MiuixGradientBarDefaults.barHeight,
         );
         expect(
           _titlesBehindPills(
@@ -315,8 +330,8 @@ void main() {
           ),
           isNotEmpty,
           reason:
-              'scrolled section titles must be rendered behind the pill row '
-              'inside the shared gradient band',
+              'scrolled section titles remain visible behind the pill row '
+              'without being covered by the header overlay',
         );
       },
     );
@@ -374,7 +389,13 @@ void main() {
         expect(tester.getRect(tabBar).top, 112);
         expect(tester.getSize(tabBar).height, 48);
 
-        _expectGradientBand(tester, pillsBottom: 160, expectedExtent: 112 + 52);
+        _expectGradientBand(
+          tester,
+          pillsTop: 112,
+          expectedExtent:
+              MiuixGradientBarDefaults.barHeight +
+              MiuixRollingHeaderDefaults.titleExtent,
+        );
 
         // The tab pages fill the pane behind the overlaid pill row.
         final tabBarView = find.descendant(
@@ -415,8 +436,8 @@ void main() {
         expect(collapsedTabBar.bottom, closeTo(56 + 48, 0.01));
         _expectGradientBand(
           tester,
-          pillsBottom: collapsedTabBar.bottom,
-          expectedExtent: MiuixGradientBarDefaults.barHeight + 52,
+          pillsTop: collapsedTabBar.top,
+          expectedExtent: MiuixGradientBarDefaults.barHeight,
         );
         expect(
           tester.getTopLeft(find.text('Blur Section 0')).dy,
@@ -431,8 +452,8 @@ void main() {
           ),
           isNotEmpty,
           reason:
-              'scrolled category sections must be rendered behind the pill '
-              'row inside the shared gradient band',
+              'scrolled category sections remain visible behind the pill row '
+              'without being covered by the header overlay',
         );
         // Tags below the band are still reachable and unchanged.
         expect(find.text('Tag 2 A'), findsOneWidget);
