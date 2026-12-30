@@ -74,6 +74,15 @@ class _MainPageState extends State<MainPage> {
     _navigatorKey!.currentContext!.pop();
   }
 
+  void _openSearch() {
+    to(() => const SearchPage(), preventDuplicate: true);
+  }
+
+  void _openSearchFromPull() {
+    if (!mounted || _homeController.isEditing) return;
+    _openSearch();
+  }
+
   @override
   void initState() {
     _observer = NaviObserver();
@@ -155,14 +164,13 @@ class _MainPageState extends State<MainPage> {
         0 => 0,
         _ => 48,
       },
+      onTopPullSearch: _openSearchFromPull,
       paneActions: [
         if (index != 0 || isMiuixStyle)
           PaneActionEntry(
             icon: Icons.search,
             label: "Search".tl,
-            onTap: () {
-              to(() => const SearchPage(), preventDuplicate: true);
-            },
+            onTap: _openSearch,
           ),
         // Home used to keep edit and sync inside its glass search header.
         // In Miuix those controls move into the shared overflow menu.

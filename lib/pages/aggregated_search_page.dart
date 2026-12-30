@@ -179,6 +179,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
       comic: c,
       withTitle: true,
       showFavorite: true,
+      heroID: 'aggregated:${c.sourceKey}:${c.id}',
     ).paddingLeft(_kLeftPadding).paddingBottom(2);
   }
 

@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
@@ -26,7 +27,6 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import dev.flutter.packages.file_selector_android.FileUtils
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -729,6 +729,37 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /**
+     * Resolves an on-device document URI to its real filesystem path.
+     *
+     * `file_selector_android` used to expose this helper through an internal
+     * object, which newer plugin versions no longer allow app code to call.
+     * The supported subset used here is the same one the plugin implemented:
+     * primary external-storage documents only. Cloud providers and secondary
+     * volumes intentionally fall back to the cache-copy path.
+     */
+    private fun getPathFromDocumentUri(uri: Uri): String {
+        if (uri.authority != "com.android.externalstorage.documents") {
+            throw UnsupportedOperationException(
+                "Retrieving a file path from URI authority ${uri.authority} is unsupported.",
+            )
+        }
+        val segments = DocumentsContract.getDocumentId(uri)
+            .split(":")
+            .dropLastWhile { it.isEmpty() }
+        if (segments.size < 2) {
+            throw UnsupportedOperationException(
+                "The selected document has no storage volume or name.",
+            )
+        }
+        if (segments[0] != "primary") {
+            throw UnsupportedOperationException(
+                "Retrieving a file path from storage volume ${segments[0]} is unsupported.",
+            )
+        }
+        return "${Environment.getExternalStorageDirectory().path}/${segments[1]}"
+    }
+
     private fun openFile(result: MethodChannel.Result, mimeType: String, comic: Boolean) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
@@ -760,7 +791,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
             if(hasStoragePermission()) {
                 try {
-                    val filePath = FileUtils.getPathFromUri(this, uri)
+                    val filePath = getPathFromDocumentUri(uri)
                     result.success(filePath)
                     return@startContractForResult
                 }

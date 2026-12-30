@@ -330,6 +330,7 @@ class ComicTile extends StatelessWidget {
                 sourceKey: comic.sourceKey,
                 cover: comic.cover,
                 title: comic.title,
+                heroID: heroID,
               ),
             );
           },
@@ -815,7 +816,10 @@ class ComicTile extends StatelessWidget {
         );
 
         if (heroID != null) {
-          image = Hero(tag: "cover$heroID", child: image);
+          image = MiuixSharedHero(
+            tag: MiuixSharedTags.comicCover(heroID!),
+            child: image,
+          );
         }
 
         return Padding(
@@ -897,7 +901,10 @@ class ComicTile extends StatelessWidget {
         );
 
         if (heroID != null) {
-          image = Hero(tag: "cover$heroID", child: image);
+          image = MiuixSharedHero(
+            tag: MiuixSharedTags.comicCover(heroID!),
+            child: image,
+          );
         }
 
         return InkWell(

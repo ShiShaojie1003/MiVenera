@@ -119,7 +119,9 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
       return widget.builder(
         context,
         _controller,
-        const BouncingScrollPhysics(),
+        const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
       );
     }
     var child = Listener(
@@ -198,7 +200,9 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
           _controller,
           _isMouseScroll
               ? const NeverScrollableScrollPhysics()
-              : const BouncingScrollPhysics(),
+              : const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
         ),
       ),
     );

@@ -52,9 +52,11 @@ class SimpleComicTile extends StatelessWidget {
 
     if (showFavorite) {
       final comicType = ComicType.fromKey(comic.sourceKey);
-      final showFav = appdata.settings['showFavoriteStatusOnTile'] &&
+      final showFav =
+          appdata.settings['showFavoriteStatusOnTile'] &&
           LocalFavoritesManager().isExist(comic.id, comicType);
-      final showReadLater = appdata.settings['showReadLaterStatusOnTile'] &&
+      final showReadLater =
+          appdata.settings['showReadLaterStatusOnTile'] &&
           ReadLaterManager().isExist(comic.id, comicType);
       if (showFav || showReadLater) {
         cover = Stack(
@@ -151,7 +153,10 @@ class SimpleComicTile extends StatelessWidget {
     );
 
     if (heroID != null) {
-      child = Hero(tag: "cover$heroID", child: child);
+      child = MiuixSharedHero(
+        tag: MiuixSharedTags.comicCover(heroID!),
+        child: child,
+      );
     }
 
     child = AnimatedTapRegion(

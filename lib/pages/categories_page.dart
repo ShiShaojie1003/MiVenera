@@ -339,7 +339,10 @@ class _CategoryPage extends StatelessWidget {
     );
     if (!isMiuixStyle) {
       return MiuixRollingHeaderScrollListener(
-        child: SingleChildScrollView(child: content),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: content,
+        ),
       );
     }
     final bottom = isUnderMiuixOverlayHeader(context)
@@ -347,6 +350,7 @@ class _CategoryPage extends StatelessWidget {
         : 0.0;
     return MiuixRollingHeaderScrollListener(
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         child: MiuixHeaderPendingInset(
           builder: (context, pending) => Padding(

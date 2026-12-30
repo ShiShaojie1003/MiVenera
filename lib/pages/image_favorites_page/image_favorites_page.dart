@@ -14,6 +14,8 @@ import 'package:venera/foundation/image_provider/image_favorites_provider.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/pages/image_favorites_page/type.dart';
 import 'package:venera/pages/reader/reader.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/file_type.dart';
 import 'package:venera/utils/io.dart';
@@ -149,8 +151,9 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
   ImageFavoritesViewMode _readViewMode() {
     var name = appdata.implicitData["image_favorites_view_mode"];
     if (name is String) {
-      var mode = ImageFavoritesViewMode.values
-          .firstWhereOrNull((e) => e.name == name);
+      var mode = ImageFavoritesViewMode.values.firstWhereOrNull(
+        (e) => e.name == name,
+      );
       if (mode != null) return mode;
     }
     var legacyGrid = appdata.implicitData["image_favorites_grid_mode"];
@@ -371,9 +374,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
           ImageFavoritesViewMode.list => SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
               return _ImageFavoritesItem(
-                key: ValueKey(
-                  "${comics[index].sourceKey}@${comics[index].id}",
-                ),
+                key: ValueKey("${comics[index].sourceKey}@${comics[index].id}"),
                 imageFavoritesComic: comics[index],
                 selectedImageFavorites: selectedImageFavorites,
                 addSelected: addSelected,
@@ -463,9 +464,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
       ),
       delegate: SliverChildBuilderDelegate(
         (context, index) => _ImageFavoritesComicGridItem(
-          key: ValueKey(
-            "${comics[index].sourceKey}@${comics[index].id}",
-          ),
+          key: ValueKey("${comics[index].sourceKey}@${comics[index].id}"),
           comic: comics[index],
         ),
         childCount: comics.length,

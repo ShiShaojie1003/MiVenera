@@ -80,7 +80,8 @@ Future<void> showMenuX(
   selected?.onClick();
 }
 
-class _MenuRoute extends PopupRoute<MenuEntry> {
+class _MenuRoute extends PopupRoute<MenuEntry>
+    with _MiuixPopupMotion<MenuEntry> {
   final List<MenuEntry> entries;
 
   final Offset location;
@@ -104,7 +105,35 @@ class _MenuRoute extends PopupRoute<MenuEntry> {
   ) => _DesktopMenu(entries: entries, location: location);
 
   @override
-  Duration get transitionDuration => Duration.zero;
+  Duration get transitionDuration => MiuixMotion.popup;
+
+  @override
+  Duration get reverseTransitionDuration => MiuixMotion.popup;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MiuixMotion.reduceMotionOf(context)) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final progress = _updateMotion(animation).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: progress,
+          child: Transform.scale(
+            alignment: Alignment.topLeft,
+            scale: 0.96 + (1.0 - 0.96) * progress,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DesktopMenu extends StatefulWidget {

@@ -1593,6 +1593,82 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
   }
 }
 
+/// Continuous morph progress for one glass-menu route.
+///
+/// A glass menu keeps one instance in its route panel state. It listens to the
+/// route animation's value and status changes and advances a single
+/// [MiuixMotionTrack] before notifying the morph render object, the painted
+/// shell and the row reveal widgets, so an interrupted opening continues from
+/// the last painted progress instead of switching curves.
+class _AppGlassMenuMotion extends ChangeNotifier {
+  _AppGlassMenuMotion({
+    required this.animation,
+    required this.reduceMotion,
+  }) {
+    _attach();
+  }
+
+  final MiuixMotionTrack _track = MiuixMotionTrack(
+    enterCurve: Curves.easeOutCubic,
+    exitCurve: Curves.easeOutCubic,
+  );
+
+  Animation<double> animation;
+  bool reduceMotion;
+
+  /// Current visual morph progress, continuous across direction changes.
+  double get value => _track.value;
+
+  void reconfigure({
+    required Animation<double> animation,
+    required bool reduceMotion,
+  }) {
+    if (!identical(animation, this.animation)) {
+      _detach();
+      this.animation = animation;
+      this.reduceMotion = reduceMotion;
+      _attach();
+      return;
+    }
+    if (reduceMotion != this.reduceMotion) {
+      this.reduceMotion = reduceMotion;
+      _update();
+    }
+  }
+
+  void _attach() {
+    animation.addListener(_handleAnimationValue);
+    animation.addStatusListener(_handleAnimationStatus);
+    _track.update(animation, reduceMotion: reduceMotion);
+  }
+
+  void _detach() {
+    animation.removeListener(_handleAnimationValue);
+    animation.removeStatusListener(_handleAnimationStatus);
+  }
+
+  void _update() {
+    _track.update(animation, reduceMotion: reduceMotion);
+  }
+
+  void _handleAnimationValue() {
+    _update();
+    notifyListeners();
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    final previous = _track.value;
+    _update();
+    if (_track.value != previous) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
+}
+
 class _CompactGlassMenuPanel extends StatefulWidget {
   const _CompactGlassMenuPanel({
     required this.animation,
@@ -1627,9 +1703,29 @@ class _CompactGlassMenuPanel extends StatefulWidget {
 
 class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
   final ScrollController _scrollController = ScrollController();
+  late final _AppGlassMenuMotion _motion;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = _AppGlassMenuMotion(
+      animation: widget.animation,
+      reduceMotion: widget.reduceMotion,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _CompactGlassMenuPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _motion.reconfigure(
+      animation: widget.animation,
+      reduceMotion: widget.reduceMotion,
+    );
+  }
 
   @override
   void dispose() {
+    _motion.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -1678,8 +1774,7 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
           final rows = widget.rowsBuilder(context, colors);
           return _AppGlassMenuMorph(
             key: const ValueKey('appGlassMenuMorph'),
-            progress: widget.animation,
-            reduceMotion: widget.reduceMotion,
+            motion: _motion,
             panelWidth: panelWidth,
             panelMaxHeight: panelMaxHeight,
             alignment: widget.alignment,
@@ -1692,8 +1787,7 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
             adaptiveGap: AppGlassMenuMetrics.adaptiveGap,
             shell: _AppGlassMenuShell(
               key: const ValueKey('appGlassMenuShell'),
-              animation: widget.animation,
-              reduceMotion: widget.reduceMotion,
+              motion: _motion,
               area: area,
               anchorRect: safeAnchorRect,
               fallbackTriggerSize: AppGlassMenuMetrics.fallbackTriggerSize,
@@ -1729,7 +1823,7 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
                             children: [
                               for (var i = 0; i < rows.length; i++)
                                 _AppGlassMenuReveal(
-                                  progress: widget.animation,
+                                  motion: _motion,
                                   reduceMotion: widget.reduceMotion,
                                   index: i,
                                   count: rows.length,
@@ -1753,17 +1847,13 @@ class _CompactGlassMenuPanelState extends State<_CompactGlassMenuPanel> {
 
 /// Painted liquid-glass surface of the menu.
 ///
-/// The morph lays this widget out at the *current* visual bounds (instead of
-/// scaling it from the final panel size), so the corner radius, the 1dp rim
-/// and the shadow keep their proportions the whole way: a menu opened from a
-/// 42dp circular button is a true circle at both ends, and the panel settles
-/// at [AppGlassMenuMetrics.radius]. Only the menu rows are scaled/clipped by
-/// the morph and only at the very end do they disappear.
+/// The morph lays this widget out at the final panel size and maps it through
+/// a paint transform during the opening. This keeps the expensive child
+/// layout stable while the radius, rim and shadow remain driven by progress.
 class _AppGlassMenuShell extends StatelessWidget {
   const _AppGlassMenuShell({
     super.key,
-    required this.animation,
-    required this.reduceMotion,
+    required this.motion,
     required this.area,
     required this.anchorRect,
     required this.fallbackTriggerSize,
@@ -1771,8 +1861,7 @@ class _AppGlassMenuShell extends StatelessWidget {
     required this.colors,
   });
 
-  final Animation<double> animation;
-  final bool reduceMotion;
+  final _AppGlassMenuMotion motion;
   final Size area;
   final Rect? anchorRect;
   final double fallbackTriggerSize;
@@ -1788,12 +1877,9 @@ class _AppGlassMenuShell extends StatelessWidget {
       shape: triggerShape,
     );
     return AnimatedBuilder(
-      animation: animation,
+      animation: motion,
       builder: (context, child) {
-        final t = _appGlassMenuMotionValue(
-          animation,
-          reduceMotion: reduceMotion,
-        );
+        final t = motion.value;
         final radius =
             triggerRadius + (AppGlassMenuMetrics.radius - triggerRadius) * t;
         return AppGlassSurface(
@@ -1864,27 +1950,6 @@ Offset _appGlassMenuPanelOffset({
   return Offset(dx, dy);
 }
 
-/// Curved opening/collapse progress of a glass menu.
-///
-/// Opening eases out (fast start, gentle settle) and closing mirrors it with
-/// ease-in so the list collapses into the trigger without a bounce.
-double _appGlassMenuMotionValue(
-  Animation<double> progress, {
-  required bool reduceMotion,
-}) {
-  if (reduceMotion) {
-    return progress.status == AnimationStatus.reverse ||
-            progress.status == AnimationStatus.dismissed
-        ? 0.0
-        : 1.0;
-  }
-  final raw = progress.value.clamp(0.0, 1.0).toDouble();
-  if (progress.status == AnimationStatus.reverse) {
-    return Curves.easeInCubic.transform(raw);
-  }
-  return Curves.easeOutCubic.transform(raw);
-}
-
 /// Applies the trigger-to-panel morph.
 ///
 /// Two children are managed: the painted shell ([_AppGlassMenuShell]) and the
@@ -1899,8 +1964,7 @@ double _appGlassMenuMotionValue(
 class _AppGlassMenuMorph extends MultiChildRenderObjectWidget {
   const _AppGlassMenuMorph({
     super.key,
-    required this.progress,
-    required this.reduceMotion,
+    required this.motion,
     required this.panelWidth,
     required this.panelMaxHeight,
     required this.alignment,
@@ -1915,8 +1979,7 @@ class _AppGlassMenuMorph extends MultiChildRenderObjectWidget {
     required this.content,
   });
 
-  final Animation<double> progress;
-  final bool reduceMotion;
+  final _AppGlassMenuMotion motion;
   final double panelWidth;
   final double panelMaxHeight;
   final Alignment alignment;
@@ -1936,8 +1999,7 @@ class _AppGlassMenuMorph extends MultiChildRenderObjectWidget {
   @override
   _RenderAppGlassMenuMorph createRenderObject(BuildContext context) {
     return _RenderAppGlassMenuMorph(
-      progress: progress,
-      reduceMotion: reduceMotion,
+      motion: motion,
       panelWidth: panelWidth,
       panelMaxHeight: panelMaxHeight,
       alignment: alignment,
@@ -1957,8 +2019,7 @@ class _AppGlassMenuMorph extends MultiChildRenderObjectWidget {
     _RenderAppGlassMenuMorph renderObject,
   ) {
     renderObject.update(
-      progress: progress,
-      reduceMotion: reduceMotion,
+      motion: motion,
       panelWidth: panelWidth,
       panelMaxHeight: panelMaxHeight,
       alignment: alignment,
@@ -1983,8 +2044,7 @@ class _RenderAppGlassMenuMorph extends RenderBox
           _AppGlassMenuMorphParentData
         > {
   _RenderAppGlassMenuMorph({
-    required this.progress,
-    required this.reduceMotion,
+    required this.motion,
     required this.panelWidth,
     required this.panelMaxHeight,
     required this.alignment,
@@ -1997,8 +2057,7 @@ class _RenderAppGlassMenuMorph extends RenderBox
     required this.adaptiveGap,
   });
 
-  Animation<double> progress;
-  bool reduceMotion;
+  _AppGlassMenuMotion motion;
   double panelWidth;
   double panelMaxHeight;
   Alignment alignment;
@@ -2026,8 +2085,7 @@ class _RenderAppGlassMenuMorph extends RenderBox
 
   /// Applies new configuration, marking only what actually changed.
   void update({
-    required Animation<double> progress,
-    required bool reduceMotion,
+    required _AppGlassMenuMotion motion,
     required double panelWidth,
     required double panelMaxHeight,
     required Alignment alignment,
@@ -2041,14 +2099,10 @@ class _RenderAppGlassMenuMorph extends RenderBox
   }) {
     var layoutChanged = false;
     var paintChanged = false;
-    if (!identical(progress, this.progress)) {
-      if (attached) this.progress.removeListener(_handleProgressChanged);
-      this.progress = progress;
-      if (attached) this.progress.addListener(_handleProgressChanged);
-      paintChanged = true;
-    }
-    if (reduceMotion != this.reduceMotion) {
-      this.reduceMotion = reduceMotion;
+    if (!identical(motion, this.motion)) {
+      if (attached) this.motion.removeListener(_handleMotionChanged);
+      this.motion = motion;
+      if (attached) this.motion.addListener(_handleMotionChanged);
       paintChanged = true;
     }
     if (panelWidth != this.panelWidth) {
@@ -2095,21 +2149,21 @@ class _RenderAppGlassMenuMorph extends RenderBox
     if (paintChanged) markNeedsPaint();
   }
 
-  void _handleProgressChanged() {
-    // The painted shell is laid out at the current visual bounds, so each
-    // animation tick changes its size as well as the paint transform.
-    markNeedsLayout();
+  void _handleMotionChanged() {
+    // Content and shell are laid out once at their final bounds. Progress only
+    // changes the mapped paint rectangle and corner clip.
+    markNeedsPaint();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    progress.addListener(_handleProgressChanged);
+    motion.addListener(_handleMotionChanged);
   }
 
   @override
   void detach() {
-    progress.removeListener(_handleProgressChanged);
+    motion.removeListener(_handleMotionChanged);
     super.detach();
   }
 
@@ -2139,19 +2193,11 @@ class _RenderAppGlassMenuMorph extends RenderBox
       adaptive: adaptivePlacement,
       gap: adaptiveGap,
     );
-    // The painted shell follows the current visual rectangle so its corner
-    // radius stays a true circle/rounded-rect at the trigger and its rim and
-    // shadow keep constant proportions while the menu grows.
-    final visualRect = currentVisualRect;
-    final shellSize = visualRect == null
-        ? Size.zero
-        : Size(
-            math.max(0.0, visualRect.width),
-            math.max(0.0, visualRect.height),
-          );
-    shell.layout(BoxConstraints.tight(shellSize), parentUsesSize: true);
-    (shell.parentData! as BoxParentData).offset =
-        visualRect?.topLeft ?? Offset.zero;
+    // Keep the shell at the final panel size. During the morph it is painted
+    // through the same transform as the rows, so progress never forces layout.
+    final finalRect = contentParentData.offset & content.size;
+    shell.layout(BoxConstraints.tight(finalRect.size), parentUsesSize: true);
+    (shell.parentData! as BoxParentData).offset = finalRect.topLeft;
   }
 
   /// Bounds the morph starts from (in local coordinates), or null when the
@@ -2192,7 +2238,7 @@ class _RenderAppGlassMenuMorph extends RenderBox
 
   /// Interpolated panel corner radius for the current animation frame.
   double get currentCornerRadius {
-    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final t = motion.value;
     final start = _triggerRadius;
     return start + (AppGlassMenuMetrics.radius - start) * t;
   }
@@ -2206,7 +2252,7 @@ class _RenderAppGlassMenuMorph extends RenderBox
     final finalRect = contentParentData.offset & content.size;
     final trigger = _triggerRect;
     if (trigger == null) return finalRect;
-    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final t = motion.value;
     final rect = Rect.lerp(trigger, finalRect, t);
     if (rect == null || !rect.isFinite) return finalRect;
     return rect;
@@ -2235,14 +2281,13 @@ class _RenderAppGlassMenuMorph extends RenderBox
     final content = _content;
     if (shell == null || content == null || content.size.isEmpty) return;
     final shellOffset = (shell.parentData! as BoxParentData).offset;
-    context.paintChild(shell, offset + shellOffset);
-
     final rect = currentVisualRect!;
-    final t = _appGlassMenuMotionValue(progress, reduceMotion: reduceMotion);
+    final t = motion.value;
     final contentParentData = content.parentData! as BoxParentData;
     if (t >= 1.0) {
       // Fully open: paint the rows untouched (no clip, no transform) so the
       // settled panel keeps its original content, shadow and blur.
+      context.paintChild(shell, offset + shellOffset);
       context.paintChild(content, offset + contentParentData.offset);
       return;
     }
@@ -2264,12 +2309,13 @@ class _RenderAppGlassMenuMorph extends RenderBox
           1.0,
           1.0,
         );
-      context.pushTransform(
-        needsCompositing,
+      context.pushTransform(needsCompositing, offset, transform, (
+        context,
         offset,
-        transform,
-        (context, offset) => context.paintChild(content, offset),
-      );
+      ) {
+        context.paintChild(shell, offset);
+        context.paintChild(content, offset);
+      });
     });
   }
 }
@@ -2282,14 +2328,14 @@ class _RenderAppGlassMenuMorph extends RenderBox
 /// animated; layout stays fixed.
 class _AppGlassMenuReveal extends StatelessWidget {
   const _AppGlassMenuReveal({
-    required this.progress,
+    required this.motion,
     required this.reduceMotion,
     required this.index,
     required this.count,
     required this.child,
   });
 
-  final Animation<double> progress;
+  final _AppGlassMenuMotion motion;
   final bool reduceMotion;
   final int index;
   final int count;
@@ -2303,10 +2349,10 @@ class _AppGlassMenuReveal extends StatelessWidget {
         : math.min(_kMenuRowStagger, _kMenuRowStaggerSpan / (count - 1));
     final start = _kMenuRowRevealStart + index * step;
     return AnimatedBuilder(
-      animation: progress,
+      animation: motion,
       child: child,
       builder: (context, child) {
-        final t = _appGlassMenuMotionValue(progress, reduceMotion: false);
+        final t = motion.value;
         final local = ((t - start) / _kMenuRowRevealDuration)
             .clamp(0.0, 1.0)
             .toDouble();

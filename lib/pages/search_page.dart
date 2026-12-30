@@ -1,16 +1,20 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/global_state.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
 import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
 import 'package:venera/utils/app_links.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/tags_translation.dart';
@@ -39,6 +43,11 @@ class _SearchPageState extends State<SearchPage> {
   bool aggregatedSearch = false;
 
   var focusNode = FocusNode();
+
+  Animation<double>? _routeAnimation;
+  int _focusGeneration = 0;
+  bool _focusRequested = false;
+  bool _focusReleased = false;
 
   var options = <String>[];
 
@@ -160,9 +169,97 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
+    _routeAnimation?.removeListener(_handleRouteAnimation);
     focusNode.dispose();
     appdata.settings.removeListener(updateSearchSourcesIfNeeded);
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final animation = route?.animation;
+    if (identical(animation, _routeAnimation)) return;
+    _routeAnimation?.removeListener(_handleRouteAnimation);
+    _routeAnimation = animation;
+    _focusRequested = false;
+    _focusReleased = false;
+    animation?.addListener(_handleRouteAnimation);
+    // During the first frame of a push the route can still be offstage, where
+    // ModalRoute.animation reports an always-complete proxy. Focusing in that
+    // window attaches to the FocusNode before the Hero destination is mounted;
+    // the flight then removes the field and the keyboard never appears.
+    if (animation == null ||
+        (animation.isCompleted &&
+            animation.status != AnimationStatus.reverse &&
+            route?.offstage != true)) {
+      _requestSearchFocus();
+    } else if (animation.status == AnimationStatus.reverse) {
+      _cancelFocusRequest();
+    }
+  }
+
+  void _handleRouteAnimation() {
+    final animation = _routeAnimation;
+    if (animation == null) return;
+    if (animation.status == AnimationStatus.reverse) {
+      _cancelFocusRequest();
+      return;
+    }
+    _focusReleased = false;
+    if (!_focusRequested && animation.value >= 1.0) {
+      _requestSearchFocus();
+    }
+  }
+
+  /// Invalidates any queued focus/IME work and drops focus while the route is
+  /// being dismissed. Rapid open followed by back must never focus the field
+  /// or show the keyboard after reverse has begun.
+  void _cancelFocusRequest() {
+    if (_focusReleased) return;
+    _focusReleased = true;
+    _focusGeneration++;
+    _focusRequested = false;
+    focusNode.unfocus();
+  }
+
+  bool _isFocusRequestCurrent(int generation) {
+    if (!mounted || generation != _focusGeneration) return false;
+    final animation = _routeAnimation;
+    return animation == null || animation.status != AnimationStatus.reverse;
+  }
+
+  void _requestSearchFocus() {
+    if (_focusRequested || !mounted) return;
+    final animation = _routeAnimation;
+    if (animation != null && animation.status == AnimationStatus.reverse) {
+      return;
+    }
+    _focusRequested = true;
+    final generation = _focusGeneration;
+    // The search field is wrapped in a Hero. During the flight Flutter removes
+    // the destination Hero child from the tree (the shuttle draws the shared
+    // surface instead) and mounts a fresh EditableText once the flight ends.
+    // Requesting focus before that remount leaves the FocusNode focused while
+    // the new EditableText never opens its text input connection. Wait until
+    // the animation-complete frame has rebuilt the Hero, then focus the real
+    // field and make sure the platform IME is visible.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isFocusRequestCurrent(generation)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isFocusRequestCurrent(generation)) return;
+        if (!focusNode.hasFocus) {
+          focusNode.requestFocus();
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_isFocusRequestCurrent(generation) || !focusNode.hasFocus) {
+            return;
+          }
+          SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+        });
+      });
+    });
   }
 
   void findSearchSources() {
@@ -222,12 +319,61 @@ class _SearchPageState extends State<SearchPage> {
     if (searchSources.isEmpty) {
       return buildEmpty();
     }
-    return Scaffold(
-      body: SmoothCustomScrollView(
+    final body = NotificationListener<ScrollNotification>(
+      onNotification: _handleContentScroll,
+      child: SmoothCustomScrollView(
         scrollbarTopPadding: context.padding.top + 56,
         slivers: buildSlivers().toList(),
       ),
     );
+    // An upward drag that starts inside the header zone collapses the search
+    // state while it follows the finger; releasing below the threshold
+    // springs it back, otherwise the route pops.
+    return Scaffold(
+      body: Stack(
+        children: [
+          body,
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _SearchHeaderDragRegion(
+              onExitDrag: _handleExitDrag,
+              onDragCancel: _cancelExitDrag,
+              onDragEnd: _finishExitDrag,
+              onImeDismiss: _dismissIme,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Closes the keyboard while the exit drag (or any user scroll) runs.
+  void _dismissIme() {
+    _cancelFocusRequest();
+  }
+
+  /// Content drags (both directions) close the keyboard; momentum after the
+  /// finger lifts keeps scrolling without stealing focus back.
+  bool _handleContentScroll(ScrollNotification notification) {
+    _searchContentScrollDismissesIme(notification, _dismissIme);
+    return false;
+  }
+
+  void _handleExitDrag(double dy) {
+    final route = ModalRoute.of(context);
+    if (route is! AppPageRoute) return;
+    if (!route.isCurrent) return;
+    _SearchPageExitDrag.active?.update(dy);
+  }
+
+  void _cancelExitDrag() {
+    _SearchPageExitDrag.active?.cancel();
+  }
+
+  void _finishExitDrag(double dy, double velocity) {
+    _SearchPageExitDrag.active?.end(dy, velocity);
   }
 
   Iterable<Widget> buildSlivers() sync* {
@@ -237,6 +383,7 @@ class _SearchPageState extends State<SearchPage> {
         findSuggestions();
       },
       focusNode: focusNode,
+      heroTag: MiuixSharedTags.search,
     );
     if (suggestions.isNotEmpty) {
       yield buildSuggestions(context);
@@ -487,10 +634,41 @@ class _SearchPageState extends State<SearchPage> {
         ),
         SliverList(
           delegate: SliverChildBuilderDelegate((context, index) {
-            return buildItem(suggestions[index]);
+            return _SearchSuggestionReveal(
+              index: index,
+              child: buildItem(suggestions[index]),
+            );
           }, childCount: suggestions.length),
         ),
       ],
+    );
+  }
+}
+
+class _SearchSuggestionReveal extends StatelessWidget {
+  const _SearchSuggestionReveal({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MiuixMotion.reduceMotionOf(context)) return child;
+    final duration = Duration(
+      milliseconds: 160 + (index.clamp(0, 2).toInt() * 25),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: duration,
+      curve: MiuixMotion.standard,
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 6),
+          child: child,
+        ),
+      ),
     );
   }
 }
@@ -687,5 +865,205 @@ class _SearchHistoryState extends State<_SearchHistory> {
         ).paddingBottom(8).paddingHorizontal(4);
       },
     );
+  }
+}
+
+/// User-driven scroll on the search page dismisses the keyboard.
+///
+/// Only real drags count: ballistic continuation of a finished gesture keeps
+/// scrolling the suggestions without killing focus, matching system apps.
+bool _searchContentScrollDismissesIme(
+  ScrollNotification notification,
+  void Function() onDismiss,
+) {
+  if (notification.depth != 0) return false;
+  DragUpdateDetails? drag;
+  if (notification is ScrollUpdateNotification) {
+    drag = notification.dragDetails;
+  } else if (notification is OverscrollNotification) {
+    drag = notification.dragDetails;
+  } else if (notification is ScrollStartNotification) {
+    if (notification.dragDetails != null) onDismiss();
+    return false;
+  }
+  if (drag != null && drag.delta.dy.abs() >= 0.5) onDismiss();
+  return false;
+}
+
+/// Raw-pointer vertical drag region stacked over the search page header.
+///
+/// It claims only downward-to-upward drags that start in the top band
+/// (status bar padding plus the search bar row), so list scrolling, chips and
+/// buttons below keep every other gesture. The drag drives the route's
+/// predictive-back gesture API directly: the shared Hero follows the route
+/// controller, so the search field shrinks back into the source circle with
+/// the finger.
+class _SearchHeaderDragRegion extends StatefulWidget {
+  const _SearchHeaderDragRegion({
+    required this.onExitDrag,
+    required this.onDragEnd,
+    required this.onDragCancel,
+    required this.onImeDismiss,
+  });
+
+  final void Function(double dy) onExitDrag;
+
+  final void Function(double dy, double velocity) onDragEnd;
+
+  final VoidCallback onDragCancel;
+
+  final VoidCallback onImeDismiss;
+
+  @override
+  State<_SearchHeaderDragRegion> createState() =>
+      _SearchHeaderDragRegionState();
+}
+
+class _SearchHeaderDragRegionState extends State<_SearchHeaderDragRegion> {
+  int? _pointer;
+  double _dy = 0.0;
+  double _velocity = 0.0;
+  Duration? _lastAt;
+  bool _armed = false;
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    _dy = 0.0;
+    _velocity = 0.0;
+    _lastAt = null;
+    _armed = false;
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if (!_armed) {
+      // Arm only on a clearly upward intent; a downward move in the header
+      // band must keep working as an overscroll pull for the page behind.
+      if (event.delta.dy >= 0) {
+        if (_dy > 0.0) {
+          _dy = 0.0;
+        }
+        return;
+      }
+      if (event.delta.dy > -6.0) return;
+      _armed = true;
+      widget.onImeDismiss();
+      _SearchPageExitDrag.begin(context);
+    }
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final lastAt = _lastAt;
+    if (lastAt != null) {
+      final dt = (now - lastAt).inMicroseconds / 1000000.0;
+      if (dt > 0.0001 && dt < 0.25) {
+        final instant = -event.delta.dy / dt;
+        _velocity = (instant * 0.4 + _velocity * 0.6).clamp(-8000.0, 8000.0);
+      }
+    }
+    _lastAt = now;
+    _dy += -event.delta.dy;
+    widget.onExitDrag(_dy);
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    if (!_armed) return;
+    _armed = false;
+    widget.onDragEnd(_dy, _velocity);
+    _dy = 0.0;
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    if (!_armed) return;
+    _armed = false;
+    widget.onDragCancel();
+    _dy = 0.0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final height = top + 56.0;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _handlePointerDown,
+      onPointerMove: _handlePointerMove,
+      onPointerUp: _handlePointerUp,
+      onPointerCancel: _handlePointerCancel,
+      child: SizedBox(height: height, width: double.infinity),
+    );
+  }
+}
+
+/// Drag-exit session bound to the live search route.
+///
+/// The route's gesture API is reused so the transition, the shared Hero and
+/// the settle spring all follow one [MiuixMotionTrack].
+class _SearchPageExitDrag {
+  _SearchPageExitDrag._(this._route, this._navigator);
+
+  final AppPageRoute<dynamic> _route;
+
+  final NavigatorState _navigator;
+
+  static _SearchPageExitDrag? active;
+
+  /// Upward distance (px) that maps the exit drag to the full collapse.
+  static const double exitDistance = 140.0;
+
+  static void begin(BuildContext context) {
+    if (active != null) return;
+    final route = ModalRoute.of(context);
+    if (route is! AppPageRoute || !route.isCurrent) return;
+    final navigator = Navigator.of(context);
+    active = _SearchPageExitDrag._(route, navigator);
+    route.handleStartBackGesture(progress: 1.0);
+    navigator.didStartUserGesture();
+  }
+
+  /// [dy] is the upward distance travelled so far (px, >= 0).
+  void update(double dy) {
+    final route = _route;
+    if (!route.isCurrent) {
+      active = null;
+      return;
+    }
+    // Keep a sliver of progress while dragging: letting the controller reach
+    // exactly 0 mid-drag would mark the route dismissed before the commit pop
+    // runs and the spring settle would finalize it a second time. The commit
+    // spring still takes it to 0 on release.
+    final progress = (1.0 - dy / _SearchPageExitDrag.exitDistance).clamp(
+      0.02,
+      1.0,
+    );
+    route.handleUpdateBackGestureProgress(progress: progress);
+  }
+
+  void end(double dy, double velocity) {
+    active = null;
+    final route = _route;
+    if (!route.isCurrent) {
+      _navigator.didStopUserGesture();
+      return;
+    }
+    final commit = dy >= _SearchPageExitDrag.exitDistance * 0.55 || velocity >= 900.0;
+    if (commit) {
+      route.handleCommitBackGesture();
+    } else {
+      route.handleCancelBackGesture();
+    }
+  }
+
+  void cancel() {
+    active = null;
+    final route = _route;
+    if (!route.isCurrent) {
+      _navigator.didStopUserGesture();
+      return;
+    }
+    route.handleCancelBackGesture();
   }
 }

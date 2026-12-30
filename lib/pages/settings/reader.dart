@@ -2331,6 +2331,7 @@ class _MiuixRollingSettingsScaffold extends StatefulWidget {
     this.onBack,
     this.backTooltip = 'Back',
     this.trailing,
+    this.heroTag,
   });
 
   final String title;
@@ -2338,6 +2339,7 @@ class _MiuixRollingSettingsScaffold extends StatefulWidget {
   final VoidCallback? onBack;
   final String backTooltip;
   final Widget? trailing;
+  final Object? heroTag;
 
   @override
   State<_MiuixRollingSettingsScaffold> createState() =>
@@ -2467,13 +2469,26 @@ class _MiuixRollingSettingsScaffoldState
                                 data: MediaQuery.of(
                                   context,
                                 ).copyWith(textScaler: titleScaler),
-                                child: Text(
-                                  widget.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  softWrap: false,
-                                  style: style,
-                                ),
+                                child: widget.heroTag == null
+                                    ? Text(
+                                        widget.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        softWrap: false,
+                                        style: style,
+                                      )
+                                    : MiuixSharedHero(
+                                        tag: widget.heroTag!,
+                                        borderRadius: 0,
+                                        backgroundColor: Colors.transparent,
+                                        child: Text(
+                                          widget.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          softWrap: false,
+                                          style: style,
+                                        ),
+                                      ),
                               ),
                             ),
                           ),
@@ -3081,8 +3096,7 @@ class _MiuixReaderSettingsView extends StatelessWidget {
           final expandedHeader =
               MiuixGradientBarDefaults.barHeight +
               MiuixRollingHeaderDefaults.titleExtent;
-          final contentTop =
-              topInset + (showTopBar ? expandedHeader : 0.0) + 4;
+          final contentTop = topInset + (showTopBar ? expandedHeader : 0.0) + 4;
           final scrollView = SmoothCustomScrollView(
             scrollbarTopPadding: 0,
             slivers: [
@@ -3098,9 +3112,14 @@ class _MiuixReaderSettingsView extends StatelessWidget {
             ],
           );
           if (showTopBar) {
+            final sharedTitle = detail?.title ?? title;
+            final sharedIndex = _settingsCategories.indexOf(sharedTitle);
             final page = _MiuixReaderSurface(
               child: _MiuixRollingSettingsScaffold(
-                title: (detail?.title ?? title).tl,
+                title: sharedTitle.tl,
+                heroTag: sharedIndex < 0
+                    ? null
+                    : MiuixSharedTags.settingsCategory(sharedIndex),
                 onBack: back,
                 backTooltip: 'Back'.tl,
                 body: scrollView,

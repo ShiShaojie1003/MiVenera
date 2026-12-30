@@ -71,6 +71,64 @@ class _MiuixOverlayScope extends InheritedWidget {
 bool isUnderMiuixOverlayHeader(BuildContext context) =>
     _MiuixOverlayScope.of(context);
 
+/// Defaults for the top-edge pull gesture that opens global search.
+abstract final class MiuixTopPullSearchDefaults {
+  /// Downward finger travel at the top edge that maps to the full search
+  /// expansion (drag-following progress 0..1).
+  ///
+  /// This is intentionally larger than a small overscroll bounce, so pulling
+  /// merely to restore an expanded title or reveal the bottom capsule never
+  /// launches search by accident.
+  static const double triggerDistance = 72.0;
+
+  /// Release progress at or above which the drag-driven search opens.
+  ///
+  /// Releases below this spring the expansion back into the source button.
+  static const double commitProgress = 0.62;
+
+  /// Downward release velocity (px/s) that commits the open even when the
+  /// release progress is still below [commitProgress].
+  static const double commitVelocity = 520.0;
+}
+
+/// Exposes the host pane's top-pull search action to the four main tabs.
+///
+/// Only installed by [NaviPane] when the host supplies [onTopPullSearch].
+/// Pushed pages and standalone lists therefore keep their existing scrolling
+/// behaviour without an extra notification listener.
+class MiuixTopPullSearchScope extends InheritedWidget {
+  const MiuixTopPullSearchScope({super.key, required this.host, required super.child});
+
+  final MiuixTopPullSearchHost host;
+
+  static MiuixTopPullSearchScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MiuixTopPullSearchScope>();
+
+  @override
+  bool updateShouldNotify(MiuixTopPullSearchScope oldWidget) =>
+      host != oldWidget.host;
+}
+
+/// Bridge between the pane's top-edge pull gesture and the shell that owns
+/// the search route.
+///
+/// [onPullUpdate] streams the live downward finger distance while the drag is
+/// active so the search entry can follow the finger, and [onPullEnd] reports
+/// the final distance together with the downward release velocity (px/s) so
+/// the shell can commit or spring the expansion back.
+abstract interface class MiuixTopPullSearchHost {
+  /// Downward distance of the live top-edge pull (px, >= 0) and the current
+  /// downward finger velocity (px/s).
+  void onPullUpdate(double distance, double velocity);
+
+  /// The pull ended with the given distance and downward velocity.
+  ///
+  /// A negative velocity means the finger was moving back up when released.
+  /// Fired from the pointer release and, as a fallback, from the scroll end
+  /// notification.
+  void onPullEnd(double distance, double velocity);
+}
+
 /// Defaults for the rolling (collapsing) Miuix page title.
 ///
 /// The shared header is an action row of [MiuixGradientBarDefaults.barHeight]
@@ -260,9 +318,28 @@ class _MiuixRollingHeaderScrollListenerState
   /// Physical scroll offset observed on the previous notification.
   double? _pixels;
 
+  /// Top-pull search action installed by [NaviPane]. Null outside the main tabs.
+  MiuixTopPullSearchScope? _topPullSearch;
+
+  /// Whether the active drag started at the top edge.
+  bool _topPullEligible = false;
+
+  /// Guards against firing the end callback twice during the same drag.
+  bool _topPullTriggered = false;
+
+  /// Signed distance accumulated during the current top-edge pull.
+  double _topPullDistance = 0.0;
+
+  /// Smoothed downward velocity (px/s) of the current top-edge pull.
+  double _topPullVelocity = 0.0;
+
+  /// Time of the last velocity sample of the current top-edge pull.
+  Duration? _topPullLastAt;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _topPullSearch = MiuixTopPullSearchScope.maybeOf(context);
     final collapse = MiuixRollingHeaderScope.collapseOf(context);
     if (!identical(collapse, _collapse)) {
       _collapse = collapse;
@@ -355,11 +432,79 @@ class _MiuixRollingHeaderScrollListenerState
     return false;
   }
 
-  bool _handleScroll(ScrollNotification notification) {
-    if (_collapse == null ||
-        !_isTracked(notification.metrics, notification.depth)) {
-      return false;
+  void _resetTopPullSearch() {
+    _topPullEligible = false;
+    _topPullTriggered = false;
+    _topPullDistance = 0.0;
+    _topPullVelocity = 0.0;
+    _topPullLastAt = null;
+  }
+
+  /// A user gesture that starts at the very top and pulls downward opens
+  /// search while it follows the finger. The live distance streams to
+  /// [MiuixTopPullSearchHost.onPullUpdate]; on release the final distance and
+  /// downward velocity reach [MiuixTopPullSearchHost.onPullEnd] so the shell
+  /// commits or springs the expansion back. It works for both clamping
+  /// physics (negative overscroll notifications) and bouncing physics
+  /// (negative pixels plus scroll updates). Starting away from the top never
+  /// arms the gesture, so scrolling back to the top cannot accidentally open
+  /// search.
+  void _handleTopPullSearch(ScrollNotification notification) {
+    final search = _topPullSearch;
+    if (search == null) return;
+    if (notification is ScrollStartNotification) {
+      _resetTopPullSearch();
+      _topPullEligible =
+          notification.dragDetails != null &&
+          notification.metrics.pixels <= 0.0;
+      return;
     }
+    if (notification is ScrollEndNotification) {
+      if (_topPullEligible && _topPullDistance > 0.0) {
+        _topPullTriggered = true;
+        search.host.onPullEnd(_topPullDistance, _topPullVelocity);
+      }
+      _resetTopPullSearch();
+      return;
+    }
+    if (!_topPullEligible || _topPullTriggered) return;
+    final DragUpdateDetails? drag = switch (notification) {
+      ScrollUpdateNotification n => n.dragDetails,
+      OverscrollNotification n => n.dragDetails,
+      _ => null,
+    };
+    if (drag == null) return;
+    if (notification.metrics.pixels > 0.0) {
+      _topPullDistance = 0.0;
+      return;
+    }
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final lastAt = _topPullLastAt;
+    if (lastAt != null) {
+      final dt = (now - lastAt).inMicroseconds / 1000000.0;
+      if (dt > 0.0001 && dt < 0.25) {
+        final instant = drag.delta.dy / dt;
+        _topPullVelocity = (instant * 0.4 + _topPullVelocity * 0.6).clamp(
+          -8000.0,
+          8000.0,
+        );
+      }
+    }
+    _topPullLastAt = now;
+    final next = _topPullDistance + drag.delta.dy;
+    if (next < 0.0 && _topPullDistance <= 0.0) {
+      // Never armed: keep the release silent so a stray upward start does not
+      // commit the search when the finger returns to the top.
+      return;
+    }
+    _topPullDistance = next.clamp(0.0, double.infinity);
+    search.host.onPullUpdate(_topPullDistance, _topPullVelocity);
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    if (!_isTracked(notification.metrics, notification.depth)) return false;
+    _handleTopPullSearch(notification);
+    if (_collapse == null) return false;
     final pixels = notification.metrics.pixels;
     _syncOverscroll(pixels);
     if (notification is ScrollStartNotification) {
@@ -465,12 +610,13 @@ class _MiuixRollingHeaderScrollListenerState
     _virtual = null;
     _seenCollapse = null;
     _pixels = null;
+    _topPullSearch = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_collapse == null) return widget.child;
+    if (_collapse == null && _topPullSearch == null) return widget.child;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _handleMetrics,
       child: NotificationListener<ScrollNotification>(
@@ -677,6 +823,7 @@ class NaviPane extends StatefulWidget {
     required this.observer,
     required this.navigatorKey,
     this.miuixHeaderExtent,
+    this.onTopPullSearch,
     super.key,
   });
 
@@ -700,6 +847,15 @@ class NaviPane extends StatefulWidget {
   /// tint cover the interactive capsules.
   final double Function(int page)? miuixHeaderExtent;
 
+  /// Opens global search when the current main tab is pulled down at its top
+  /// edge. Supplied by the shell that owns the search route so the pane does
+  /// not depend on page classes.
+  ///
+  /// The pull gesture morphs the toolbar's search button into a search field
+  /// in place while the finger moves; this callback fires only on release when
+  /// the gesture commits, so the pushed page owns the IME timing.
+  final VoidCallback? onTopPullSearch;
+
   @override
   State<NaviPane> createState() => NaviPaneState();
 
@@ -708,11 +864,101 @@ class NaviPane extends StatefulWidget {
   }
 }
 
+/// Drives the pane's in-header search expansion from the top-edge pull.
+///
+/// During the drag the search button morphs into a search field in place
+/// (progress = distance / triggerDistance) so the motion follows the finger
+/// without pushing a route — a push mid-drag would cancel the active pointer.
+/// Only the release decides the outcome: commit opens the search page (whose
+/// focus pipeline shows the keyboard after the route settles), otherwise the
+/// preview springs back into the button.
+class _PanePullSearchHost implements MiuixTopPullSearchHost {
+  const _PanePullSearchHost({required this.state});
+
+  final NaviPaneState state;
+
+  @override
+  void onPullUpdate(double distance, double velocity) {
+    if (!state.mounted) return;
+    if (ModalRoute.of(state.context)?.isCurrent == false) return;
+    state._updateTopPullPreview(distance, velocity);
+  }
+
+  @override
+  void onPullEnd(double distance, double velocity) {
+    if (!state.mounted) return;
+    if (ModalRoute.of(state.context)?.isCurrent == false) return;
+    state._finishTopPullPreview();
+  }
+}
+
 typedef NaviItemTapListener = void Function(int);
 
 class NaviPaneState extends State<NaviPane>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _canPop = true;
+
+  /// In-header search expansion preview driven by the live top-edge pull.
+  ///
+  /// 0 = the 42dp search button, 1 = the full-width search field. The drag
+  /// snaps the value under the finger; a cancelled release springs back to
+  /// zero and a committed release resets immediately so the pushed page's
+  /// shared Hero carries the morph.
+  late final MiuixCancelableMotionController _topPullPreview =
+      MiuixCancelableMotionController(
+        vsync: this,
+        duration: MiuixMotion.tabSwitch,
+      );
+
+  double get topPullPreviewProgress => _topPullPreview.value;
+
+  /// Whether a live top-pull gesture currently drives the preview.
+  bool _topPullActive = false;
+
+  double _topPullLastDistance = 0.0;
+
+  double _topPullLastVelocity = 0.0;
+
+  void _updateTopPullPreview(double distance, double velocity) {
+    if (!mounted) return;
+    _topPullActive = true;
+    _topPullLastDistance = distance;
+    _topPullLastVelocity = velocity;
+    _topPullPreview.snapTo(
+      (distance / MiuixTopPullSearchDefaults.triggerDistance).clamp(0.0, 1.0),
+    );
+  }
+
+  /// Ends the live pull on pointer release (or the scroll-end fallback).
+  ///
+  /// Deferring to the pointer release instead of the scroll end notification
+  /// keeps the commit immediate: bouncing scroll physics keeps reporting
+  /// ballistic updates until the overscroll springs back, which would delay
+  /// the search open by the whole rebound.
+  void _finishTopPullPreview() {
+    if (!mounted || !_topPullActive) return;
+    _topPullActive = false;
+    final distance = _topPullLastDistance;
+    final velocity = _topPullLastVelocity;
+    final progress = (distance / MiuixTopPullSearchDefaults.triggerDistance)
+        .clamp(0.0, 1.0);
+    final commit =
+        progress >= MiuixTopPullSearchDefaults.commitProgress ||
+        velocity >= MiuixTopPullSearchDefaults.commitVelocity;
+    if (commit) {
+      // The route push owns the remaining morph; drop the preview at once so
+      // it never doubles the Hero.
+      _topPullPreview.snapTo(0.0);
+      widget.onTopPullSearch?.call();
+    } else {
+      final releaseVelocity =
+          (-velocity / MiuixTopPullSearchDefaults.triggerDistance).clamp(
+            -4.0,
+            0.0,
+          );
+      _topPullPreview.springTo(0.0, velocity: releaseVelocity);
+    }
+  }
 
   late int _currentPage = widget.initialPage;
 
@@ -889,6 +1135,20 @@ class NaviPaneState extends State<NaviPane>
     onRebuild(context);
   }
 
+  void triggerTopPullSearch() {
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    widget.onTopPullSearch?.call();
+  }
+
+  /// Drag-following bridge for the top-edge pull that opens search.
+  ///
+  /// A tap on the search action keeps the legacy [triggerTopPullSearch] path;
+  /// this host only receives the live top-pull gesture.
+  late final MiuixTopPullSearchHost topPullSearchHost = _PanePullSearchHost(
+    state: this,
+  );
+
   void updatePage(int index) {
     for (var listener in _naviItemTapListeners) {
       listener(index);
@@ -919,6 +1179,7 @@ class NaviPaneState extends State<NaviPane>
 
   @override
   void dispose() {
+    _topPullPreview.dispose();
     controller.dispose();
     for (final notifier in _miuixHeaderCollapse.values) {
       notifier.dispose();
@@ -1291,6 +1552,13 @@ class NaviPaneState extends State<NaviPane>
                       ),
                     ),
                   ),
+                  _buildTopPullPreview(
+                    width: width,
+                    safe: safe,
+                    barHeight: barHeight,
+                    visible: visible,
+                    showOverflow: showOverflow,
+                  ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -1347,8 +1615,100 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
+  /// In-place search expansion preview driven by the live top-edge pull.
+  ///
+  /// Morphs the toolbar's search circle into a full-width search pill while
+  /// the finger pulls down (progress 0..1). Only drawn during the gesture:
+  /// a committed release resets to zero instantly because the pushed search
+  /// page's shared Hero owns the rest of the morph.
+  Widget _buildTopPullPreview({
+    required double width,
+    required EdgeInsets safe,
+    required double barHeight,
+    required List<PaneActionEntry> visible,
+    required bool showOverflow,
+  }) {
+    final searchIndex = visible.indexWhere((a) => a.icon == Icons.search);
+    if (searchIndex < 0) return const SizedBox.shrink();
+    final actionCount = visible.length + (showOverflow ? 1 : 0);
+    final clusterWidth = actionCount * 42.0 + (actionCount - 1) * 8.0;
+    final clusterLeft = width - (16 + safe.right) - clusterWidth;
+    final buttonLeft = clusterLeft + searchIndex * 50.0;
+    final top = (barHeight - 42.0) / 2;
+    final expandedLeft = 16 + safe.left;
+    final expandedRight = width - 16 - safe.right;
+    final colors = AppGlassColors.of(context);
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _topPullPreview.animation,
+          builder: (context, _) {
+            final p = _topPullPreview.value.clamp(0.0, 1.0).toDouble();
+            if (p <= 0.001) return const SizedBox.shrink();
+            final left = buttonLeft + (expandedLeft - buttonLeft) * p;
+            final right = (buttonLeft + 42.0) +
+                (expandedRight - (buttonLeft + 42.0)) * p;
+            final previewWidth = math.max(42.0, right - left);
+            final hintOpacity = ((p - 0.2) / 0.35).clamp(0.0, 1.0).toDouble();
+            final iconPad = 10.5 + (16.0 - 10.5) * p;
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: previewWidth,
+                  height: 42,
+                  child: AppGlassSurface(
+                    key: const ValueKey('miuix_top_pull_search_preview'),
+                    radius: 21,
+                    blur: 0,
+                    padding: EdgeInsets.zero,
+                    child: Padding(
+                      padding: EdgeInsets.only(left: iconPad),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search,
+                            size: 21,
+                            color: colors.foreground,
+                          ),
+                          if (hintOpacity > 0.0) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ClipRect(
+                                child: Opacity(
+                                  opacity: hintOpacity,
+                                  child: Text(
+                                    'Search'.tl,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.clip,
+                                    style: TextStyle(
+                                      color: colors.secondary,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildMiuixTopActionButton(PaneActionEntry action) {
-    return AppGlassCircleButton(
+    Widget button = AppGlassCircleButton(
       key: ValueKey(
         action.icon == Icons.search
             ? 'miuix_top_search_button'
@@ -1360,6 +1720,15 @@ class NaviPaneState extends State<NaviPane>
       iconSize: 21,
       onPressed: action.onTap,
     );
+    if (action.icon == Icons.search) {
+      button = MiuixSharedHero(
+        tag: MiuixSharedTags.search,
+        borderRadius: 21,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: button,
+      );
+    }
+    return button;
   }
 
   /// Floating liquid-glass capsule. The caller positions it over the page and
@@ -2153,8 +2522,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     if (state.mainViewUpdateHandler == _handlePageUpdate) {
       state.mainViewUpdateHandler = null;
     }
-    if (state._mainViewBottomBarHandler ==
-        _handleExternalBottomBarVisibility) {
+    if (state._mainViewBottomBarHandler == _handleExternalBottomBarVisibility) {
       state._mainViewBottomBarHandler = null;
     }
     _slideController.dispose();
@@ -2285,6 +2653,7 @@ class _NaviMainViewState extends State<_NaviMainView>
 
   void _handlePageSwipePointerUp(PointerUpEvent event) {
     if (event.pointer != _pageSwipePointer) return;
+    state.topPullSearchHost.onPullEnd(0.0, 0.0);
     final dx = _pageSwipeDx;
     final dy = _pageSwipeDy;
     final blocked = _pageSwipeBlocked;
@@ -2335,6 +2704,7 @@ class _NaviMainViewState extends State<_NaviMainView>
 
   void _handlePageSwipePointerCancel(PointerCancelEvent event) {
     if (event.pointer != _pageSwipePointer) return;
+    state.topPullSearchHost.onPullEnd(0.0, 0.0);
     _pageSwipePointer = null;
     _pageSwipeVelocity = null;
     _pageSwipeBlocked = false;
@@ -2500,8 +2870,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     final anchor = _bottomBarScrollAnchor ??= 0.0;
     if (current > anchor && current > 0 && !overflow && !_bottomBarHidden) {
       _setBottomBarHidden(true);
-    } else if ((current < anchor - _bottomBarRevealThreshold ||
-            current <= 0) &&
+    } else if ((current < anchor - _bottomBarRevealThreshold || current <= 0) &&
         _bottomBarHidden) {
       _setBottomBarHidden(false);
     }
@@ -2730,7 +3099,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     // Positioned.fill inside this clipped viewport, so pages whose content
     // has a natural max width still fill the whole pane and slide the full
     // pane width.
-    final rawContent = SizedBox.expand(
+    Widget rawContent = SizedBox.expand(
       child: ClipRect(
         child: AnimatedBuilder(
           animation: _slideController,
@@ -2738,6 +3107,12 @@ class _NaviMainViewState extends State<_NaviMainView>
         ),
       ),
     );
+    if (state.widget.onTopPullSearch != null) {
+      rawContent = MiuixTopPullSearchScope(
+        host: state.topPullSearchHost,
+        child: rawContent,
+      );
+    }
 
     // Plain MaterialApp harnesses/tests can opt into the Miuix style without
     // installing MiuixTheme; only take the glass overlay path when the theme
@@ -2793,7 +3168,9 @@ class _NaviMainViewState extends State<_NaviMainView>
             right: 0,
             top: 0,
             child: AnimatedBuilder(
-              animation: state.miuixHeaderCollapseFor(state.currentPage).visuals,
+              animation: state
+                  .miuixHeaderCollapseFor(state.currentPage)
+                  .visuals,
               // The foreground window is independent of the band height and
               // keeps the full action-row + title extent so the rolling title
               // never gets clipped while the band shrinks.
@@ -2814,7 +3191,9 @@ class _NaviMainViewState extends State<_NaviMainView>
                   extent: bandExtent,
                   progress: header.blurProgress,
                   showBackdrop: !hasPillRow,
-                  overhang: hasPillRow ? 0.0 : MiuixGradientBarDefaults.overhang,
+                  overhang: hasPillRow
+                      ? 0.0
+                      : MiuixGradientBarDefaults.overhang,
                   childHeight:
                       MiuixGradientBarDefaults.barHeight +
                       MiuixRollingHeaderDefaults.titleExtent,

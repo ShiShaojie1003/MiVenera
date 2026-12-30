@@ -1294,6 +1294,7 @@ class SliverSearchBar extends StatefulWidget {
     this.onChanged,
     this.action,
     this.focusNode,
+    this.heroTag,
   });
 
   final SearchBarController controller;
@@ -1303,6 +1304,8 @@ class SliverSearchBar extends StatefulWidget {
   final Widget? action;
 
   final FocusNode? focusNode;
+
+  final Object? heroTag;
 
   @override
   State<SliverSearchBar> createState() => _SliverSearchBarState();
@@ -1368,6 +1371,7 @@ class _SliverSearchBarState extends State<SliverSearchBar>
         onChanged: widget.onChanged,
         action: widget.action,
         focusNode: widget.focusNode,
+        heroTag: widget.heroTag,
       ),
     );
   }
@@ -1386,6 +1390,8 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
 
   final FocusNode? focusNode;
 
+  final Object? heroTag;
+
   const _SliverSearchBarDelegate({
     required this.editingController,
     required this.controller,
@@ -1393,6 +1399,7 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     this.onChanged,
     this.action,
     this.focusNode,
+    this.heroTag,
   });
 
   static const _kAppBarHeight = 52.0;
@@ -1403,36 +1410,40 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    // Latest Miuix look: a flat header over the page surface — no solid
+    // theme-colored wrap and no bottom divider. The field itself is the
+    // shared glass pill so the circle button keeps morphing into it.
     return Container(
       height: _kAppBarHeight + topPadding,
       width: double.infinity,
       padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
+      color: Theme.of(context).colorScheme.surface,
       child: Row(
         children: [
           const SizedBox(width: 8),
           const BackButton(),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: TextField(
-                focusNode: focusNode,
-                controller: editingController,
-                decoration: InputDecoration(
-                  hintText: "Search".tl,
-                  border: InputBorder.none,
+            child: MiuixSharedHero(
+              tag: heroTag ?? const _NoSearchHeroTag(),
+              enabled: heroTag != null,
+              borderRadius: 26,
+              backgroundColor: Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: TextField(
+                  focusNode: focusNode,
+                  controller: editingController,
+                  decoration: InputDecoration(
+                    hintText: "Search".tl,
+                    border: InputBorder.none,
+                  ),
+                  onSubmitted: (text) {
+                    controller.onSearch?.call(text);
+                  },
+                  onChanged: onChanged,
                 ),
-                onSubmitted: (text) {
-                  controller.onSearch?.call(text);
-                },
-                onChanged: onChanged,
               ),
             ),
           ),
@@ -1472,8 +1483,13 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
         topPadding != oldDelegate.topPadding ||
         action != oldDelegate.action ||
         onChanged != oldDelegate.onChanged ||
-        focusNode != oldDelegate.focusNode;
+        focusNode != oldDelegate.focusNode ||
+        heroTag != oldDelegate.heroTag;
   }
+}
+
+class _NoSearchHeroTag {
+  const _NoSearchHeroTag();
 }
 
 class AppSearchBar extends StatefulWidget {
@@ -1538,17 +1554,13 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.paddingOf(context).top;
+    // Same flat Miuix look as the pinned sliver bar: plain surface, no
+    // divider under the row.
     return Container(
       height: _kAppBarHeight + topPadding,
       width: double.infinity,
       padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
+      color: Theme.of(context).colorScheme.surface,
       child: Row(
         children: [
           const SizedBox(width: 8),

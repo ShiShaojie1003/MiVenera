@@ -218,10 +218,11 @@ void main() {
         );
 
         for (final index in [0, histories.length]) {
-          final hero = tester.widget<Hero>(find.byType(Hero).at(index));
-          final tile = tester.widget<SimpleComicTile>(
-            find.byType(SimpleComicTile).at(index),
+          final tileFinder = find.byType(SimpleComicTile).at(index);
+          final hero = tester.widget<Hero>(
+            find.descendant(of: tileFinder, matching: find.byType(Hero)),
           );
+          final tile = tester.widget<SimpleComicTile>(tileFinder);
           navigatorKey.currentState!.push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(

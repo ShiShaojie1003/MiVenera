@@ -1,0 +1,213 @@
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/material.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
+
+/// Stable identifiers and lightweight wrappers for shared-element motion.
+///
+/// The tag factory deliberately keeps the route-local marker supplied by the
+/// caller. Several pages can show the same comic at once, so using only the
+/// source/id pair would create duplicate Hero tags inside one route.
+abstract final class MiuixSharedTags {
+  static String comicCover(Object heroId) => 'miuix.comic.cover:$heroId';
+
+  static String comicTitle(Object heroId) => 'miuix.comic.title:$heroId';
+
+  static String imageFavorite(
+    String sourceKey,
+    String id,
+    int episode,
+    int page,
+  ) => 'miuix.image:$sourceKey:$id:$episode:$page';
+
+  static String settingsCategory(int category) =>
+      'miuix.settings.category:$category';
+
+  static const String search = 'miuix.global.search';
+}
+
+/// The common Hero boundary used by covers, image previews and the search
+/// surface. It keeps the flight subtree small and paints it in its own layer so
+/// a moving shared element does not invalidate the surrounding list.
+///
+/// Flutter's Hero owns the transition duration and follows the route's raw
+/// controller during predictive-back gestures, so `transitionOnUserGestures`
+/// keeps the shared element on the same progress as the page transition.
+class MiuixSharedHero extends StatelessWidget {
+  const MiuixSharedHero({
+    super.key,
+    required this.tag,
+    required this.child,
+    this.borderRadius = 8,
+    this.enabled = true,
+    this.placeholder,
+    this.backgroundColor,
+    this.flightChild,
+  });
+
+  final Object tag;
+  final Widget child;
+  final double borderRadius;
+  final bool enabled;
+  final WidgetBuilder? placeholder;
+
+  /// Optional cached visual used in the flight overlay instead of rebuilding
+  /// the destination subtree.
+  final Widget? flightChild;
+
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled || MiuixMotion.reduceMotionOf(context)) {
+      return child;
+    }
+    final fallbackBackground =
+        backgroundColor ?? Theme.of(context).colorScheme.secondaryContainer;
+    return Hero(
+      tag: tag,
+      transitionOnUserGestures: true,
+      curve: MiuixMotion.emphasised,
+      reverseCurve: MiuixMotion.exit,
+      createRectTween: (begin, end) =>
+          MaterialRectArcTween(begin: begin, end: end),
+      // With no custom placeholder let Flutter keep the source child offstage
+      // (preserving its state) for the duration of the flight. Rebuilding the
+      // source child here painted it again under the moving shuttle, which
+      // read as a ghosted double image on long morphs such as the round search
+      // action expanding into the search field.
+      placeholderBuilder: placeholder == null
+          ? null
+          : (context, size, child) => placeholder!(context),
+      flightShuttleBuilder:
+          (flightContext, animation, direction, fromContext, toContext) {
+            final fromHero = fromContext
+                .findAncestorWidgetOfExactType<MiuixSharedHero>();
+            final toHero = toContext
+                .findAncestorWidgetOfExactType<MiuixSharedHero>();
+            final pushing = direction == HeroFlightDirection.push;
+            final sourceHero = pushing ? fromHero : toHero;
+            final destinationHero = pushing ? toHero : fromHero;
+            final sourceRadius = sourceHero?.borderRadius ?? borderRadius;
+            final destinationRadius =
+                destinationHero?.borderRadius ?? borderRadius;
+            // The route whose animation actually drives the morph: for a push
+            // the destination route, for a pop the source (popped) route. A
+            // push diverted into a pop keeps the original destination route,
+            // whose animation is now running in reverse.
+            final activeContext = pushing ? toContext : fromContext;
+            final activeAnimation =
+                ModalRoute.of(activeContext)?.animation ?? animation;
+            return _MiuixSharedHeroShuttle(
+              animation: activeAnimation,
+              sourceRadius: sourceRadius,
+              destinationRadius: destinationRadius,
+              sourceSurface: _flightSurface(
+                sourceHero,
+                destinationHero,
+                child,
+              ),
+              destinationSurface: _flightSurface(
+                destinationHero,
+                sourceHero,
+                child,
+              ),
+              sourceBackground: sourceHero?.backgroundColor,
+              destinationBackground: destinationHero?.backgroundColor,
+              fallbackBackground: fallbackBackground,
+            );
+          },
+      child: RepaintBoundary(child: child),
+    );
+  }
+
+  static Widget _flightSurface(
+    MiuixSharedHero? preferred,
+    MiuixSharedHero? fallback,
+    Widget child,
+  ) {
+    return preferred?.flightChild ??
+        preferred?.child ??
+        fallback?.flightChild ??
+        fallback?.child ??
+        child;
+  }
+}
+
+/// Stateful Hero flight surface that follows the active route animation.
+///
+/// Flutter captures the flight direction when the shuttle is first built and
+/// keeps the same shuttle when a push is diverted into a pop (for example the
+/// user taps back while the destination is still flying in). Reading the route
+/// animation through a [MiuixMotionTrack] instead of the captured direction
+/// keeps the radius continuous across that handoff, while the surface and
+/// background switch from the destination to the source as soon as the active
+/// route enters reverse.
+class _MiuixSharedHeroShuttle extends StatefulWidget {
+  const _MiuixSharedHeroShuttle({
+    required this.animation,
+    required this.sourceRadius,
+    required this.destinationRadius,
+    required this.sourceSurface,
+    required this.destinationSurface,
+    required this.sourceBackground,
+    required this.destinationBackground,
+    required this.fallbackBackground,
+  });
+
+  final Animation<double> animation;
+  final double sourceRadius;
+  final double destinationRadius;
+  final Widget sourceSurface;
+  final Widget destinationSurface;
+  final Color? sourceBackground;
+  final Color? destinationBackground;
+  final Color fallbackBackground;
+
+  @override
+  State<_MiuixSharedHeroShuttle> createState() =>
+      _MiuixSharedHeroShuttleState();
+}
+
+class _MiuixSharedHeroShuttleState extends State<_MiuixSharedHeroShuttle> {
+  final MiuixMotionTrack _track = MiuixMotionTrack();
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: widget.animation,
+        builder: (context, _) {
+          final progress = _track.update(
+            widget.animation,
+            reduceMotion: MiuixMotion.reduceMotionOf(context),
+          );
+          final status = widget.animation.status;
+          final reverse =
+              status == AnimationStatus.reverse ||
+              status == AnimationStatus.dismissed;
+          final radius =
+              lerpDouble(
+                widget.sourceRadius,
+                widget.destinationRadius,
+                progress,
+              ) ??
+              widget.sourceRadius;
+          final background = reverse
+              ? widget.sourceBackground ??
+                    widget.destinationBackground ??
+                    widget.fallbackBackground
+              : widget.destinationBackground ??
+                    widget.sourceBackground ??
+                    widget.fallbackBackground;
+          return Material(
+            color: background,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(radius),
+            child: reverse ? widget.sourceSurface : widget.destinationSurface,
+          );
+        },
+      ),
+    );
+  }
+}

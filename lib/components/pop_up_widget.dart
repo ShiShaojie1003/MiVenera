@@ -1,6 +1,35 @@
 part of 'components.dart';
 
-class PopUpWidget<T> extends PopupRoute<T> {
+/// Shared route-owned motion progress for popup routes.
+///
+/// The track lives on the route instance so a dismissal that interrupts an
+/// entrance continues from the currently painted visual progress instead of
+/// applying the exit curve to the raw route value.
+mixin _MiuixPopupMotion<T> on PopupRoute<T> {
+  final MiuixMotionTrack _motion = MiuixMotionTrack();
+
+  @override
+  void install() {
+    super.install();
+    animation?.addStatusListener(_handleMotionStatus);
+  }
+
+  @override
+  void dispose() {
+    animation?.removeStatusListener(_handleMotionStatus);
+    super.dispose();
+  }
+
+  void _handleMotionStatus(AnimationStatus _) {
+    final animation = this.animation;
+    if (animation != null) _motion.update(animation);
+  }
+
+  double _updateMotion(Animation<double> animation) =>
+      _motion.update(animation);
+}
+
+class PopUpWidget<T> extends PopupRoute<T> with _MiuixPopupMotion<T> {
   PopUpWidget(this.widget);
 
   final Widget widget;
@@ -79,7 +108,10 @@ class PopUpWidget<T> extends PopupRoute<T> {
   }
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 220);
+  Duration get transitionDuration => MiuixMotion.popup;
+
+  @override
+  Duration get reverseTransitionDuration => MiuixMotion.popup;
 
   @override
   Widget buildTransitions(
@@ -88,14 +120,23 @@ class PopUpWidget<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return FadeTransition(
-      opacity: animation.drive(
-        Tween(
-          begin: 0.0,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-      ),
+    if (MiuixMotion.reduceMotionOf(context)) {
+      return RepaintBoundary(child: child);
+    }
+    return AnimatedBuilder(
+      animation: animation,
       child: RepaintBoundary(child: child),
+      builder: (context, child) {
+        final progress = _updateMotion(animation).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: progress,
+          child: Transform.scale(
+            alignment: Alignment.center,
+            scale: 0.985 + (1.0 - 0.985) * progress,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

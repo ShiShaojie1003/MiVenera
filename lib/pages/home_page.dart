@@ -22,6 +22,7 @@ import 'package:venera/foundation/read_later.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/webdav_library_store.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/pages/comic_collections_page.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/pages/webdav_library_page.dart';
@@ -823,6 +824,7 @@ class _SearchBar extends StatelessWidget {
               onTap: () {
                 context.to(() => const SearchPage());
               },
+              heroTag: MiuixSharedTags.search,
             ),
           ),
           _SyncButton(height: height),

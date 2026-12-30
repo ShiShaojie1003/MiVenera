@@ -25,10 +25,9 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
       widget.imageFavoritesComic.images.toList();
 
   void goComicInfo(ImageFavoritesComic comic) {
-    App.mainNavigatorKey?.currentContext?.to(() => ComicPage(
-          id: comic.id,
-          sourceKey: comic.sourceKey,
-        ));
+    App.mainNavigatorKey?.currentContext?.to(
+      () => ComicPage(id: comic.id, sourceKey: comic.sourceKey),
+    );
   }
 
   void goReaderPage(ImageFavoritesComic comic, int ep, int page) {
@@ -70,42 +69,38 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
   }
 
   void showMenu(Offset location, BuildContext context) {
-    showMenuX(
-      App.rootContext,
-      location,
-      [
-        MenuEntry(
-          icon: Icons.chrome_reader_mode_outlined,
-          text: 'Details'.tl,
-          onClick: () {
-            goComicInfo(widget.imageFavoritesComic);
-          },
-        ),
-        MenuEntry(
-          icon: Icons.copy,
-          text: 'Copy Title'.tl,
-          onClick: () {
-            copyTitle();
-          },
-        ),
-        MenuEntry(
-          icon: Icons.select_all,
-          text: 'Select All'.tl,
-          onClick: () {
-            for (var ele in widget.imageFavoritesComic.images) {
-              widget.addSelected(ele);
-            }
-          },
-        ),
-        MenuEntry(
-          icon: Icons.read_more,
-          text: 'Photo View'.tl,
-          onClick: () {
-            goPhotoView(widget.imageFavoritesComic.images.first);
-          },
-        ),
-      ],
-    );
+    showMenuX(App.rootContext, location, [
+      MenuEntry(
+        icon: Icons.chrome_reader_mode_outlined,
+        text: 'Details'.tl,
+        onClick: () {
+          goComicInfo(widget.imageFavoritesComic);
+        },
+      ),
+      MenuEntry(
+        icon: Icons.copy,
+        text: 'Copy Title'.tl,
+        onClick: () {
+          copyTitle();
+        },
+      ),
+      MenuEntry(
+        icon: Icons.select_all,
+        text: 'Select All'.tl,
+        onClick: () {
+          for (var ele in widget.imageFavoritesComic.images) {
+            widget.addSelected(ele);
+          }
+        },
+      ),
+      MenuEntry(
+        icon: Icons.read_more,
+        text: 'Photo View'.tl,
+        onClick: () {
+          goPhotoView(widget.imageFavoritesComic.images.first);
+        },
+      ),
+    ]);
   }
 
   @override
@@ -189,9 +184,13 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
                 color: Theme.of(context).colorScheme.secondaryContainer,
               ),
               clipBehavior: Clip.antiAlias,
-              child: Hero(
-                tag:
-                    "${image.sourceKey}${image.id}${image.ep}${image.page}",
+              child: MiuixSharedHero(
+                tag: MiuixSharedTags.imageFavorite(
+                  image.sourceKey,
+                  image.id,
+                  image.ep,
+                  image.page,
+                ),
                 child: AnimatedImage(
                   image: ImageFavoritesProvider(image),
                   width: 96,
@@ -214,10 +213,7 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
         Expanded(
           child: Text(
             widget.imageFavoritesComic.title,
-            style: const TextStyle(
-              fontWeight: FontWeight.w500,
-              fontSize: 16.0,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16.0),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             softWrap: true,
@@ -230,8 +226,9 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
-              "${imageFavorites.length}/${widget.imageFavoritesComic.maxPageFromEp}",
-              style: ts.s12),
+            "${imageFavorites.length}/${widget.imageFavoritesComic.maxPageFromEp}",
+            style: ts.s12,
+          ),
         ),
         // 一键进入本漫画的网格相册页，方便查看与删图
         IconButton(
@@ -253,8 +250,9 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
 
   Widget buildBottom() {
     var enableTranslate = App.locale.languageCode == 'zh';
-    String time =
-        DateFormat('yyyy-MM-dd').format(widget.imageFavoritesComic.time);
+    String time = DateFormat(
+      'yyyy-MM-dd',
+    ).format(widget.imageFavoritesComic.time);
     List<String> tags = [];
     for (var tag in widget.imageFavoritesComic.tags) {
       var text = enableTranslate ? tag.translateTagsToCN : tag;
@@ -272,9 +270,7 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
         Text(
           "$time | ${comicSource?.name ?? "Unknown"}",
           textAlign: TextAlign.left,
-          style: const TextStyle(
-            fontSize: 12.0,
-          ),
+          style: const TextStyle(fontSize: 12.0),
         ).paddingRight(8),
         if (tags.isNotEmpty)
           Expanded(
@@ -290,7 +286,7 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-          )
+          ),
       ],
     ).paddingHorizontal(8).paddingBottom(8);
   }
@@ -326,10 +322,7 @@ class _ImageFavoritesGridItem extends StatelessWidget {
 
   void goPhotoView() {
     App.rootContext.to(
-      () => ImageFavoritesPhotoView(
-        comic: comic,
-        imageFavorite: image,
-      ),
+      () => ImageFavoritesPhotoView(comic: comic, imageFavorite: image),
     );
   }
 
@@ -371,12 +364,15 @@ class _ImageFavoritesGridItem extends StatelessWidget {
         children: [
           Expanded(
             child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-              ),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
               clipBehavior: Clip.antiAlias,
-              child: Hero(
-                tag: "${image.sourceKey}${image.id}${image.ep}${image.page}",
+              child: MiuixSharedHero(
+                tag: MiuixSharedTags.imageFavorite(
+                  image.sourceKey,
+                  image.id,
+                  image.ep,
+                  image.page,
+                ),
                 child: AnimatedImage(
                   image: ImageFavoritesProvider(image),
                   fit: BoxFit.cover,
@@ -449,10 +445,7 @@ Widget _imageFavoritePlace(
 /// 漫画网格视图下的单部漫画格子：封面 + 标题 + 收藏数角标。
 /// 点击进入该漫画专属的图片收藏网格子页 [SingleComicImageFavoritesPage]。
 class _ImageFavoritesComicGridItem extends StatelessWidget {
-  const _ImageFavoritesComicGridItem({
-    super.key,
-    required this.comic,
-  });
+  const _ImageFavoritesComicGridItem({super.key, required this.comic});
 
   final ImageFavoritesComic comic;
 
@@ -461,9 +454,7 @@ class _ImageFavoritesComicGridItem extends StatelessWidget {
     var cover = comic.images.first;
     return InkWell(
       onTap: () {
-        App.rootContext.to(
-          () => SingleComicImageFavoritesPage(comic: comic),
-        );
+        App.rootContext.to(() => SingleComicImageFavoritesPage(comic: comic));
       },
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -492,13 +483,14 @@ class _ImageFavoritesComicGridItem extends StatelessWidget {
                     right: 4,
                     top: 4,
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .secondaryContainer
-                            .toOpacity(0.9),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.secondaryContainer.toOpacity(0.9),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(

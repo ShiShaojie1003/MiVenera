@@ -4,12 +4,12 @@ class _CoverViewer extends StatefulWidget {
   const _CoverViewer({
     required this.imageProvider,
     required this.title,
-    required this.heroTag,
+    this.heroTag,
   });
 
   final ImageProvider imageProvider;
   final String title;
-  final String heroTag;
+  final String? heroTag;
 
   @override
   State<_CoverViewer> createState() => _CoverViewerState();
@@ -51,7 +51,14 @@ class _CoverViewerState extends State<_CoverViewer> {
                     isAppBarShow = !isAppBarShow;
                   });
                 },
-                heroAttributes: PhotoViewHeroAttributes(tag: widget.heroTag),
+                heroAttributes: widget.heroTag == null
+                    ? null
+                    : PhotoViewHeroAttributes(
+                        tag: widget.heroTag!,
+                        transitionOnUserGestures: true,
+                        createRectTween: (begin, end) =>
+                            MaterialRectArcTween(begin: begin, end: end),
+                      ),
               ),
             ),
             AnimatedPositioned(
@@ -59,6 +66,7 @@ class _CoverViewerState extends State<_CoverViewer> {
               left: 0,
               right: 0,
               duration: const Duration(milliseconds: 180),
+              curve: MiuixMotion.standard,
               child: _buildAppBar(),
             ),
           ],
@@ -130,7 +138,10 @@ class _CoverViewerState extends State<_CoverViewer> {
 
       final data = await completer.future;
       final fileType = detectFileType(data);
-      await saveFile(filename: "cover_${widget.title}${fileType.ext}", data: data);
+      await saveFile(
+        filename: "cover_${widget.title}${fileType.ext}",
+        data: data,
+      );
     } catch (e) {
       if (mounted) {
         context.showMessage(message: "Error".tl);

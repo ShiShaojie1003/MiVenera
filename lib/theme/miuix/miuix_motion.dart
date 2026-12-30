@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
 /// Central motion tokens for the Miuix / HyperOS visual style.
@@ -39,6 +40,22 @@ abstract final class MiuixMotion {
   static const Duration bottomBarShow = Duration(milliseconds: 180);
   static const Duration popup = Duration(milliseconds: 160);
 
+  /// Medium-damped spring used after a user gesture is released.
+  ///
+  /// It starts from the current value and the release velocity rather than
+  /// restarting a fixed-duration curve from zero, so predictive-back cancel
+  /// and commit keep their continuity.
+  static const SpringDescription settleSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 38.0,
+  );
+
+  static const Tolerance springTolerance = Tolerance(
+    distance: 0.001,
+    velocity: 0.02,
+  );
+
   /// Scroll distance that must accumulate before the bottom capsule toggles.
   static const double bottomBarHideThreshold = 12.0;
   static const double bottomBarShowThreshold = 8.0;
@@ -51,7 +68,6 @@ abstract final class MiuixMotion {
 
   static Duration resolve(BuildContext? context, Duration duration) =>
       reduceMotionOf(context) ? Duration.zero : duration;
-
 }
 
 /// Direction of a [MiuixCancelableMotionController].
@@ -142,6 +158,58 @@ class MiuixCancelableMotionController {
     return future;
   }
 
+  /// Springs toward [target] from the current value, preserving release
+  /// velocity (in progress units per second).
+  TickerFuture? springTo(
+    double target, {
+    double velocity = 0.0,
+    SpringDescription? spring,
+    bool reduceMotion = false,
+  }) {
+    if (_disposed) return null;
+    final normalized = target.clamp(0.0, 1.0).toDouble();
+    if (reduceMotion) {
+      stop();
+      _controller.value = normalized;
+      _target = normalized;
+      _direction = MiuixMotionDirection.idle;
+      _phase = MiuixMotionPhase.idle;
+      return null;
+    }
+    final start = _controller.value;
+    if ((normalized - start).abs() <= 0.0005 && velocity.abs() <= 0.01) {
+      stop();
+      _controller.value = normalized;
+      _target = normalized;
+      _direction = MiuixMotionDirection.idle;
+      _phase = MiuixMotionPhase.idle;
+      return null;
+    }
+    stop();
+    _target = normalized;
+    _direction = normalized >= start
+        ? MiuixMotionDirection.forward
+        : MiuixMotionDirection.reverse;
+    _phase = MiuixMotionPhase.animating;
+    final simulation = SpringSimulation(
+      spring ?? MiuixMotion.settleSpring,
+      start,
+      normalized,
+      velocity.clamp(-3.0, 3.0).toDouble(),
+      tolerance: MiuixMotion.springTolerance,
+    );
+    final future = _controller.animateWith(simulation);
+    _tickerFuture = future;
+    future.whenCompleteOrCancel(() {
+      if (identical(_tickerFuture, future)) {
+        _tickerFuture = null;
+        _phase = MiuixMotionPhase.idle;
+        _direction = MiuixMotionDirection.idle;
+      }
+    });
+    return future;
+  }
+
   /// Alias that makes direction explicit for callers.
   TickerFuture? reverseTo(
     double target, {
@@ -179,6 +247,164 @@ class MiuixCancelableMotionController {
   }
 }
 
-/// Whether [context] requests that animations be skipped.
+/// Whether [context] requests that animations are skipped.
 bool miuixReduceMotion(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+/// A continuous visual-progress track driven by a route animation.
+///
+/// Flutter route controllers report a *raw* value and an [AnimationStatus].
+/// Deriving the visual value from the status (for example `enterCurve(raw)`
+/// while forward and `exitCurve(raw)` while reverse) makes an interrupted
+/// animation jump: the raw value stays the same at the instant the status
+/// flips, but the two curves usually map it to very different positions.
+///
+/// A [MiuixMotionTrack] instead remembers the last visual value. Whenever the
+/// route changes direction it starts a new normalized segment from the exact
+/// current raw and visual values. The curve is applied to that segment, never
+/// re-applied to the whole raw range, so a push interrupted by a pop (or a pop
+/// interrupted by a cancel) continues from the frame the user touched.
+///
+/// The track is deliberately small and stateful. It is owned by one route or
+/// one transition widget and disposed with that owner; it does not try to
+/// coordinate unrelated animations.
+class MiuixMotionTrack {
+  MiuixMotionTrack({
+    this.enterCurve = MiuixMotion.emphasised,
+    this.exitCurve = MiuixMotion.exit,
+  });
+
+  final Curve enterCurve;
+  final Curve exitCurve;
+
+  double _value = 0.0;
+  double _segmentRaw = 0.0;
+  double _segmentValue = 0.0;
+  double _target = 1.0;
+  Curve _segmentCurve = MiuixMotion.emphasised;
+  AnimationStatus _status = AnimationStatus.dismissed;
+  bool _initialized = false;
+
+  /// Current visual progress. Unlike a raw animation value this remains
+  /// continuous across direction changes.
+  double get value => _value;
+
+  /// Current segment target: `1` while presenting, `0` while dismissing.
+  double get target => _target;
+
+  /// Reads [animation] and returns the continuous visual progress.
+  ///
+  /// [direct] marks a user-gesture frame where the route controller has been
+  /// set directly from the finger. The visual value then follows that raw
+  /// value and the next programmatic segment rebases from it.
+  double update(
+    Animation<double> animation, {
+    bool reduceMotion = false,
+    bool direct = false,
+  }) {
+    final raw = animation.value.clamp(0.0, 1.0).toDouble();
+    final status = animation.status;
+
+    if (reduceMotion) {
+      _target = status == AnimationStatus.reverse ||
+              status == AnimationStatus.dismissed
+          ? 0.0
+          : 1.0;
+      _value = _target;
+      _segmentRaw = raw;
+      _segmentValue = _target;
+      _segmentCurve = _target == 0.0 ? exitCurve : enterCurve;
+      _status = status;
+      _initialized = true;
+      return _value;
+    }
+
+    if (direct) {
+      _value = raw;
+      _segmentRaw = raw;
+      _segmentValue = raw;
+      _target = status == AnimationStatus.reverse ||
+              status == AnimationStatus.dismissed
+          ? 0.0
+          : 1.0;
+      _segmentCurve = _target == 0.0 ? exitCurve : enterCurve;
+      _status = status;
+      _initialized = true;
+      return _value;
+    }
+
+    if (!_initialized) {
+      _status = status;
+      _target = status == AnimationStatus.reverse ||
+              status == AnimationStatus.dismissed
+          ? 0.0
+          : 1.0;
+      _segmentRaw = _target == 1.0 ? 0.0 : 1.0;
+      _segmentValue = _target == 1.0 ? 0.0 : 1.0;
+      _segmentCurve = _target == 0.0 ? exitCurve : enterCurve;
+      _value = _segmentValue;
+      _initialized = true;
+    } else if (status != _status) {
+      // Rebase at the first frame of the new direction. `_value` is still the
+      // value painted on the previous frame, so this is the exact handoff
+      // point required for an interruptible animation.
+      _segmentValue = _value;
+      _segmentRaw = raw;
+      _target = status == AnimationStatus.reverse ||
+              status == AnimationStatus.dismissed
+          ? 0.0
+          : 1.0;
+      _segmentCurve = _target == 0.0 ? exitCurve : enterCurve;
+      _status = status;
+    }
+
+    if (status == AnimationStatus.completed) {
+      if (_target != 1.0) {
+        _target = 1.0;
+        _segmentCurve = enterCurve;
+        _segmentRaw = raw;
+        _segmentValue = _value;
+      }
+      _value = 1.0;
+      return _value;
+    }
+    if (status == AnimationStatus.dismissed) {
+      if (_target != 0.0) {
+        _target = 0.0;
+        _segmentCurve = exitCurve;
+        _segmentRaw = raw;
+        _segmentValue = _value;
+      }
+      _value = 0.0;
+      return _value;
+    }
+
+    final double x;
+    if (_target == 1.0) {
+      final span = 1.0 - _segmentRaw;
+      x = span <= 0.0005 ? 1.0 : ((raw - _segmentRaw) / span).clamp(0.0, 1.0);
+    } else {
+      final span = _segmentRaw;
+      x = span <= 0.0005
+          ? 1.0
+          : ((_segmentRaw - raw) / span).clamp(0.0, 1.0);
+    }
+    final eased = _segmentCurve.transform(x);
+    _value = _segmentValue + (_target - _segmentValue) * eased;
+    return _value.clamp(0.0, 1.0).toDouble();
+  }
+
+  /// Forgets the previous segment and restarts from [value].
+  ///
+  /// Useful when a transition widget is attached to an already-running route
+  /// and the caller knows the correct visual state.
+  void rebase(double value, {double? raw, AnimationStatus? status}) {
+    _value = value.clamp(0.0, 1.0).toDouble();
+    _segmentValue = _value;
+    _segmentRaw = raw?.clamp(0.0, 1.0).toDouble() ?? _value;
+    _target = _value >= 0.5 ? 1.0 : 0.0;
+    _segmentCurve = _target == 0.0 ? exitCurve : enterCurve;
+    if (status != null) _status = status;
+    _initialized = true;
+  }
+}

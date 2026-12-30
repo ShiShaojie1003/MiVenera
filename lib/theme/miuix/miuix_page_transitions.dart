@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -30,10 +32,84 @@ abstract interface class MiuixPredictiveBackRoute {
 mixin MiuixPredictiveBackRouteMixin<T> on PageRoute<T>
     implements MiuixPredictiveBackRoute {
   MiuixPredictiveBackController? _miuixBackController;
+  double _lastGestureProgress = 0.0;
+  double _gestureVelocity = 0.0;
+  Duration? _lastGestureAt;
 
   @override
   MiuixPredictiveBackController get miuixBackController =>
       _miuixBackController ??= MiuixPredictiveBackController(route: this);
+
+  @override
+  void handleStartBackGesture({double progress = 0.0}) {
+    _lastGestureProgress = progress;
+    _gestureVelocity = 0.0;
+    _lastGestureAt = null;
+    super.handleStartBackGesture(progress: progress);
+  }
+
+  @override
+  void handleUpdateBackGestureProgress({required double progress}) {
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final lastAt = _lastGestureAt;
+    if (lastAt != null) {
+      final dt = (now - lastAt).inMicroseconds / 1000000.0;
+      if (dt > 0.0001 && dt < 0.25) {
+        final instant = (progress - _lastGestureProgress) / dt;
+        _gestureVelocity = instant.clamp(-3.0, 3.0).toDouble();
+      }
+    }
+    _lastGestureProgress = progress;
+    _lastGestureAt = now;
+    super.handleUpdateBackGestureProgress(progress: progress);
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    final c = controller;
+    if (!isCurrent || c == null) {
+      super.handleCancelBackGesture();
+      return;
+    }
+    c.stop();
+    final future = c.animateWith(
+      SpringSimulation(
+        MiuixMotion.settleSpring,
+        c.value,
+        1.0,
+        _gestureVelocity,
+        tolerance: MiuixMotion.springTolerance,
+      ),
+    );
+    future.whenCompleteOrCancel(() {
+      navigator?.didStopUserGesture();
+    });
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    final c = controller;
+    if (!isCurrent || c == null) {
+      super.handleCommitBackGesture();
+      return;
+    }
+    final start = c.value;
+    final velocity = _gestureVelocity;
+    navigator?.pop();
+    if (c.isAnimating) c.stop();
+    final future = c.animateBackWith(
+      SpringSimulation(
+        MiuixMotion.settleSpring,
+        start,
+        0.0,
+        velocity,
+        tolerance: MiuixMotion.springTolerance,
+      ),
+    );
+    future.whenCompleteOrCancel(() {
+      navigator?.didStopUserGesture();
+    });
+  }
 
   @override
   TickerFuture didPush() {
@@ -54,21 +130,21 @@ mixin MiuixPredictiveBackRouteMixin<T> on PageRoute<T>
 
 /// Shared Android predictive-back observer and progress calculator.
 ///
-/// Ordinary forward pushes use the enter curve, ordinary reverse pops use the
-/// exit curve, and during a predictive gesture the raw route controller value
-/// is used directly. Cancel/commit settle animations continue from the exact
-/// dragged progress instead of restarting the full transition, and every
-/// route has only one observer at a time.
+/// A single route-owned [MiuixMotionTrack] keeps the visual progress continuous
+/// across interrupted programmatic pushes and pops. During a predictive gesture
+/// the raw route controller value is used directly so the page tracks the
+/// finger linearly, and cancel/commit settle animations continue from that
+/// value. Every route has only one observer at a time.
 class MiuixPredictiveBackController extends ChangeNotifier
     with WidgetsBindingObserver {
   MiuixPredictiveBackController({required this.route});
 
   final PageRoute<dynamic> route;
+  final MiuixMotionTrack _track = MiuixMotionTrack();
 
   bool _observing = false;
   bool _active = false;
   MiuixBackPhase _phase = MiuixBackPhase.idle;
-  double _settleStart = 0.0;
 
   bool get isAttached => _observing;
   bool get isTracking => _active;
@@ -97,15 +173,11 @@ class MiuixPredictiveBackController extends ChangeNotifier
     _phase = MiuixBackPhase.idle;
   }
 
-  double get _raw =>
-      route.animation?.value.clamp(0.0, 1.0).toDouble() ?? _settleStart;
-
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (backEvent.isButtonEvent || !_enabled) return false;
     final progress = (1 - backEvent.progress).clamp(0.0, 1.0).toDouble();
     _active = true;
-    _settleStart = progress;
     _phase = MiuixBackPhase.start;
     route.handleStartBackGesture(progress: progress);
     notifyListeners();
@@ -116,7 +188,6 @@ class MiuixPredictiveBackController extends ChangeNotifier
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (!_active) return;
     final progress = (1 - backEvent.progress).clamp(0.0, 1.0).toDouble();
-    _settleStart = progress;
     _phase = MiuixBackPhase.update;
     route.handleUpdateBackGestureProgress(progress: progress);
     notifyListeners();
@@ -126,7 +197,6 @@ class MiuixPredictiveBackController extends ChangeNotifier
   void handleCancelBackGesture() {
     if (!_active) return;
     _active = false;
-    _settleStart = _raw;
     _phase = MiuixBackPhase.cancel;
     route.handleCancelBackGesture();
     notifyListeners();
@@ -136,52 +206,34 @@ class MiuixPredictiveBackController extends ChangeNotifier
   void handleCommitBackGesture() {
     if (!_active) return;
     _active = false;
-    _settleStart = _raw;
     _phase = MiuixBackPhase.commit;
     route.handleCommitBackGesture();
     notifyListeners();
   }
 
   /// Visual progress 0..1 where 0 is fully dismissed/off-screen and 1 is fully
-  /// presented. Interactive gestures use the raw route controller value;
-  /// programmatic transitions use separate enter/exit curves.
+  /// presented.
+  ///
+  /// One route-owned [MiuixMotionTrack] keeps the value continuous across
+  /// interrupted pushes and pops. While a user gesture is in progress the raw
+  /// route controller value is followed directly, so finger manipulation (both
+  /// Android predictive back and iOS edge swipes) stays linear and any
+  /// cancel/commit spring continues from the dragged value.
   double visualProgress(
     Animation<double> animation, {
     bool reduceMotion = false,
   }) {
-    final raw = animation.value.clamp(0.0, 1.0).toDouble();
-    if (reduceMotion) {
-      return animation.status == AnimationStatus.reverse ? 0.0 : 1.0;
-    }
-    final gestureInProgress = route.popGestureInProgress;
-    final phase = gestureInProgress ? _phase : MiuixBackPhase.idle;
-    switch (phase) {
-      case MiuixBackPhase.idle:
-        // Android predictive back sets a phase through this controller, while
-        // iOS edge swipes only mark the route's user gesture in progress. Both
-        // are direct manipulations: keep them linear to the finger.
-        if (gestureInProgress) return raw;
-        if (animation.status == AnimationStatus.reverse) {
-          return MiuixMotion.exit.transform(raw).clamp(0.0, 1.0).toDouble();
-        }
-        return MiuixMotion.emphasised.transform(raw).clamp(0.0, 1.0).toDouble();
-      case MiuixBackPhase.start:
-      case MiuixBackPhase.update:
-        return raw;
-      case MiuixBackPhase.cancel:
-        final span = 1.0 - _settleStart;
-        if (span <= 0.0005) return 1.0;
-        final x = ((raw - _settleStart) / span).clamp(0.0, 1.0).toDouble();
-        final eased = MiuixMotion.emphasised.transform(x);
-        return (_settleStart + span * eased).clamp(0.0, 1.0).toDouble();
-      case MiuixBackPhase.commit:
-        // The route reverses from 1.0 to 0.0 after committing; scale the exit
-        // curve by the progress reached by the finger so the page continues
-        // from its dragged offset without jumping back to the centre.
-        return (_settleStart * MiuixMotion.exit.transform(raw))
-            .clamp(0.0, 1.0)
-            .toDouble();
-    }
+    // On the first frame of a push, HeroController briefly puts the entering
+    // route offstage and ModalRoute swaps its animation proxy to
+    // kAlwaysCompleteAnimation (value 1, completed) so heroes can measure the
+    // final layout. That is not a real transition frame; feeding it to the
+    // track would pin the new route at 1.0 when the real animation resumes.
+    if (route.offstage) return 1.0;
+    return _track.update(
+      animation,
+      reduceMotion: reduceMotion,
+      direct: route.popGestureInProgress,
+    );
   }
 
   @override
@@ -194,12 +246,13 @@ class MiuixPredictiveBackController extends ChangeNotifier
 /// Miuix navigation animation ("side push").
 ///
 /// Only the entering/leaving page moves across the screen; the page beneath
-/// stays still except for a tiny 6% parallax and a light dim layer. Forward
-/// and reverse routes use separate curves, and an active predictive-back
-/// gesture uses the raw route controller value so the page tracks the finger
-/// linearly. Only fractional translation and a flat color overlay are
-/// animated: the moving page is a cached repaint boundary with no per-frame
-/// clip or shadow save-layer.
+/// stays still except for a tiny 6% parallax and a light dim layer. A
+/// continuous motion track drives the page so an interrupted push or pop
+/// keeps its visual position instead of jumping when the direction flips, and
+/// an active predictive-back gesture uses the raw route controller value so
+/// the page tracks the finger linearly. Only fractional translation and a flat
+/// color overlay are animated: the moving page is a cached repaint boundary
+/// with no per-frame clip or shadow save-layer.
 class MiuixPageTransitionsBuilder extends PageTransitionsBuilder {
   const MiuixPageTransitionsBuilder();
 
@@ -247,6 +300,7 @@ class _MiuixPageTransition extends StatefulWidget {
 class _MiuixPageTransitionState extends State<_MiuixPageTransition> {
   late final MiuixPredictiveBackController _back;
   late final bool _ownsBack;
+  final MiuixMotionTrack _secondaryTrack = MiuixMotionTrack();
 
   @override
   void initState() {
@@ -293,9 +347,15 @@ class _MiuixPageTransitionState extends State<_MiuixPageTransition> {
           widget.animation,
           reduceMotion: reduce,
         );
-        final covered = reduce
+        final covered = reduce || widget.route.offstage
             ? 0.0
-            : widget.secondaryAnimation.value.clamp(0.0, 1.0).toDouble();
+            : _secondaryTrack
+                  .update(
+                    widget.secondaryAnimation,
+                    direct: widget.route.popGestureInProgress,
+                  )
+                  .clamp(0.0, 1.0)
+                  .toDouble();
         final travel =
             (1 - progress) * direction -
             MiuixPageTransitionsBuilder._coveredShift * covered * direction;

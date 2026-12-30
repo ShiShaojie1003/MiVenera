@@ -4,6 +4,22 @@
 
 [中文](CHANGELOG.md) | English
 
+## [v3.3.6](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.3.6) - 2026-12-31
+
+### Added
+- Home, Favorites, Explore, and Categories can open Search by pulling down from the top, and the keyboard appears automatically after the search field finishes expanding.
+- Global Miuix motion now supports interruption. Pages, side sheets, the search shared element, popups, menus, and glass menus can reverse continuously from the current visual position.
+
+### Changed
+- The search trigger's expansion now follows the page route progress, and the covered page's parallax and dim use the same route progress.
+- Popups, desktop menus, and glass menus now use redirectable visual progress, so dismissing while still opening reverses from the current shape.
+
+### Fixed
+- Fixed rapid open-and-back from Search potentially duplicating the route, leaving focus behind, or showing the keyboard unexpectedly.
+- Fixed curve-switch jumps when Popups, menus, or glass menus were dismissed mid-opening.
+- Fixed ghosting in the search field expansion animation.
+- Adapted to newer file_selector_android releases so local file selection no longer depends on a plugin-internal API.
+
 ## [v3.3.4](https://github.com/ShiShaojie1003/MiVenera/releases/tag/v3.3.4) - 2026-12-30
 
 ### Added

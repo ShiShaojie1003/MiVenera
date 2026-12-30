@@ -15,6 +15,7 @@ class AppSearchField extends StatefulWidget {
     this.onTap,
     this.trailing,
     this.height,
+    this.heroTag,
   }) : assert(trailing == null || onTap != null);
 
   final TextEditingController? controller;
@@ -33,6 +34,10 @@ class AppSearchField extends StatefulWidget {
 
   /// Defaults to [defaultHeight].
   final double? height;
+
+  /// Optional shared-element marker for an entry that opens the full search
+  /// page. Kept opt-in so embedded filter fields do not collide with it.
+  final Object? heroTag;
 
   static double get defaultHeight => App.isMobile ? 52 : 46;
 
@@ -136,11 +141,22 @@ class _AppSearchFieldState extends State<AppSearchField> {
       );
     }
 
-    return Material(
+    Widget surface = Material(
       color: context.colorScheme.surfaceContainerHigh,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(height: height, child: content),
     );
+    if (widget.heroTag != null) {
+      surface = MiuixSharedHero(
+        tag: widget.heroTag!,
+        borderRadius: height / 2,
+        backgroundColor: context.colorScheme.surfaceContainerHigh.withValues(
+          alpha: 0.55,
+        ),
+        child: surface,
+      );
+    }
+    return surface;
   }
 }

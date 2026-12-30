@@ -1,0 +1,558 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart' as miuix;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
+import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/comic_type.dart';
+import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/home_layout.dart';
+import 'package:venera/pages/main_page.dart';
+import 'package:venera/pages/search_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
+import 'package:venera/utils/translations.dart';
+
+const _tabIcons = [
+  Icons.home_outlined,
+  Icons.local_activity_outlined,
+  Icons.explore_outlined,
+  Icons.category_outlined,
+];
+
+const _tabLabels = ['Home', 'Favorites', 'Explore', 'Categories'];
+
+Widget _wrapMiuix(Widget home) {
+  return MaterialApp(
+    navigatorKey: App.rootNavigatorKey,
+    theme: MiuixTheme.apply(
+      ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
+    ),
+    builder: (context, child) {
+      return miuix.MiuixTheme(
+        data: miuix.MiuixThemeData(
+          colors: hyperOsMiuixColors(
+            seed: Theme.of(context).colorScheme.primary,
+            dark: false,
+          ),
+          textStyles: miuix.defaultTextStyles(),
+          brightness: Brightness.light,
+        ),
+        child: child!,
+      );
+    },
+    home: home,
+  );
+}
+
+class _PullProbePage extends StatelessWidget {
+  const _PullProbePage(this.index);
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return MiuixRollingHeaderScrollListener(
+      child: Material(
+        color: const Color(0xFFF4F4F4),
+        child: ListView.builder(
+          key: ValueKey('pull-probe-$index'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          itemCount: 40,
+          itemBuilder: (context, i) => SizedBox(
+            height: 72,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Page $index row $i'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+ComicSource _fixtureSource(String key) {
+  return ComicSource(
+    'Pull Search Source',
+    key,
+    null,
+    null,
+    null,
+    null,
+    const [],
+    const SearchPageData(null, null, null),
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    '',
+    '',
+    '1',
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    false,
+    false,
+    null,
+    null,
+  );
+}
+
+void main() {
+  late Directory dataDir;
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await AppTranslation.init();
+    dataDir = Directory.systemTemp.createTempSync('venera-top-pull-search-');
+    App.dataPath = dataDir.path;
+    await HistoryManager().init();
+    await appdata.writeImplicitData();
+  });
+
+  tearDownAll(() async {
+    HistoryManager().close();
+    for (var attempt = 0; attempt < 20; attempt++) {
+      try {
+        dataDir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+  });
+
+  setUp(() {
+    appdata.settings['language'] = 'en-US';
+    appdata.settings['systemStyle'] = 'miuix';
+    appdata.settings['theme_mode'] = 'light';
+    appdata.settings['color'] = 'blue';
+    appdata.settings['holidayEffects'] = false;
+    appdata.settings['dismissedHoliday'] = '';
+    appdata.settings['searchSources'] = <String>[];
+    appdata.settings['defaultSearchTarget'] = null;
+    appdata.settings['initialPage'] = 0;
+    appdata.settings['webdav'] = null;
+    appdata.settings['batteryOptimizationPrompted'] = true;
+    appdata.settings['homeSections'] = [
+      for (final section in kHomeSections)
+        {
+          'id': section.id,
+          'visible': const {
+            'history',
+            'comicSource',
+            'webdavLibrary',
+          }.contains(section.id),
+        },
+    ];
+    HistoryManager().clearHistory();
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+  });
+
+  tearDown(() {
+    appdata.settings['systemStyle'] = 'material';
+    appdata.settings['webdav'] = null;
+  });
+
+  testWidgets('top pull fires once on each main tab and only when starting at top', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final navigator = GlobalKey<NavigatorState>();
+    App.mainNavigatorKey = navigator;
+    var commits = 0;
+
+    await tester.pumpWidget(
+      _wrapMiuix(
+        Material(
+          type: MaterialType.transparency,
+          child: NaviPane(
+            navigatorKey: navigator,
+            observer: NaviObserver(),
+            paneItems: [
+              for (var i = 0; i < _tabLabels.length; i++)
+                PaneItemEntry(
+                  label: _tabLabels[i],
+                  icon: _tabIcons[i],
+                  activeIcon: _tabIcons[i],
+                ),
+            ],
+            paneActions: [
+              PaneActionEntry(
+                icon: Icons.search,
+                label: 'Search',
+                onTap: () => commits++,
+              ),
+            ],
+            miuixHeaderExtent: (_) => 0,
+            onTopPullSearch: () => commits++,
+            pageBuilder: (index) => _PullProbePage(index),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final preview = find.byKey(
+      const ValueKey('miuix_top_pull_search_preview'),
+    );
+    for (var tab = 0; tab < 4; tab++) {
+      if (tab > 0) {
+        await tester.tap(find.byIcon(_tabIcons[tab]).hitTestable());
+        await tester.pumpAndSettle();
+      }
+      final scroll = find.byKey(ValueKey('pull-probe-$tab'));
+      expect(scroll, findsOneWidget);
+      final before = commits;
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20)); // touch slop
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      final midDragCommits = commits;
+      expect(preview, findsOneWidget);
+      final midWidth = tester.getSize(preview).width;
+      expect(
+        midWidth,
+        greaterThan(42.0),
+        reason: 'tab $tab preview grows with the pull',
+      );
+      expect(
+        midWidth,
+        lessThan(358.0),
+        reason: 'tab $tab preview is only part-way at 40px',
+      );
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      final wider = tester.getSize(preview).width;
+      expect(
+        wider,
+        greaterThan(midWidth),
+        reason: 'tab $tab preview keeps following the finger',
+      );
+      expect(
+        commits,
+        midDragCommits,
+        reason: 'tab $tab opens only on release, not mid-drag',
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(commits, before + 1, reason: 'release commits the search');
+    }
+
+    // Returning to the top from a scrolled position is not a top pull.
+    await tester.tap(find.byIcon(_tabIcons[0]).hitTestable());
+    await tester.pumpAndSettle();
+    final scroll = find.byKey(const ValueKey('pull-probe-0'));
+    await tester.drag(scroll, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    final before = commits;
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 260));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(commits, before);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pulling down on Home opens SearchPage and focuses the input', (
+    tester,
+  ) async {
+    final entry = _history('pull-history');
+    HistoryManager().addHistory(entry);
+    await _cacheCover(tester, entry);
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 480);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapMiuix(const MainPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final scroll = find.byType(SmoothCustomScrollView).first;
+    // Commit needs 0.62 * 72 ≈ 45px beyond the touch slop.
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 40));
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.byType(SearchPage), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.focusNode?.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'rapid open then immediate back keeps SearchPage, focus and IME clean',
+    (tester) async {
+      const sourceKey = 'top_pull_search_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      void expectNoFocusedFieldOrIme() {
+        final fields = tester.widgetList<TextField>(find.byType(TextField));
+        for (final field in fields) {
+          expect(
+            field.focusNode?.hasFocus ?? false,
+            isFalse,
+            reason: 'search field must not be focused after back begins',
+          );
+        }
+        expect(
+          tester.testTextInput.isVisible,
+          isFalse,
+          reason: 'test IME must stay hidden after back begins',
+        );
+      }
+
+      Future<void> pullToOpenSearch() async {
+        final scroll = find.byType(SmoothCustomScrollView).first;
+        final gesture = await tester.startGesture(tester.getCenter(scroll));
+        await gesture.moveBy(const Offset(0, 20)); // touch slop
+        await tester.pump();
+        await gesture.moveBy(const Offset(0, 40));
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+      }
+
+      // Back while the push transition is still in flight.
+      await pullToOpenSearch();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.byType(SearchPage), findsOneWidget);
+      App.mainNavigatorKey!.currentState!.pop();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+      expectNoFocusedFieldOrIme();
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      // Back immediately after the push completes, before the queued
+      // post-frame focus/IME callbacks have run.
+      await pullToOpenSearch();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(SearchPage), findsOneWidget);
+      App.mainNavigatorKey!.currentState!.pop();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+      expectNoFocusedFieldOrIme();
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      // A later normal open still settles on one focused SearchPage.
+      await pullToOpenSearch();
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      expect(field.focusNode?.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('drag-open below commit springs back and never shows the page', (
+    tester,
+  ) async {
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 480);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapMiuix(const MainPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final scroll = find.byType(SmoothCustomScrollView).first;
+    final preview = find.byKey(
+      const ValueKey('miuix_top_pull_search_preview'),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump();
+    // Only 30px past the top: below the 0.62 * 72 commit threshold.
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    expect(preview, findsOneWidget, reason: 'preview follows the finger');
+    expect(find.byType(SearchPage), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing, reason: 'preview springs back on cancel');
+    expect(find.byType(SearchPage), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('upward header drag collapses the open search with the finger', (
+    tester,
+  ) async {
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 480);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapMiuix(const MainPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final scroll = find.byType(SmoothCustomScrollView).first;
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchPage), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Upward drag starting inside the header band follows the finger.
+    final dragGesture = await tester.startGesture(
+      tester.getTopLeft(find.byType(SearchPage).first) + const Offset(10, 30),
+    );
+    await dragGesture.moveBy(const Offset(0, -8));
+    await tester.pump();
+    await dragGesture.moveBy(const Offset(0, -70));
+    await tester.pump();
+    // Still on screen, partially collapsed.
+    expect(find.byType(SearchPage), findsOneWidget);
+    await dragGesture.moveBy(const Offset(0, -120));
+    await dragGesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchPage), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('content scroll drag dismisses the keyboard', (tester) async {
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 480);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapMiuix(const MainPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final scroll = find.byType(SmoothCustomScrollView).first;
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // A drag on the suggestion content closes the keyboard but the page
+    // stays and momentum scrolls the list.
+    await tester.drag(
+      find.byType(SearchPage).first,
+      const Offset(0, -60),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchPage), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+History _history(String id) => History.fromMap({
+  'type': ComicType.local.value,
+  'time': 1735689600000,
+  'title': 'Pull History',
+  'subtitle': '',
+  'cover': 'https://example.invalid/$id.png',
+  'ep': 1,
+  'page': 1,
+  'id': id,
+  'readEpisode': const <String>[],
+  'max_page': null,
+});
+
+Future<void> _cacheCover(WidgetTester tester, History entry) async {
+  final provider = findImageProvider(entry)!;
+  final pixels = await tester.runAsync(
+    () => createTestImage(width: 20, height: 30),
+  );
+  PaintingBinding.instance.imageCache.putIfAbsent(
+    provider,
+    () => OneFrameImageStreamCompleter(
+      SynchronousFuture(ImageInfo(image: pixels!)),
+    ),
+  );
+}

@@ -12,7 +12,8 @@ import 'package:venera/pages/downloading_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
-import 'package:venera/utils/venera_comics.dart' show translationComicsForExport;
+import 'package:venera/utils/venera_comics.dart'
+    show translationComicsForExport;
 import 'package:venera/pages/home_page.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
@@ -24,7 +25,8 @@ class LocalComicsPage extends StatefulWidget {
 }
 
 class _LocalComicsPageState extends State<LocalComicsPage>
-    with SingleTickerProviderStateMixin,
+    with
+        SingleTickerProviderStateMixin,
         SelectionMixin<LocalComicsPage, LocalComic> {
   late List<LocalComic> comics;
 
@@ -58,10 +60,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
     }
     // Merge active downloading tasks that aren't yet in the database
     var existingIds = all.map((c) => '${c.id}_${c.comicType}').toSet();
-    var downloadingComics = LocalManager()
-        .downloadingTasks
-        .where((task) =>
-            !existingIds.contains('${task.id}_${task.comicType}'))
+    var downloadingComics = LocalManager().downloadingTasks
+        .where((task) => !existingIds.contains('${task.id}_${task.comicType}'))
         .map((task) => task.toLocalComic())
         .toList();
     all = [...downloadingComics, ...all];
@@ -89,7 +89,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
       descending: currentSort == LocalSortType.sizeDesc,
     );
     if (!mounted) return;
-    final unchanged = identical(comics, currentComics) && sortType == currentSort;
+    final unchanged =
+        identical(comics, currentComics) && sortType == currentSort;
     setState(() {
       _sortingBySize = false;
       if (unchanged) comics = sorted;
@@ -122,11 +123,11 @@ class _LocalComicsPageState extends State<LocalComicsPage>
   void _onTabChanged() {
     if (_tabController.indexIsChanging) return;
     final nextTab = switch (_tabController.index) {
-        1 => LocalComicStatus.downloaded,
-        2 => LocalComicStatus.downloading,
-        3 => LocalComicStatus.notDownloaded,
-        _ => null,
-      };
+      1 => LocalComicStatus.downloaded,
+      2 => LocalComicStatus.downloading,
+      3 => LocalComicStatus.notDownloaded,
+      _ => null,
+    };
     if (nextTab == currentTab) return;
     setState(() {
       currentTab = nextTab;
@@ -140,147 +141,150 @@ class _LocalComicsPageState extends State<LocalComicsPage>
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(builder: (context, setState) {
-          return ContentDialog(
-            title: "Sort".tl,
-            content: RadioGroup<LocalSortType>(
-              groupValue: selectedSort,
-              onChanged: (v) {
-                setState(() {
-                  selectedSort = v ?? selectedSort;
-                });
-              },
-              child: Column(
-                children: [
-                  RadioListTile<LocalSortType>(
-                    title: Text("Default".tl),
-                    value: LocalSortType.defaultSort,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Name Asc".tl),
-                    value: LocalSortType.name,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Name Desc".tl),
-                    value: LocalSortType.nameDesc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Newest First".tl),
-                    value: LocalSortType.timeDesc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Oldest First".tl),
-                    value: LocalSortType.timeAsc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Author".tl),
-                    value: LocalSortType.author,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Last Read".tl),
-                    value: LocalSortType.lastRead,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Size Asc".tl),
-                    value: LocalSortType.sizeAsc,
-                  ),
-                  RadioListTile<LocalSortType>(
-                    title: Text("Size Desc".tl),
-                    value: LocalSortType.sizeDesc,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () {
-                  sortType = selectedSort;
-                  Navigator.pop(context);
-                  // Notifies this page and the home preview.
-                  LocalManager().sortType = selectedSort;
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return ContentDialog(
+              title: "Sort".tl,
+              content: RadioGroup<LocalSortType>(
+                groupValue: selectedSort,
+                onChanged: (v) {
+                  setState(() {
+                    selectedSort = v ?? selectedSort;
+                  });
                 },
-                child: Text("Confirm".tl),
+                child: Column(
+                  children: [
+                    RadioListTile<LocalSortType>(
+                      title: Text("Default".tl),
+                      value: LocalSortType.defaultSort,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Name Asc".tl),
+                      value: LocalSortType.name,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Name Desc".tl),
+                      value: LocalSortType.nameDesc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Newest First".tl),
+                      value: LocalSortType.timeDesc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Oldest First".tl),
+                      value: LocalSortType.timeAsc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Author".tl),
+                      value: LocalSortType.author,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Last Read".tl),
+                      value: LocalSortType.lastRead,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Size Asc".tl),
+                      value: LocalSortType.sizeAsc,
+                    ),
+                    RadioListTile<LocalSortType>(
+                      title: Text("Size Desc".tl),
+                      value: LocalSortType.sizeDesc,
+                    ),
+                  ],
+                ),
               ),
-            ],
-          );
-        });
+              actions: [
+                FilledButton(
+                  onPressed: () {
+                    sortType = selectedSort;
+                    Navigator.pop(context);
+                    // Notifies this page and the home preview.
+                    LocalManager().sortType = selectedSort;
+                  },
+                  child: Text("Confirm".tl),
+                ),
+              ],
+            );
+          },
+        );
       },
     );
   }
 
   Widget buildMultiSelectMenu() {
-    return MenuButton(entries: [
-      ...selectionMenuEntries,
-      MenuEntry(
-        icon: Icons.delete_outline,
-        text: "Delete".tl,
-        onClick: () {
-          deleteComics(selectedItems.keys.toList()).then((value) {
-            if (value) {
+    return MenuButton(
+      entries: [
+        ...selectionMenuEntries,
+        MenuEntry(
+          icon: Icons.delete_outline,
+          text: "Delete".tl,
+          onClick: () {
+            deleteComics(selectedItems.keys.toList()).then((value) {
+              if (value) {
+                exitSelectMode();
+              }
+            });
+          },
+        ),
+        MenuEntry(
+          icon: Icons.favorite_border,
+          text: "Add to favorites".tl,
+          onClick: () {
+            addFavorite(selectedItems.keys.toList());
+          },
+        ),
+        if (selectedItems.isNotEmpty)
+          MenuEntry(
+            icon: Icons.library_books_outlined,
+            text: "Add to collection".tl,
+            onClick: () {
+              final comics = selectedItems.keys.toList();
               exitSelectMode();
-            }
-          });
-        },
-      ),
-      MenuEntry(
-        icon: Icons.favorite_border,
-        text: "Add to favorites".tl,
-        onClick: () {
-          addFavorite(selectedItems.keys.toList());
-        },
-      ),
-      if (selectedItems.isNotEmpty)
-        MenuEntry(
-          icon: Icons.library_books_outlined,
-          text: "Add to collection".tl,
-          onClick: () {
-            final comics = selectedItems.keys.toList();
-            exitSelectMode();
-            showAddToCollectionDialog(context, comics);
-          },
-        ),
-      if (selectedItems.length == 1)
-        MenuEntry(
-          icon: Icons.folder_open,
-          text: "Open Folder".tl,
-          onClick: () {
-            openComicFolder(selectedItems.keys.first);
-          },
-        ),
-      if (selectedItems.length == 1)
-        MenuEntry(
-          icon: Icons.chrome_reader_mode_outlined,
-          text: "View Detail".tl,
-          onClick: () {
-            context.to(() => ComicPage(
+              showAddToCollectionDialog(context, comics);
+            },
+          ),
+        if (selectedItems.length == 1)
+          MenuEntry(
+            icon: Icons.folder_open,
+            text: "Open Folder".tl,
+            onClick: () {
+              openComicFolder(selectedItems.keys.first);
+            },
+          ),
+        if (selectedItems.length == 1)
+          MenuEntry(
+            icon: Icons.chrome_reader_mode_outlined,
+            text: "View Detail".tl,
+            onClick: () {
+              context.to(
+                () => ComicPage(
                   id: selectedItems.keys.first.id,
                   sourceKey: selectedItems.keys.first.sourceKey,
-                ));
-          },
-        ),
-      if (selectedItems.isNotEmpty)
-        ...exportActions(selectedItems.keys.toList()),
-      if (selectedItems.isNotEmpty)
-        MenuEntry(
-          icon: Icons.archive_outlined,
-          text: "Export .venera_comics".tl,
-          onClick: () => _startVeneraExport(selectedItems.keys.toList()),
-        ),
-      if (selectedItems.isNotEmpty)
-        MenuEntry(
-          icon: Icons.cloud_upload_outlined,
-          text: "Migrate to WebDAV source".tl,
-          onClick: () => _startWebdavMigration(selectedItems.keys.toList()),
-        ),
-    ]);
+                ),
+              );
+            },
+          ),
+        if (selectedItems.isNotEmpty)
+          ...exportActions(selectedItems.keys.toList()),
+        if (selectedItems.isNotEmpty)
+          MenuEntry(
+            icon: Icons.archive_outlined,
+            text: "Export .venera_comics".tl,
+            onClick: () => _startVeneraExport(selectedItems.keys.toList()),
+          ),
+        if (selectedItems.isNotEmpty)
+          MenuEntry(
+            icon: Icons.cloud_upload_outlined,
+            text: "Migrate to WebDAV source".tl,
+            onClick: () => _startWebdavMigration(selectedItems.keys.toList()),
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    List<Widget> selectActions = [
-      ...selectionButtons,
-      buildMultiSelectMenu(),
-    ];
+    List<Widget> selectActions = [...selectionButtons, buildMultiSelectMenu()];
 
     List<Widget> normalActions = [
       Tooltip(
@@ -296,10 +300,7 @@ class _LocalComicsPageState extends State<LocalComicsPage>
       ),
       Tooltip(
         message: "Sort".tl,
-        child: IconButton(
-          icon: const Icon(Icons.sort),
-          onPressed: sort,
-        ),
+        child: IconButton(icon: const Icon(Icons.sort), onPressed: sort),
       ),
       Tooltip(
         message: "Downloading".tl,
@@ -310,7 +311,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
           },
         ),
       ),
-      MenuButton(entries: [
+      MenuButton(
+        entries: [
           MenuEntry(
             icon: Icons.file_download_outlined,
             text: "Import".tl,
@@ -325,7 +327,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
               });
             },
           ),
-        ]),
+        ],
+      ),
     ];
 
     var body = Scaffold(
@@ -407,76 +410,81 @@ class _LocalComicsPageState extends State<LocalComicsPage>
             _emptyLibrary()
           else
             SliverGridComics(
-            comics: comics,
-            enableHero: false,
-            hideBlocked: false,
-            selections: selectedItems,
-            enableContextMenu: !multiSelectMode,
-            onLongPressed: (c, heroID) {
-              setState(() {
-                multiSelectMode = true;
-                selectedItems[c as LocalComic] = true;
-              });
-            },
-            onTap: (c, heroID) {
-              if (multiSelectMode) {
-                toggleSelect(c as LocalComic);
-              } else {
-                // `c` is already a LocalComic from the list; re-querying via
-                // find() returns null for a still-downloading comic that isn't
-                // persisted yet, and the `!` would crash. Use it directly.
-                var comic = c as LocalComic;
-                if (comic.status == LocalComicStatus.notDownloaded) {
-                  _showNotDownloadedDialog(comic);
-                } else if (appdata.settings['onClickLocalComic'] == 'read') {
-                  comic.read();
+              comics: comics,
+              enableHero: true,
+              hideBlocked: false,
+              selections: selectedItems,
+              enableContextMenu: !multiSelectMode,
+              onLongPressed: (c, heroID) {
+                setState(() {
+                  multiSelectMode = true;
+                  selectedItems[c as LocalComic] = true;
+                });
+              },
+              onTap: (c, heroID) {
+                if (multiSelectMode) {
+                  toggleSelect(c as LocalComic);
                 } else {
-                  // Unified entry: open the comic detail page (same as online
-                  // comics). The detail page loads local data first so it opens
-                  // instantly and can be read offline.
-                  context.to(() => ComicPage(
+                  // `c` is already a LocalComic from the list; re-querying via
+                  // find() returns null for a still-downloading comic that isn't
+                  // persisted yet, and the `!` would crash. Use it directly.
+                  var comic = c as LocalComic;
+                  if (comic.status == LocalComicStatus.notDownloaded) {
+                    _showNotDownloadedDialog(comic);
+                  } else if (appdata.settings['onClickLocalComic'] == 'read') {
+                    comic.read();
+                  } else {
+                    // Unified entry: open the comic detail page (same as online
+                    // comics). The detail page loads local data first so it opens
+                    // instantly and can be read offline.
+                    context.to(
+                      () => ComicPage(
                         id: comic.id,
                         sourceKey: comic.sourceKey,
-                      ));
+                        cover: comic.cover,
+                        title: comic.title,
+                        heroID: heroID,
+                      ),
+                    );
+                  }
                 }
-              }
-            },
-            menuBuilder: (c) {
-              return [
-                MenuEntry(
-                  action: MenuAction.select,
-                  icon: Icons.checklist,
-                  text: 'Multi-Select'.tl,
-                  onClick: () => setState(() {
-                    multiSelectMode = true;
-                    selectedItems[c as LocalComic] = true;
-                  }),
-                ),
-                MenuEntry(
-                  group: MenuGroup.more,
-                  icon: Icons.folder_open,
-                  text: "Open Folder".tl,
-                  onClick: () {
-                    openComicFolder(c as LocalComic);
-                  },
-                ),
-                MenuEntry(
-                  action: MenuAction.remove,
-                  destructive: true,
-                  icon: Icons.delete,
-                  text: "Delete".tl,
-                  onClick: () {
-                    deleteComics([c as LocalComic]).then((value) {
-                      if (value && multiSelectMode) {
-                        exitSelectMode();
-                      }
-                    });
-                  },
-                ),
-                ...exportActions([c as LocalComic]),
-              ];
-            },
-          ),
+              },
+              menuBuilder: (c) {
+                return [
+                  MenuEntry(
+                    action: MenuAction.select,
+                    icon: Icons.checklist,
+                    text: 'Multi-Select'.tl,
+                    onClick: () => setState(() {
+                      multiSelectMode = true;
+                      selectedItems[c as LocalComic] = true;
+                    }),
+                  ),
+                  MenuEntry(
+                    group: MenuGroup.more,
+                    icon: Icons.folder_open,
+                    text: "Open Folder".tl,
+                    onClick: () {
+                      openComicFolder(c as LocalComic);
+                    },
+                  ),
+                  MenuEntry(
+                    action: MenuAction.remove,
+                    destructive: true,
+                    icon: Icons.delete,
+                    text: "Delete".tl,
+                    onClick: () {
+                      deleteComics([c as LocalComic]).then((value) {
+                        if (value && multiSelectMode) {
+                          exitSelectMode();
+                        }
+                      });
+                    },
+                  ),
+                  ...exportActions([c as LocalComic]),
+                ];
+              },
+            ),
         ],
       ),
     );
@@ -572,7 +580,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
   );
 
   void _showNotDownloadedDialog(LocalComic comic) {
-    final hasSource = comic.comicType != ComicType.local &&
+    final hasSource =
+        comic.comicType != ComicType.local &&
         comic.comicType.comicSource != null;
     showDialog(
       context: context,
@@ -580,7 +589,8 @@ class _LocalComicsPageState extends State<LocalComicsPage>
         return ContentDialog(
           title: "Comic Not Available".tl,
           content: Text(
-            "This comic has not been downloaded yet. You can import local files or download it from the source.".tl,
+            "This comic has not been downloaded yet. You can import local files or download it from the source."
+                .tl,
           ).paddingHorizontal(16).paddingVertical(8),
           actions: [
             Button.text(
@@ -598,10 +608,9 @@ class _LocalComicsPageState extends State<LocalComicsPage>
               Button.filled(
                 onPressed: () {
                   Navigator.pop(context);
-                  this.context.to(() => ComicPage(
-                        id: comic.id,
-                        sourceKey: comic.sourceKey,
-                      ));
+                  this.context.to(
+                    () => ComicPage(id: comic.id, sourceKey: comic.sourceKey),
+                  );
                 },
                 child: Text("Download".tl),
               ),
@@ -792,68 +801,73 @@ class _LocalComicsPageState extends State<LocalComicsPage>
         bool removeComicFile = true;
         bool removeFavorites = true;
         bool removeHistory = true;
-        return StatefulBuilder(builder: (context, state) {
-          return ContentDialog(
-            title: "Delete".tl,
-            compact: true,
-            tone: DialogTone.danger,
-            content: Column(
-              children: [
-                SwitchListTile(
-                  title: Text("Remove local favorite".tl),
-                  value: removeFavorites,
-                  onChanged: (v) {
-                    state(() {
-                      removeFavorites = v;
-                    });
-                  },
-                ),
-                SwitchListTile(
-                  title: Text("Remove history".tl),
-                  value: removeHistory,
-                  onChanged: (v) {
-                    state(() {
-                      removeHistory = v;
-                    });
-                  },
-                ),
-                SwitchListTile(
-                  title: Text("Also remove files on disk".tl),
-                  value: removeComicFile,
-                  onChanged: (v) {
-                    state(() {
-                      removeComicFile = v;
-                    });
-                  },
-                )
-              ],
-            ),
-            actions: [
-              OutlinedButton(onPressed: context.pop, child: Text("Cancel".tl)),
-              if (comics.length == 1 && comics.first.hasChapters)
+        return StatefulBuilder(
+          builder: (context, state) {
+            return ContentDialog(
+              title: "Delete".tl,
+              compact: true,
+              tone: DialogTone.danger,
+              content: Column(
+                children: [
+                  SwitchListTile(
+                    title: Text("Remove local favorite".tl),
+                    value: removeFavorites,
+                    onChanged: (v) {
+                      state(() {
+                        removeFavorites = v;
+                      });
+                    },
+                  ),
+                  SwitchListTile(
+                    title: Text("Remove history".tl),
+                    value: removeHistory,
+                    onChanged: (v) {
+                      state(() {
+                        removeHistory = v;
+                      });
+                    },
+                  ),
+                  SwitchListTile(
+                    title: Text("Also remove files on disk".tl),
+                    value: removeComicFile,
+                    onChanged: (v) {
+                      state(() {
+                        removeComicFile = v;
+                      });
+                    },
+                  ),
+                ],
+              ),
+              actions: [
                 OutlinedButton(
-                  child: Text("Delete Chapters".tl),
+                  onPressed: context.pop,
+                  child: Text("Cancel".tl),
+                ),
+                if (comics.length == 1 && comics.first.hasChapters)
+                  OutlinedButton(
+                    child: Text("Delete Chapters".tl),
+                    onPressed: () {
+                      context.pop();
+                      showDeleteChaptersPopWindow(context, comics.first);
+                    },
+                  ),
+                FilledButton(
                   onPressed: () {
                     context.pop();
-                    showDeleteChaptersPopWindow(context, comics.first);
+                    LocalManager().batchDeleteComics(
+                      comics,
+                      removeFileOnDisk: removeComicFile,
+                      removeFavorites: removeFavorites,
+                      removeHistory: removeHistory,
+                    );
+                    isDeleted = true;
                   },
+                  child: Text("Confirm".tl),
                 ),
-              FilledButton(
-                onPressed: () {
-                  context.pop();
-                  LocalManager().batchDeleteComics(
-                    comics,
-                    removeFileOnDisk: removeComicFile,
-                    removeFavorites: removeFavorites,
-                    removeHistory: removeHistory,
-                  );
-                  isDeleted = true;
-                },
-                child: Text("Confirm".tl),
-              ),
-            ],
-          );
-        });
+              ],
+            );
+          },
+        );
       },
     );
     return isDeleted;
@@ -878,7 +892,7 @@ class _LocalComicsPageState extends State<LocalComicsPage>
         icon: Icons.import_contacts_outlined,
         text: "Export as epub".tl,
         onClick: () => _startExportTask(comics, ExportFormat.epub),
-      )
+      ),
     ];
   }
 }
@@ -887,7 +901,9 @@ class _LocalComicsPageState extends State<LocalComicsPage>
 Future<void> openComicFolder(LocalComic comic) async {
   if (App.isOhos) {
     App.rootContext.showMessage(
-      message: "Opening folders in the system file manager is unavailable on this device".tl,
+      message:
+          "Opening folders in the system file manager is unavailable on this device"
+              .tl,
     );
     return;
   }
@@ -939,51 +955,53 @@ void showDeleteChaptersPopWindow(BuildContext context, LocalComic comic) {
     context,
     PopUpWidgetScaffold(
       title: "Delete Chapters".tl,
-      body: StatefulBuilder(builder: (context, setState) {
-        return Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                itemCount: comic.downloadedChapters.length,
-                itemBuilder: (context, index) {
-                  var id = comic.downloadedChapters[index];
-                  var chapter = comic.chapters![id] ?? "Unknown Chapter";
-                  return CheckboxListTile(
-                    title: Text(chapter),
-                    value: chapters.contains(id),
-                    onChanged: (v) {
-                      setState(() {
-                        if (v == true) {
-                          chapters.add(id);
-                        } else {
-                          chapters.remove(id);
-                        }
-                      });
-                    },
-                  );
-                },
+      body: StatefulBuilder(
+        builder: (context, setState) {
+          return Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  itemCount: comic.downloadedChapters.length,
+                  itemBuilder: (context, index) {
+                    var id = comic.downloadedChapters[index];
+                    var chapter = comic.chapters![id] ?? "Unknown Chapter";
+                    return CheckboxListTile(
+                      title: Text(chapter),
+                      value: chapters.contains(id),
+                      onChanged: (v) {
+                        setState(() {
+                          if (v == true) {
+                            chapters.add(id);
+                          } else {
+                            chapters.remove(id);
+                          }
+                        });
+                      },
+                    );
+                  },
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FilledButton(
-                    onPressed: () {
-                      Future.delayed(const Duration(milliseconds: 200), () {
-                        LocalManager().deleteComicChapters(comic, chapters);
-                      });
-                      App.rootContext.pop();
-                    },
-                    child: Text("Submit".tl),
-                  )
-                ],
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    FilledButton(
+                      onPressed: () {
+                        Future.delayed(const Duration(milliseconds: 200), () {
+                          LocalManager().deleteComicChapters(comic, chapters);
+                        });
+                        App.rootContext.pop();
+                      },
+                      child: Text("Submit".tl),
+                    ),
+                  ],
+                ),
               ),
-            )
-          ],
-        );
-      }),
+            ],
+          );
+        },
+      ),
     ),
   );
 }

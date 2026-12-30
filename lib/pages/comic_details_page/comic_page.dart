@@ -40,6 +40,8 @@ import 'package:venera/foundation/image_provider/local_comic_image.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/network/download.dart';
+import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/network/cache.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
@@ -108,7 +110,9 @@ ImageProvider comicDetailCoverProvider({
   required String cover,
   required LocalComic? localComic,
 }) {
-  final custom = ComicCoverStore.fileFor(ComicCoverStore.reference(sourceKey, id));
+  final custom = ComicCoverStore.fileFor(
+    ComicCoverStore.reference(sourceKey, id),
+  );
   if (custom != null) return CachedImageProvider('file://${custom.path}');
   if (ComicCollectionStore.isCollectionSourceKey(sourceKey)) {
     final current = ComicCollectionStore.find(id)?.displayCover;
@@ -1093,17 +1097,22 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
         ],
       );
     }
-    return GestureDetector(
+    Widget content = GestureDetector(
       onTap: () => _viewCover(context),
       onLongPress: () => _saveCover(context),
-      child: Hero(
-        tag: "cover${widget.heroID}",
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(width: width, height: width / 0.72, child: cover),
-        ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(width: width, height: width / 0.72, child: cover),
       ),
     );
+    if (widget.heroID != null) {
+      content = MiuixSharedHero(
+        tag: MiuixSharedTags.comicCover(widget.heroID!),
+        borderRadius: 14,
+        child: content,
+      );
+    }
+    return content;
   }
 
   Widget _buildComicSummary(bool isWide) {
@@ -1883,7 +1892,9 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       () => _CoverViewer(
         imageProvider: imageProvider,
         title: comic.title,
-        heroTag: "cover${widget.heroID}",
+        heroTag: widget.heroID == null
+            ? null
+            : MiuixSharedTags.comicCover(widget.heroID!),
       ),
     );
   }
@@ -2207,18 +2218,23 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
       child = const SizedBox();
     }
 
-    return Hero(
-      tag: "cover$heroID",
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        height: width / 0.72,
-        width: width,
-        clipBehavior: Clip.antiAlias,
-        child: child,
+    Widget content = Container(
+      decoration: BoxDecoration(
+        color: context.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(14),
       ),
+      height: width / 0.72,
+      width: width,
+      clipBehavior: Clip.antiAlias,
+      child: child,
     );
+    if (heroID != null) {
+      content = MiuixSharedHero(
+        tag: MiuixSharedTags.comicCover(heroID!),
+        borderRadius: 14,
+        child: content,
+      );
+    }
+    return content;
   }
 }

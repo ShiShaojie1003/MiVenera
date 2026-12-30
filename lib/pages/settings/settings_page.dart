@@ -57,6 +57,7 @@ import 'package:venera/network/app_update_download.dart';
 import 'package:venera/theme/app_theme_color.dart';
 import 'package:venera/theme/color_picker.dart';
 import 'package:venera/theme/custom_font.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/pages/app_lock_setup.dart';
 import 'package:venera/pages/comic_source_page.dart';
@@ -569,13 +570,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        _settingsCategories[id].tl,
-                        style: TextStyle(
-                          fontSize: 16,
-                          height: 1.22,
-                          fontWeight: FontWeight.w600,
-                          color: colors.onSurface,
+                      MiuixSharedHero(
+                        tag: MiuixSharedTags.settingsCategory(id),
+                        borderRadius: 0,
+                        backgroundColor: Colors.transparent,
+                        child: Text(
+                          _settingsCategories[id].tl,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.22,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 3),
