@@ -89,9 +89,15 @@ flutter analyze --no-pub lib test/liquid_glass_*_test.dart test/navigation_tab_m
 
 ### 构建
 
-- Android release（`flutter build apk --release --split-per-abi`）：成功，产物位于 `.toolchain/release-assets/v3.3.9-build296/`（版本 `3.3.9+296`，四个 ABI）。
-- iOS / macOS / Windows / Linux：本机为 Windows 且无 Xcode / Linux 工具链，未执行编译。包只在 iOS 声明原生插件，Android 无原生改动；其余平台走 Dart 代码路径。
+- Android release（`flutter build apk --release --split-per-abi` 与 `flutter build apk --release`）：成功。产物打包到 `.toolchain/release-assets/v3.3.9-build296/`，`aapt2 dump badging` 与 `apksigner verify` 全部通过，`sha256sum -c SHA256SUMS.txt` 全部 OK：
+  - `MiVenera-v3.3.9-build296-android-arm64-v8a.apk`（versionCode 2962，40,749,777 B）
+  - `MiVenera-v3.3.9-build296-android-armeabi-v7a.apk`（versionCode 2961，39,095,437 B）
+  - `MiVenera-v3.3.9-build296-android-x86_64.apk`（versionCode 2963，43,009,949 B）
+  - `MiVenera-v3.3.9-build296-android-universal.apk`（versionCode 2960，101,027,289 B）
+- Shader 打包校验：APK 的 `assets/flutter_assets/packages/liquid_glass_widgets/shaders/` 下包含全部 6 个 shader：`lightweight_glass.frag`、`interactive_indicator.frag`、`liquid_glass_geometry_blended.frag`、`liquid_glass_render.frag`、`progressive_blur.frag`、`lens_content_warp.frag`。
+- iOS / macOS / Windows / Linux：本机为 Windows 且无 Xcode / Linux 工具链，未执行编译。包只在 iOS 声明原生插件（`LiquidGlassWidgetsPlugin`），Android 无原生改动；其余平台走 Dart 代码路径。
 - Web：项目当前未启用 Web 平台目录（无 `web/`），未验证。
+- 构建日志中的 Cargokit/rustup 临时文件报错（os error 5）在接入前的 v3.3.8 构建就已存在，不影响最终 APK。
 
 ### 性能
 
