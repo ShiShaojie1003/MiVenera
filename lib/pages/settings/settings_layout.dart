@@ -9,7 +9,15 @@ Future<T?> _pushSettingsRoute<T>(
 ) {
   // AppPageRoute picks the unified Miuix side-push + predictive-back builder
   // whenever the Miuix style is active, and the platform transition otherwise.
-  return context.to<T>(builder);
+  // Settings secondary/tertiary pages opt into the liquid-glass rim decoration
+  // (same motion, same predictive back; the rim is skipped under Reduce Motion
+  // or a solid quality tier).
+  return context.to<T>(
+    builder,
+    transition: isMiuixStyle
+        ? const MiuixLiquidGlassPageTransitionsBuilder()
+        : null,
+  );
 }
 
 class _SettingsSection {

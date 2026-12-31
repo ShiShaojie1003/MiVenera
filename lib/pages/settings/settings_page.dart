@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:uuid/uuid.dart';
 import 'package:venera/components/app_slider_theme.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_page_transition.dart';
 import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/components/app_update_dialog.dart';
 import 'package:venera/foundation/app.dart';
