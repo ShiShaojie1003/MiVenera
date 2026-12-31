@@ -23,6 +23,7 @@ import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/app_slider_theme.dart';
 import 'components/components.dart';
+import 'components/liquid_glass/liquid_glass_bootstrap.dart';
 import 'components/miuix_gradient_bar.dart';
 import 'components/window_frame.dart';
 import 'foundation/app.dart';
@@ -49,6 +50,10 @@ void main(List<String> args) {
     runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        // Optional liquid glass shader warm-up. Fire-and-forget and time-boxed
+        // so it never delays the first frame; a failure falls back to MiVenera's
+        // built-in glass.
+        unawaited(LiquidGlassBootstrap.start());
         await MiuixGradientBarBackdrop.preload();
         if (App.isWindows) await prepareWindowsStorage();
         // A debug run is stopped from the IDE all the time, which is no crash.
@@ -385,7 +390,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   color: App.isLinux ? Colors.transparent : null,
                   // One coordinator for the whole app shell: every sheet,
                   // popup, route and the global search channel share it.
-                  child: MiuixMotionScope(child: widget),
+                  child: MiuixMotionScope(
+                    child: LiquidGlassBootstrap.wrap(
+                      widget,
+                      brightnessResolver: Theme.maybeBrightnessOf,
+                    ),
+                  ),
                 ),
               );
             }
