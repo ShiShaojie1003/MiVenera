@@ -483,12 +483,21 @@ class MiuixSearchHeroSurface extends StatelessWidget {
       label: tooltip,
       onTap: interactive ? onTap : null,
       excludeSemantics: onTap != null,
-      child: AppGlassSurface(
+      child: MiuixLiquidGlassSurface(
+        role: LiquidGlassRole.searchBar,
         width: width,
         height: height,
         radius: radiusDefault,
-        blur: blur,
-        padding: EdgeInsets.zero,
+        blurSigma: blur,
+        animating: p > 0.001 && p < 0.999,
+        solidFallback: (context) => AppGlassSurface(
+          width: width,
+          height: height,
+          radius: radiusDefault,
+          blur: blur,
+          padding: EdgeInsets.zero,
+          child: body,
+        ),
         child: body,
       ),
     );

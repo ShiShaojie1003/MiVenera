@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_quality_policy.dart';
+import 'package:venera/components/liquid_glass/miuix_liquid_glass_surface.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
@@ -240,12 +242,14 @@ void main() {
       expect(bar.backdrop, isNull);
 
       // Exactly two lightweight BackdropFilters: the existing top gradient bar
-      // and the small capsule blur behind the navigation bar.
+      // and the small capsule surface. The capsule is the shared liquid glass
+      // widget (which falls back to one frosted BackdropFilter when custom
+      // shaders are unavailable, as in the test renderer).
       expect(find.byType(BackdropFilter), findsNWidgets(2));
-      final capsuleBlur = tester.widget<BackdropFilter>(
+      final capsuleGlass = tester.widget<MiuixLiquidGlassSurface>(
         find.byKey(const ValueKey('miuix-nav-capsule-blur')),
       );
-      expect(capsuleBlur, isNotNull);
+      expect(capsuleGlass.role, LiquidGlassRole.bottomBar);
       expect(find.text('Page 0'), findsOneWidget);
 
       // Only the initial tab is built at startup; the other tabs stay unmounted

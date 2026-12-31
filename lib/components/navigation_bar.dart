@@ -918,11 +918,28 @@ class NaviPaneState extends State<NaviPane>
   /// In-header search expansion preview owned by the `globalSearch` channel.
   ///
   /// 0 = the 42dp search button, 1 = the full-width search field. The drag
-  /// writes the raw finger progress through the lease; a cancelled release
-  /// springs back to zero and a committed release hands the painted value to
-  /// the pushed search page (no reset to zero, so the surface continues from
-  /// the frame the finger left).
-  MiuixMotionLease? _topPullLease;
+  /// writes the raw finger progress through the liquid glass motion adapter
+  /// (coordinator → adapter → passive GlassMorphController mirror); a cancelled
+  /// release springs back to zero and a committed release hands the painted
+  /// value to the pushed search page (no reset to zero, so the surface
+  /// continues from the frame the finger left).
+  MiuixLiquidGlassMotionAdapter? _topPullAdapter;
+
+  /// Lazily created adapter for the global search pull. It owns the lease on
+  /// the coordinator's `globalSearch` channel and mirrors the painted value
+  /// into a passive [GlassMorphController] for geometry/refraction queries.
+  MiuixLiquidGlassMotionAdapter _ensureTopPullAdapter() {
+    final existing = _topPullAdapter;
+    if (existing != null) return existing;
+    final adapter = MiuixLiquidGlassMotionAdapter(
+      coordinator: _motion,
+      channel: MiuixMotionChannel.globalSearch,
+      owner: this,
+      vsync: this,
+    );
+    _topPullAdapter = adapter;
+    return adapter;
+  }
 
   /// Transaction painted by the preview. Kept until the transaction settles so
   /// the surface stays visible (frozen at the handed-off progress) while the
@@ -969,27 +986,15 @@ class NaviPaneState extends State<NaviPane>
 
   void _updateTopPullPreview(double distance, double velocity) {
     if (!mounted) return;
-    final coordinator = _motion;
+    final adapter = _ensureTopPullAdapter();
     final target = (distance / MiuixTopPullSearchDefaults.triggerDistance)
         .clamp(0.0, 1.0)
         .toDouble();
-    var lease = _topPullLease;
-    if (lease == null || !lease.isActive) {
-      lease = coordinator.begin(
-        channel: MiuixMotionChannel.globalSearch,
-        owner: this,
-        initialProgress: target,
-        targetProgress: 1.0,
-        source: MiuixMotionSource.gesture,
-      );
-      _topPullLease = lease;
+    adapter.setInteractiveValue(target, velocity: velocity);
+    final lease = adapter.lease;
+    if (lease != null) {
       _topPullTransactionId = lease.transactionId;
     }
-    coordinator.updateDirect(
-      lease,
-      target,
-      velocityPxPerSecond: velocity,
-    );
     _topPullActive = true;
     _topPullLastDistance = distance;
     _topPullLastVelocity = velocity;
@@ -1004,9 +1009,9 @@ class NaviPaneState extends State<NaviPane>
   void _finishTopPullPreview() {
     if (!mounted || !_topPullActive) return;
     _topPullActive = false;
-    final lease = _topPullLease;
-    _topPullLease = null;
-    if (lease == null || !lease.isActive) return;
+    final adapter = _topPullAdapter;
+    final lease = adapter?.lease;
+    if (adapter == null || lease == null || !lease.isActive) return;
     final coordinator = _motion;
     final distance = _topPullLastDistance;
     final velocity = _topPullLastVelocity;
@@ -1052,15 +1057,17 @@ class NaviPaneState extends State<NaviPane>
         }
       });
     } else {
-      final future = coordinator.springTo(
-        lease,
+      // The adapter reuses the active lease and seeds the settle spring with
+      // the release velocity, so a reversed pull continues from the painted
+      // value instead of restarting.
+      final future = adapter.settleToWithFuture(
         0.0,
-        velocityProgressPerSecond: releaseVelocity,
+        velocity: releaseVelocity,
       );
       if (future == null) {
-        lease.release();
+        adapter.detach();
       } else {
-        future.whenCompleteOrCancel(lease.release);
+        future.whenCompleteOrCancel(adapter.detach);
       }
     }
   }
@@ -1284,7 +1291,8 @@ class NaviPaneState extends State<NaviPane>
 
   @override
   void dispose() {
-    _topPullLease = null;
+    _topPullAdapter?.dispose();
+    _topPullAdapter = null;
     _ownedMotion?.dispose();
     _ownedMotion = null;
     controller.dispose();
@@ -1884,6 +1892,110 @@ class NaviPaneState extends State<NaviPane>
     final value = controller.value;
     const paddingHorizontal = 12.0;
     final miuixColors = miuix.MiuixTheme.of(context).colors;
+    // 0 = folded icon rail, 1 = fully expanded rail. Mirrors the width formula
+    // below so the glass surface and the layout animation share one progress.
+    final railProgress = ((value - 2.0).clamp(0.0, 1.0)).toDouble();
+    final logoLabelOpacity = MiuixSideRailMetrics.labelOpacityFor(railProgress);
+    final logoLabelOffset = MiuixSideRailMetrics.labelOffsetFor(railProgress);
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
+      child: Column(
+        children: [
+          // Align the logo block with the main view's search bar: mirror the
+          // search bar's top margin (8) and height (mobile 52 / desktop 46)
+          // so the logo's vertical center lines up with the search box across
+          // the divider. Keep these in sync with `_SearchBar` in home_page.dart.
+          const SizedBox(height: 8),
+          SizedBox(height: MediaQuery.paddingOf(context).top),
+          SizedBox(
+            height: App.isMobile ? 52 : 46,
+            child: miuix.MiuixPressable(
+              onPressed: () => updatePage(0),
+              borderRadius: BorderRadius.circular(16),
+              overlayColor: miuixColors.primary,
+              feedbackType: miuix.MiuixPressFeedbackType.sink,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: (isMiuixStyle ? logoLabelOpacity > 0 : value == 3)
+                    ? Row(
+                        children: [
+                          buildAppLogo(),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Opacity(
+                              opacity: isMiuixStyle ? logoLabelOpacity : 1.0,
+                              child: Transform.translate(
+                                offset: Offset(
+                                  isMiuixStyle ? logoLabelOffset : 0.0,
+                                  0,
+                                ),
+                                child: miuix.MiuixText(
+                                  'VeneraMi',
+                                  color: miuixColors.onSurface,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.clip,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Center(child: buildAppLogo()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: buildLeftScrollable(value)),
+        ],
+      ),
+    );
+
+    // On narrow layouts (`value <= 1`) the rail is parked completely offscreen
+    // (`left <= -72`): keep the cheap flat surface there so a hidden rail never
+    // pays for a backdrop blur or a glass shader.
+    if (isMiuixStyle && value > 1.0) {
+      // HyperOS sidebar over liquid glass: the rail is one surface whose shape
+      // and glass strength follow `railProgress`; the solid fallback keeps the
+      // flat surface look when the quality policy degrades or Reduce
+      // Transparency is on.
+      final flatSurface = Container(
+        width: MiuixSideRailMetrics.widthFor(railProgress),
+        height: double.infinity,
+        decoration: BoxDecoration(
+          color: miuixColors.surface,
+          border: Border(
+            right: BorderSide(
+              color: miuixColors.dividerLine.withValues(alpha: 0.7),
+              width: 1.0,
+            ),
+          ),
+        ),
+        child: content,
+      );
+      return Material(
+        color: Colors.transparent,
+        child: MiuixLiquidSideRail(
+          key: const ValueKey('miuix-liquid-side-rail'),
+          progress: railProgress,
+          solidFallback: (context) => flatSurface,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                right: BorderSide(
+                  color: miuixColors.dividerLine.withValues(alpha: 0.7),
+                  width: 1.0,
+                ),
+              ),
+            ),
+            child: content,
+          ),
+        ),
+      );
+    }
+
     return Material(
       color: Colors.transparent,
       child: Container(
@@ -1892,8 +2004,6 @@ class NaviPaneState extends State<NaviPane>
             (_kSideBarWidth - _kFoldedSideBarWidth) * ((value - 2).clamp(0, 1)),
         height: double.infinity,
         decoration: BoxDecoration(
-          // HyperOS sidebars sit on the same flat canvas as the main pages;
-          // grouped nav rows below provide the surface hierarchy.
           color: isMiuixStyle ? miuixColors.surface : null,
           border: Border(
             right: BorderSide(
@@ -1904,47 +2014,7 @@ class NaviPaneState extends State<NaviPane>
             ),
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
-          child: Column(
-            children: [
-              // Align the logo block with the main view's search bar: mirror the
-              // search bar's top margin (8) and height (mobile 52 / desktop 46)
-              // so the logo's vertical center lines up with the search box across
-              // the divider. Keep these in sync with `_SearchBar` in home_page.dart.
-              const SizedBox(height: 8),
-              SizedBox(height: MediaQuery.paddingOf(context).top),
-              SizedBox(
-                height: App.isMobile ? 52 : 46,
-                child: miuix.MiuixPressable(
-                  onPressed: () => updatePage(0),
-                  borderRadius: BorderRadius.circular(16),
-                  overlayColor: miuixColors.primary,
-                  feedbackType: miuix.MiuixPressFeedbackType.sink,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: value == 3
-                        ? Row(
-                            children: [
-                              buildAppLogo(),
-                              const SizedBox(width: 10),
-                              miuix.MiuixText(
-                                'VeneraMi',
-                                color: miuixColors.onSurface,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ],
-                          )
-                        : Center(child: buildAppLogo()),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(child: buildLeftScrollable(value)),
-            ],
-          ),
-        ),
+        child: content,
       ),
     );
   }
@@ -1956,6 +2026,7 @@ class NaviPaneState extends State<NaviPane>
   /// when there is room, but becomes scrollable in constrained heights such as
   /// landscape on phones, where it would otherwise overflow and be unreachable.
   Widget buildLeftScrollable(double value) {
+    final railProgress = ((value - 2.0).clamp(0.0, 1.0)).toDouble();
     return LayoutBuilder(
       builder: (context, constraints) {
         final navItems = List<Widget>.generate(
@@ -1964,6 +2035,7 @@ class NaviPaneState extends State<NaviPane>
             enabled: currentPage == index,
             entry: widget.paneItems[index],
             showTitle: value == 3,
+            railProgress: railProgress,
             miuixStyle: isMiuixStyle,
             onTap: () {
               updatePage(index);
@@ -1976,6 +2048,7 @@ class NaviPaneState extends State<NaviPane>
           (index) => _PaneActionWidget(
             entry: widget.paneActions[index],
             showTitle: value == 3,
+            railProgress: railProgress,
             miuixStyle: isMiuixStyle,
             key: ValueKey(index + widget.paneItems.length),
           ),
@@ -2030,6 +2103,7 @@ class _SideNaviWidget extends StatefulWidget {
     required this.entry,
     required this.onTap,
     required this.showTitle,
+    this.railProgress = 0.0,
     required this.miuixStyle,
     super.key,
   });
@@ -2040,7 +2114,12 @@ class _SideNaviWidget extends StatefulWidget {
 
   final VoidCallback onTap;
 
+  /// Legacy (non-Miuix) label visibility.
   final bool showTitle;
+
+  /// Liquid side rail progress (0 folded .. 1 expanded). In Miuix style the
+  /// label fades and slides in with this value instead of popping at `value == 3`.
+  final double railProgress;
 
   final bool miuixStyle;
 
@@ -2088,6 +2167,13 @@ class _SideNaviWidgetState extends State<_SideNaviWidget> {
       color: foreground,
       size: 22,
     );
+    final labelOpacity = MiuixSideRailMetrics.labelOpacityFor(
+      widget.railProgress,
+    );
+    final labelOffset = MiuixSideRailMetrics.labelOffsetFor(
+      widget.railProgress,
+    );
+    final showLabel = labelOpacity > 0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: miuix.MiuixPressable(
@@ -2106,21 +2192,27 @@ class _SideNaviWidgetState extends State<_SideNaviWidget> {
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: widget.showTitle
+          child: showLabel
               ? Row(
                   children: [
                     icon,
                     const SizedBox(width: 12),
                     Expanded(
-                      child: miuix.MiuixText(
-                        widget.entry.label,
-                        color: foreground,
-                        fontSize: 15,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Opacity(
+                        opacity: labelOpacity,
+                        child: Transform.translate(
+                          offset: Offset(labelOffset, 0),
+                          child: miuix.MiuixText(
+                            widget.entry.label,
+                            color: foreground,
+                            fontSize: 15,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -2136,13 +2228,18 @@ class _PaneActionWidget extends StatefulWidget {
   const _PaneActionWidget({
     required this.entry,
     required this.showTitle,
+    this.railProgress = 0.0,
     required this.miuixStyle,
     super.key,
   });
 
   final PaneActionEntry entry;
 
+  /// Legacy (non-Miuix) label visibility.
   final bool showTitle;
+
+  /// Liquid side rail progress (0 folded .. 1 expanded).
+  final double railProgress;
 
   final bool miuixStyle;
 
@@ -2176,6 +2273,13 @@ class _PaneActionWidgetState extends State<_PaneActionWidget> {
     }
     final colors = miuix.MiuixTheme.of(context).colors;
     final icon = Icon(widget.entry.icon, color: colors.onSurface, size: 22);
+    final labelOpacity = MiuixSideRailMetrics.labelOpacityFor(
+      widget.railProgress,
+    );
+    final labelOffset = MiuixSideRailMetrics.labelOffsetFor(
+      widget.railProgress,
+    );
+    final showLabel = labelOpacity > 0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: miuix.MiuixPressable(
@@ -2187,19 +2291,25 @@ class _PaneActionWidgetState extends State<_PaneActionWidget> {
           height: 38,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: widget.showTitle
+            child: showLabel
                 ? Row(
                     children: [
                       icon,
                       const SizedBox(width: 12),
                       Expanded(
-                        child: miuix.MiuixText(
-                          widget.entry.label,
-                          color: colors.onSurface,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        child: Opacity(
+                          opacity: labelOpacity,
+                          child: Transform.translate(
+                            offset: Offset(labelOffset, 0),
+                            child: miuix.MiuixText(
+                              widget.entry.label,
+                              color: colors.onSurface,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -3323,35 +3433,51 @@ class _NaviMainViewState extends State<_NaviMainView>
                             child: Transform.translate(
                               key: const ValueKey('miuix-nav-capsule-motion'),
                               offset: Offset(0, progress * bottomBarTravel),
-                              child: child,
+                              child: Opacity(
+                                key: const ValueKey(
+                                  'miuix-nav-capsule-opacity',
+                                ),
+                                opacity: 1.0 - 0.35 * progress,
+                                child: child,
+                              ),
                             ),
                           ),
                         );
                       },
-                      child: Stack(
-                        // Keep the panel shadow visible outside the capsule.
-                        clipBehavior: Clip.none,
-                        children: [
-                          // A real-time blur covers only the small capsule area
-                          // instead of capturing the whole page every frame.
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: BackdropFilter(
-                                  key: const ValueKey('miuix-nav-capsule-blur'),
-                                  filter: ui.ImageFilter.blur(
-                                    sigmaX: _kMiuixCapsuleBlurSigma,
-                                    sigmaY: _kMiuixCapsuleBlurSigma,
-                                    tileMode: ui.TileMode.mirror,
+                      // The capsule's glass is one surface: liquid glass when
+                      // the quality policy allows it, otherwise the existing
+                      // BackdropFilter fallback painted by `solidFallback`.
+                      child: MiuixLiquidGlassSurface(
+                        key: const ValueKey('miuix-nav-capsule-blur'),
+                        role: LiquidGlassRole.bottomBar,
+                        radius: _kMiuixCapsuleCornerRadius,
+                        blurSigma: _kMiuixCapsuleBlurSigma,
+                        activity: _bottomBarController,
+                        solidFallback: (context) => Stack(
+                          // Keep the panel shadow visible outside the capsule.
+                          clipBehavior: Clip.none,
+                          children: [
+                            // A real-time blur covers only the small capsule
+                            // area instead of capturing the whole page.
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: BackdropFilter(
+                                    filter: ui.ImageFilter.blur(
+                                      sigmaX: _kMiuixCapsuleBlurSigma,
+                                      sigmaY: _kMiuixCapsuleBlurSigma,
+                                      tileMode: ui.TileMode.mirror,
+                                    ),
+                                    child: const SizedBox.expand(),
                                   ),
-                                  child: const SizedBox.expand(),
                                 ),
                               ),
                             ),
-                          ),
-                          state.buildMiuixBottom(),
-                        ],
+                            state.buildMiuixBottom(),
+                          ],
+                        ),
+                        child: state.buildMiuixBottom(),
                       ),
                     ),
                   ),
@@ -3382,3 +3508,6 @@ class _NaviMainViewState extends State<_NaviMainView>
 
 /// Blur radius behind the floating Miuix capsule.
 const _kMiuixCapsuleBlurSigma = 18.0;
+
+/// Corner radius of the floating Miuix capsule (half of its 64dp height).
+const _kMiuixCapsuleCornerRadius = 32.0;
