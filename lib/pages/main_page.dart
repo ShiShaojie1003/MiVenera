@@ -9,6 +9,8 @@ import 'package:venera/pages/search_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/pages/tasks_page.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
+import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -28,8 +30,18 @@ class MainPage extends StatefulWidget {
   State<MainPage> createState() => _MainPageState();
 }
 
-class _MainPageState extends State<MainPage> {
+class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
   late final NaviObserver _observer;
+
+  /// App-wide coordinator (root [MiuixMotionScope]) or a locally owned one for
+  /// harnesses that pump [MainPage] without the app shell.
+  MiuixMotionCoordinator? _scopeMotion;
+  MiuixMotionCoordinator? _ownedMotion;
+
+  MiuixMotionCoordinator get _motion =>
+      _scopeMotion ?? (_ownedMotion ??= MiuixMotionCoordinator(vsync: this));
+
+  static const _searchRouteLabel = 'SearchPage';
 
   GlobalKey<NavigatorState>? _navigatorKey;
 
@@ -57,6 +69,7 @@ class _MainPageState extends State<MainPage> {
     PageTransitionsBuilder? transition,
     Duration? transitionDuration,
     Duration? reverseTransitionDuration,
+    String? label,
   }) async {
     if (preventDuplicate) {
       var page = widget();
@@ -67,6 +80,7 @@ class _MainPageState extends State<MainPage> {
       transition: transition,
       transitionDuration: transitionDuration,
       reverseTransitionDuration: reverseTransitionDuration,
+      label: label,
     );
   }
 
@@ -74,13 +88,47 @@ class _MainPageState extends State<MainPage> {
     _navigatorKey!.currentContext!.pop();
   }
 
+  /// Opens the global search page from the toolbar action.
+  ///
+  /// A tap uses the regular shared-Hero flight (it naturally starts at 0), so
+  /// no handoff token is needed.
   void _openSearch() {
-    to(() => const SearchPage(), preventDuplicate: true);
+    if (!mounted) return;
+    if (_observer.routes.isNotEmpty &&
+        _observer.routes.last.toString() == '/$_searchRouteLabel') {
+      _motion.abortHandoff(MiuixMotionChannel.globalSearch);
+      return;
+    }
+    _pushSearch(null);
   }
 
+  /// Opens search after the top-edge pull preview was handed off.
   void _openSearchFromPull() {
-    if (!mounted || _homeController.isEditing) return;
-    _openSearch();
+    if (!mounted || _homeController.isEditing) {
+      _motion.abortHandoff(MiuixMotionChannel.globalSearch);
+      return;
+    }
+    final coordinator = _motion;
+    final token = coordinator.pendingHandoff(MiuixMotionChannel.globalSearch);
+    if (_observer.routes.isNotEmpty &&
+        _observer.routes.last.toString() == '/$_searchRouteLabel') {
+      coordinator.abortHandoff(MiuixMotionChannel.globalSearch);
+      return;
+    }
+    _pushSearch(token);
+  }
+
+  void _pushSearch(MotionHandoffToken? token) {
+    if (!mounted) {
+      token?.coordinator.abortHandoff(MiuixMotionChannel.globalSearch);
+      return;
+    }
+    _navigatorKey!.currentContext!.to(
+      () => token == null
+          ? const SearchPage()
+          : MiuixSearchHandoff(token: token, child: const SearchPage()),
+      label: _searchRouteLabel,
+    );
   }
 
   @override
@@ -95,7 +143,15 @@ class _MainPageState extends State<MainPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scopeMotion = MiuixMotionScope.maybeOf(context);
+  }
+
+  @override
   void dispose() {
+    _ownedMotion?.dispose();
+    _ownedMotion = null;
     _homeController.removeListener(_onHomeStateChanged);
     _syncController.removeListener(_onHomeStateChanged);
     _homeController.dispose();
@@ -165,6 +221,7 @@ class _MainPageState extends State<MainPage> {
         _ => 48,
       },
       onTopPullSearch: _openSearchFromPull,
+      motion: _motion,
       paneActions: [
         if (index != 0 || isMiuixStyle)
           PaneActionEntry(

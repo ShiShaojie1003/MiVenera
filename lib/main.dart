@@ -18,6 +18,7 @@ import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:venera/theme/app_theme_color.dart';
 import 'package:venera/theme/custom_font.dart';
+import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/app_slider_theme.dart';
@@ -382,7 +383,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               return _SystemUiProvider(
                 Material(
                   color: App.isLinux ? Colors.transparent : null,
-                  child: widget,
+                  // One coordinator for the whole app shell: every sheet,
+                  // popup, route and the global search channel share it.
+                  child: MiuixMotionScope(child: widget),
                 ),
               );
             }

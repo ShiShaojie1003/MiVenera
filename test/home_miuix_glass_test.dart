@@ -226,15 +226,21 @@ void main() {
       final more = find.byTooltip('More');
       expect(search, findsOneWidget);
       expect(more, findsOneWidget);
+      // The search action uses the shared search hero surface so the circle,
+      // the pull preview, the flight shuttle and the search field stay one
+      // visual object; the remaining action keeps the shared glass circle.
       expect(
-        find.ancestor(of: search, matching: find.byType(AppGlassCircleButton)),
+        find.ancestor(
+          of: search,
+          matching: find.byType(MiuixSearchHeroSurface),
+        ),
         findsOneWidget,
       );
       expect(
         find.ancestor(of: more, matching: find.byType(AppGlassCircleButton)),
         findsOneWidget,
       );
-      expect(find.byType(AppGlassCircleButton), findsNWidgets(2));
+      expect(find.byType(AppGlassCircleButton), findsNWidgets(1));
 
       final title = find.descendant(
         of: find.byType(miuix.MiuixText),

@@ -335,6 +335,170 @@ class AppGlassSurface extends StatelessWidget {
   }
 }
 
+/// Single glass surface shared by every stage of the global search morph.
+///
+/// The toolbar's circular search action, the pull-down preview pill, the Hero
+/// flight shuttle and the search page's persistent text field all render this
+/// widget, so height, corner radius, glass tint, rim, blur radius, icon size,
+/// content padding, hint text and semantics stay identical across the whole
+/// transition. [progress] is the morph value: 0 is the 42dp action circle, 1
+/// is the expanded pill.
+///
+/// When [child] is provided (the search page's text field) it is rendered as
+/// the pill content for `progress >= 0.5`; below that the search glyph is
+/// painted instead, which keeps the flight from ghosting two surfaces at once.
+class MiuixSearchHeroSurface extends StatelessWidget {
+  const MiuixSearchHeroSurface({
+    super.key,
+    required this.progress,
+    this.child,
+    this.onTap,
+    this.tooltip,
+    this.width,
+    this.height = heightDefault,
+    this.blur = blurDefault,
+    this.enabled = true,
+    this.padding,
+  });
+
+  /// Diameter of the collapsed action circle and height of the expanded pill.
+  static const double heightDefault = 42.0;
+
+  /// Corner radius of both stages (a stadium for the 42dp height).
+  static const double radiusDefault = 21.0;
+
+  /// Search glyph size used while collapsed / morphing.
+  static const double iconSize = 21.0;
+
+  /// Blur strength of the glass backdrop.
+  static const double blurDefault = 14.0;
+
+  /// Horizontal padding of the text field inside the expanded pill.
+  static const EdgeInsets expandedPadding = EdgeInsets.symmetric(horizontal: 16);
+
+  /// Morph progress, 0 (round action) to 1 (expanded field).
+  final double progress;
+
+  /// Optional field content. Null renders the glyph + hint morph content.
+  final Widget? child;
+
+  final VoidCallback? onTap;
+
+  final String? tooltip;
+
+  /// Optional fixed width; when null the surface fills its constraints.
+  final double? width;
+
+  final double height;
+
+  final double blur;
+
+  final bool enabled;
+
+  /// Overrides the content padding of an expanded surface.
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = progress.clamp(0.0, 1.0).toDouble();
+    final colors = AppGlassColors.of(context);
+    final interactive = enabled && onTap != null;
+    final showField = child != null && p >= 0.5;
+    final hintOpacity = ((p - 0.2) / 0.35).clamp(0.0, 1.0).toDouble();
+    final iconPad = 10.5 + ((p - 0.0) * 5.5);
+    final icon = Icon(
+      Icons.search,
+      size: iconSize,
+      color: colors.foreground.withValues(alpha: enabled ? 1.0 : 0.38),
+    );
+
+    Widget content;
+    EdgeInsetsGeometry effectivePadding;
+    if (showField) {
+      content = child!;
+      effectivePadding = padding ?? expandedPadding;
+    } else {
+      effectivePadding = EdgeInsets.only(left: iconPad, right: 8);
+      content = Row(
+        children: [
+          icon,
+          if (child == null && hintOpacity > 0.0) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: ClipRect(
+                child: Opacity(
+                  opacity: hintOpacity,
+                  child: Text(
+                    'Search'.tl,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.clip,
+                    style: TextStyle(
+                      color: colors.secondary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    Widget contentBox = Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(padding: effectivePadding, child: content),
+    );
+    if (interactive && !showField) {
+      // The ripple fills the whole glass surface so a tap anywhere on the
+      // circular action is accepted, not only on the glyph.
+      contentBox = InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return colors.foreground.withValues(alpha: 0.12);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return colors.foreground.withValues(alpha: 0.10);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return colors.foreground.withValues(alpha: 0.07);
+          }
+          return null;
+        }),
+        child: contentBox,
+      );
+    }
+    final Widget body = Material(
+      type: MaterialType.transparency,
+      child: contentBox,
+    );
+
+    Widget surface = Semantics(
+      button: onTap != null,
+      enabled: interactive,
+      label: tooltip,
+      onTap: interactive ? onTap : null,
+      excludeSemantics: onTap != null,
+      child: AppGlassSurface(
+        width: width,
+        height: height,
+        radius: radiusDefault,
+        blur: blur,
+        padding: EdgeInsets.zero,
+        child: body,
+      ),
+    );
+    if (tooltip != null) {
+      surface = Tooltip(message: tooltip!, child: surface);
+    }
+    return surface;
+  }
+}
+
 /// Circular glass action button for toolbars and page headers.
 ///
 /// Uses a transparent [Material] + [InkWell] clipped to a circle so ripples,

@@ -69,6 +69,7 @@ class AppPageRoute<T> extends PageRoute<T>
     this.pageTransitionsBuilder,
     this.customTransitionDuration,
     this.customReverseTransitionDuration,
+    this.label,
   }) {
     assert(opaque);
   }
@@ -92,6 +93,9 @@ class AppPageRoute<T> extends PageRoute<T>
   @override
   final Duration? customReverseTransitionDuration;
 
+  /// Optional debug/route label. When omitted it is taken from the widget
+  /// built by [builder]. Callers that wrap the page in a scope widget can pin
+  /// the label so duplicate-route checks keep matching the logical page.
   String? label;
 
   @override
@@ -100,7 +104,7 @@ class AppPageRoute<T> extends PageRoute<T>
   @override
   Widget buildContent(BuildContext context) {
     var widget = builder(context);
-    label = widget.runtimeType.toString();
+    label ??= widget.runtimeType.toString();
     return widget;
   }
 

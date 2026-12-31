@@ -19,6 +19,7 @@ extension Navigation on BuildContext {
     PageTransitionsBuilder? transition,
     Duration? transitionDuration,
     Duration? reverseTransitionDuration,
+    String? label,
   }) {
     return Navigator.of(this).push<T>(
       AppPageRoute(
@@ -26,6 +27,7 @@ extension Navigation on BuildContext {
         pageTransitionsBuilder: transition,
         customTransitionDuration: transitionDuration,
         customReverseTransitionDuration: reverseTransitionDuration,
+        label: label,
       ),
     );
   }

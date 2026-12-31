@@ -1295,6 +1295,8 @@ class SliverSearchBar extends StatefulWidget {
     this.action,
     this.focusNode,
     this.heroTag,
+    this.heroEnabled = true,
+    this.motion,
   });
 
   final SearchBarController controller;
@@ -1306,6 +1308,17 @@ class SliverSearchBar extends StatefulWidget {
   final FocusNode? focusNode;
 
   final Object? heroTag;
+
+  /// Whether the shared Hero handles the transition from the toolbar action.
+  ///
+  /// Disabled when the page was pushed from a pull-down handoff: the handoff
+  /// already starts the shared surface at the finger's progress, which
+  /// Flutter's Hero cannot express for a push flight (it requires 0.0).
+  final bool heroEnabled;
+
+  /// Coordinator whose `globalSearch` channel drives this field's surface
+  /// progress during a handoff-driven push. Null renders a settled field.
+  final MiuixMotionCoordinator? motion;
 
   @override
   State<SliverSearchBar> createState() => _SliverSearchBarState();
@@ -1372,6 +1385,8 @@ class _SliverSearchBarState extends State<SliverSearchBar>
         action: widget.action,
         focusNode: widget.focusNode,
         heroTag: widget.heroTag,
+        heroEnabled: widget.heroEnabled,
+        motion: widget.motion,
       ),
     );
   }
@@ -1392,6 +1407,10 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
 
   final Object? heroTag;
 
+  final bool heroEnabled;
+
+  final MiuixMotionCoordinator? motion;
+
   const _SliverSearchBarDelegate({
     required this.editingController,
     required this.controller,
@@ -1400,6 +1419,8 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     this.action,
     this.focusNode,
     this.heroTag,
+    this.heroEnabled = true,
+    this.motion,
   });
 
   static const _kAppBarHeight = 52.0;
@@ -1413,6 +1434,22 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     // Latest Miuix look: a flat header over the page surface — no solid
     // theme-colored wrap and no bottom divider. The field itself is the
     // shared glass pill so the circle button keeps morphing into it.
+    // The field lives inside the shared search hero surface, so the circular
+    // toolbar action, the pull preview, the flight shuttle and this persistent
+    // field are the same glass pill at every stage of the morph.
+    final field = TextField(
+      focusNode: focusNode,
+      controller: editingController,
+      decoration: InputDecoration(
+        hintText: "Search".tl,
+        border: InputBorder.none,
+        isCollapsed: true,
+      ),
+      onSubmitted: (text) {
+        controller.onSearch?.call(text);
+      },
+      onChanged: onChanged,
+    );
     return Container(
       height: _kAppBarHeight + topPadding,
       width: double.infinity,
@@ -1422,31 +1459,7 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
         children: [
           const SizedBox(width: 8),
           const BackButton(),
-          Expanded(
-            child: MiuixSharedHero(
-              tag: heroTag ?? const _NoSearchHeroTag(),
-              enabled: heroTag != null,
-              borderRadius: 26,
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: TextField(
-                  focusNode: focusNode,
-                  controller: editingController,
-                  decoration: InputDecoration(
-                    hintText: "Search".tl,
-                    border: InputBorder.none,
-                  ),
-                  onSubmitted: (text) {
-                    controller.onSearch?.call(text);
-                  },
-                  onChanged: onChanged,
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: _buildSearchSurface(context, field)),
           ListenableBuilder(
             listenable: editingController,
             builder: (context, child) {
@@ -1469,6 +1482,36 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     );
   }
 
+  /// Builds the shared search surface for this field.
+  ///
+  /// A handoff-driven push (pull preview) owns the progress through the
+  /// `globalSearch` channel, so the surface continues exactly from the
+  /// handed-off value while the page slides in. A regular push keeps the
+  /// shared Hero flight from the toolbar action.
+  Widget _buildSearchSurface(BuildContext context, Widget field) {
+    final motion = this.motion;
+    if (motion != null) {
+      return ValueListenableBuilder<MiuixMotionState>(
+        valueListenable: motion.listenableOf(MiuixMotionChannel.globalSearch),
+        builder: (context, state, _) => MiuixSearchHeroSurface(
+          progress: state.visualProgress.clamp(0.0, 1.0).toDouble(),
+          child: field,
+        ),
+      );
+    }
+    return MiuixSharedHero(
+      tag: heroTag ?? const _NoSearchHeroTag(),
+      enabled: heroTag != null && heroEnabled,
+      borderRadius: MiuixSearchHeroSurface.radiusDefault,
+      backgroundColor: Theme.of(
+        context,
+      ).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
+      surfaceBuilder: (context, progress) =>
+          MiuixSearchHeroSurface(progress: progress, child: field),
+      child: MiuixSearchHeroSurface(progress: 1.0, child: field),
+    );
+  }
+
   @override
   double get maxExtent => _kAppBarHeight + topPadding;
 
@@ -1484,7 +1527,9 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
         action != oldDelegate.action ||
         onChanged != oldDelegate.onChanged ||
         focusNode != oldDelegate.focusNode ||
-        heroTag != oldDelegate.heroTag;
+        heroTag != oldDelegate.heroTag ||
+        heroEnabled != oldDelegate.heroEnabled ||
+        motion != oldDelegate.motion;
   }
 }
 

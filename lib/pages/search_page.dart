@@ -15,6 +15,7 @@ import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
 import 'package:venera/utils/app_links.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/tags_translation.dart';
@@ -48,6 +49,54 @@ class _SearchPageState extends State<SearchPage> {
   int _focusGeneration = 0;
   bool _focusRequested = false;
   bool _focusReleased = false;
+
+  /// Coordinator lease for the `globalSearch` transaction handed over by the
+  /// pull-down preview.
+  MiuixMotionCoordinator? _searchMotion;
+  MiuixMotionLease? _searchLease;
+
+  /// Painted progress the handoff started from. The search surface continues
+  /// from this value to 1.0 as the route animation advances.
+  double _searchHandoffProgress = 0.0;
+
+  /// Takes over the search transition handed to this route.
+  ///
+  /// Reading the route-scoped handoff lets the coordinator drop the frozen
+  /// preview when the route finishes, while both stages keep the same
+  /// transaction id and painted progress.
+  void _attachSearchHandoff() {
+    if (_searchLease != null) return;
+    final token = MiuixSearchHandoff.maybeOf(context);
+    if (token == null) return;
+    final coordinator = token.coordinator;
+    final lease = coordinator.begin(
+      channel: MiuixMotionChannel.globalSearch,
+      owner: this,
+      initialProgress: token.progress,
+      targetProgress: 1.0,
+      source: MiuixMotionSource.hero,
+      transactionId: token.transactionId,
+    );
+    // Publish the handoff progress immediately so the surface renders at the
+    // exact frame the preview froze on, before the first route tick arrives.
+    coordinator.updateDirect(lease, token.progress);
+    _searchMotion = coordinator;
+    _searchLease = lease;
+    _searchHandoffProgress = token.progress.clamp(0.0, 1.0).toDouble();
+  }
+
+  /// Commits or cancels the search transaction once the route settles.
+  void _settleSearchLease({required bool committed}) {
+    final lease = _searchLease;
+    if (lease == null) return;
+    _searchLease = null;
+    if (committed) {
+      lease.commit();
+    } else {
+      lease.cancel();
+    }
+    lease.release();
+  }
 
   var options = <String>[];
 
@@ -170,6 +219,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     _routeAnimation?.removeListener(_handleRouteAnimation);
+    _settleSearchLease(committed: false);
     focusNode.dispose();
     appdata.settings.removeListener(updateSearchSourcesIfNeeded);
     super.dispose();
@@ -178,24 +228,30 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _attachSearchHandoff();
     final route = ModalRoute.of(context);
     final animation = route?.animation;
-    if (identical(animation, _routeAnimation)) return;
-    _routeAnimation?.removeListener(_handleRouteAnimation);
-    _routeAnimation = animation;
-    _focusRequested = false;
-    _focusReleased = false;
-    animation?.addListener(_handleRouteAnimation);
-    // During the first frame of a push the route can still be offstage, where
-    // ModalRoute.animation reports an always-complete proxy. Focusing in that
-    // window attaches to the FocusNode before the Hero destination is mounted;
-    // the flight then removes the field and the keyboard never appears.
-    if (animation == null ||
-        (animation.isCompleted &&
-            animation.status != AnimationStatus.reverse &&
-            route?.offstage != true)) {
-      _requestSearchFocus();
-    } else if (animation.status == AnimationStatus.reverse) {
+    if (!identical(animation, _routeAnimation)) {
+      _routeAnimation?.removeListener(_handleRouteAnimation);
+      _routeAnimation = animation;
+      _focusRequested = false;
+      _focusReleased = false;
+      animation?.addListener(_handleRouteAnimation);
+      // During the first frame of a push the route can still be offstage, where
+      // ModalRoute.animation reports an always-complete proxy. Focusing in that
+      // window attaches to the FocusNode before the Hero destination is mounted;
+      // the flight then removes the field and the keyboard never appears.
+      if (animation == null ||
+          (animation.isCompleted &&
+              animation.status != AnimationStatus.reverse &&
+              route?.offstage != true)) {
+        _settleSearchLease(committed: true);
+        _requestSearchFocus();
+        return;
+      }
+    }
+    if (animation != null && animation.status == AnimationStatus.reverse) {
+      _settleSearchLease(committed: false);
       _cancelFocusRequest();
     }
   }
@@ -203,13 +259,27 @@ class _SearchPageState extends State<SearchPage> {
   void _handleRouteAnimation() {
     final animation = _routeAnimation;
     if (animation == null) return;
-    if (animation.status == AnimationStatus.reverse) {
+    if (animation.status == AnimationStatus.reverse ||
+        animation.status == AnimationStatus.dismissed) {
+      _settleSearchLease(committed: false);
       _cancelFocusRequest();
       return;
     }
+    final lease = _searchLease;
+    if (lease != null && lease.isActive) {
+      // One continuous progress: the surface follows the route animation from
+      // the handed-off frame up to the settled field, so there is no restart
+      // when the page starts sliding in.
+      final t = animation.value.clamp(0.0, 1.0).toDouble();
+      final progress =
+          _searchHandoffProgress + (1.0 - _searchHandoffProgress) * t;
+      _searchMotion!.updateDirect(lease, progress);
+    }
     _focusReleased = false;
-    if (!_focusRequested && animation.value >= 1.0) {
-      _requestSearchFocus();
+    if (animation.status == AnimationStatus.completed ||
+        animation.value >= 1.0) {
+      _settleSearchLease(committed: true);
+      if (!_focusRequested) _requestSearchFocus();
     }
   }
 
@@ -221,6 +291,10 @@ class _SearchPageState extends State<SearchPage> {
     _focusReleased = true;
     _focusGeneration++;
     _focusRequested = false;
+    miuixMotionLog('search.focus', {
+      'generation': _focusGeneration,
+      'result': 'cancelled',
+    });
     focusNode.unfocus();
   }
 
@@ -238,6 +312,11 @@ class _SearchPageState extends State<SearchPage> {
     }
     _focusRequested = true;
     final generation = _focusGeneration;
+    miuixMotionLog('search.focus', {
+      'generation': generation,
+      'route': _routeAnimation?.value ?? 1.0,
+      'result': 'requested',
+    });
     // The search field is wrapped in a Hero. During the flight Flutter removes
     // the destination Hero child from the tree (the shuttle draws the shared
     // surface instead) and mounts a fresh EditableText once the flight ends.
@@ -256,7 +335,20 @@ class _SearchPageState extends State<SearchPage> {
           if (!_isFocusRequestCurrent(generation) || !focusNode.hasFocus) {
             return;
           }
-          SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+          SystemChannels.textInput
+              .invokeMethod<void>('TextInput.show')
+              .then((_) {
+                miuixMotionLog('search.keyboard', {
+                  'generation': generation,
+                  'result': 'shown',
+                });
+              })
+              .catchError((Object error) {
+                miuixMotionLog('search.keyboard', {
+                  'generation': generation,
+                  'result': 'failed',
+                });
+              });
         });
       });
     });
@@ -377,6 +469,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Iterable<Widget> buildSlivers() sync* {
+    final handoff = _searchMotion != null;
     yield SliverSearchBar(
       controller: controller,
       onChanged: (s) {
@@ -384,6 +477,8 @@ class _SearchPageState extends State<SearchPage> {
       },
       focusNode: focusNode,
       heroTag: MiuixSharedTags.search,
+      heroEnabled: !handoff,
+      motion: _searchMotion,
     );
     if (suggestions.isNotEmpty) {
       yield buildSuggestions(context);
@@ -633,29 +728,57 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
         SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            return _SearchSuggestionReveal(
-              index: index,
-              child: buildItem(suggestions[index]),
-            );
-          }, childCount: suggestions.length),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final suggestion = suggestions[index];
+              return _SearchSuggestionReveal(
+                key: ValueKey(_suggestionKeyOf(suggestion)),
+                index: index,
+                child: buildItem(suggestion),
+              );
+            },
+            findChildIndexCallback: (key) {
+              if (key is! ValueKey<String>) return null;
+              final index = suggestions.indexWhere(
+                (suggestion) => _suggestionKeyOf(suggestion) == key.value,
+              );
+              return index < 0 ? null : index;
+            },
+            childCount: suggestions.length,
+          ),
         ),
       ],
     );
   }
 }
 
+/// Stable business key for a suggestion row: type + text. Index-based keys
+/// would restart the reveal animation for every existing row whenever typing
+/// inserts or removes a suggestion above it.
+String _suggestionKeyOf(Pair<String, TranslationType> suggestion) =>
+    'suggestion-${suggestion.right.name}-${suggestion.left}';
+
 class _SearchSuggestionReveal extends StatelessWidget {
-  const _SearchSuggestionReveal({required this.index, required this.child});
+  const _SearchSuggestionReveal({
+    super.key,
+    required this.index,
+    required this.child,
+  });
 
   final int index;
   final Widget child;
 
+  /// At most this many rows stagger their reveal; the rest appear without a
+  /// per-item animation so fast typing never spawns dozens of controllers.
+  static const int _staggerLimit = 5;
+
   @override
   Widget build(BuildContext context) {
-    if (MiuixMotion.reduceMotionOf(context)) return child;
+    if (MiuixMotion.reduceMotionOf(context) || index >= _staggerLimit) {
+      return child;
+    }
     final duration = Duration(
-      milliseconds: 160 + (index.clamp(0, 2).toInt() * 25),
+      milliseconds: 160 + (index.clamp(0, 4).toInt() * 20),
     );
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),

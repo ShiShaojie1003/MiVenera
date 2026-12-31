@@ -529,6 +529,122 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'committed pull hands the preview to the search page without snapping back',
+    (tester) async {
+      const sourceKey = 'top_pull_search_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final scroll = find.byType(SmoothCustomScrollView).first;
+      final preview = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20)); // touch slop
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(preview, findsOneWidget);
+      final paintedWidth = tester.getSize(preview).width;
+
+      await gesture.up();
+      await tester.pump();
+
+      // The route is pushed on the same frame, yet the preview is still
+      // painted at its last finger width instead of collapsing to the
+      // collapsed 42dp circle first.
+      expect(
+        preview,
+        findsOneWidget,
+        reason: 'preview stays frozen during the handoff instead of snapping',
+      );
+      expect(
+        tester.getSize(preview).width,
+        closeTo(paintedWidth, 1.0),
+        reason: 'the handoff frame must not shrink the preview',
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(SearchPage), findsOneWidget);
+      final destination = tester
+          .widgetList<MiuixSearchHeroSurface>(
+            find.descendant(
+              of: find.byType(SearchPage),
+              matching: find.byType(MiuixSearchHeroSurface),
+            ),
+          )
+          .map((surface) => surface.progress)
+          .reduce((a, b) => a > b ? a : b);
+      expect(
+        destination,
+        greaterThan(0.5),
+        reason: 'the search field surface continues from the pull progress',
+      );
+
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(find.byType(SearchPage), findsOneWidget);
+      final focusedField = tester.widget<TextField>(
+        find.byType(TextField).first,
+      );
+      expect(focusedField.focusNode?.hasFocus ?? false, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('tapping the toolbar search action opens the shared surface', (
+    tester,
+  ) async {
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 480);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapMiuix(const MainPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final searchButton = find.byKey(
+      const ValueKey('miuix_top_search_button'),
+    );
+    expect(searchButton, findsOneWidget);
+    expect(
+      tester.widget<MiuixSearchHeroSurface>(searchButton).progress,
+      0.0,
+    );
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchPage), findsOneWidget);
+    final surfaces = tester.widgetList<MiuixSearchHeroSurface>(
+      find.descendant(
+        of: find.byType(SearchPage),
+        matching: find.byType(MiuixSearchHeroSurface),
+      ),
+    );
+    expect(
+      surfaces.any((surface) => surface.progress == 1.0),
+      isTrue,
+      reason: 'the settled search field keeps the full shared surface',
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
 
 History _history(String id) => History.fromMap({

@@ -2,6 +2,30 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
+
+/// Route-scoped handoff token for the global search transition.
+///
+/// The tab shell hands its painted search surface state to the pushed search
+/// page through this scope; the page reads it during dependency resolution,
+/// takes over the same coordinator transaction and thereby releases the
+/// preview that was still painted at the handoff frame.
+class MiuixSearchHandoff extends InheritedWidget {
+  const MiuixSearchHandoff({
+    super.key,
+    required this.token,
+    required super.child,
+  });
+
+  final MotionHandoffToken token;
+
+  static MotionHandoffToken? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MiuixSearchHandoff>()?.token;
+
+  @override
+  bool updateShouldNotify(MiuixSearchHandoff oldWidget) =>
+      token != oldWidget.token;
+}
 
 /// Stable identifiers and lightweight wrappers for shared-element motion.
 ///
@@ -43,6 +67,7 @@ class MiuixSharedHero extends StatelessWidget {
     this.placeholder,
     this.backgroundColor,
     this.flightChild,
+    this.surfaceBuilder,
   });
 
   final Object tag;
@@ -54,6 +79,15 @@ class MiuixSharedHero extends StatelessWidget {
   /// Optional cached visual used in the flight overlay instead of rebuilding
   /// the destination subtree.
   final Widget? flightChild;
+
+  /// Optional shared surface widget used by the flight shuttle for the whole
+  /// morph.
+  ///
+  /// When set, the shuttle renders `surfaceBuilder(context, progress)` instead
+  /// of swapping between two separate source/destination subtrees. The global
+  /// search transition uses this so the circular action, the pull preview and
+  /// the search field all reuse one glass surface at every progress value.
+  final Widget Function(BuildContext context, double progress)? surfaceBuilder;
 
   final Color? backgroundColor;
 
@@ -88,6 +122,11 @@ class MiuixSharedHero extends StatelessWidget {
             final pushing = direction == HeroFlightDirection.push;
             final sourceHero = pushing ? fromHero : toHero;
             final destinationHero = pushing ? toHero : fromHero;
+            final surfaceBuilder =
+                destinationHero?.surfaceBuilder ??
+                sourceHero?.surfaceBuilder ??
+                toHero?.surfaceBuilder ??
+                fromHero?.surfaceBuilder;
             final sourceRadius = sourceHero?.borderRadius ?? borderRadius;
             final destinationRadius =
                 destinationHero?.borderRadius ?? borderRadius;
@@ -115,6 +154,7 @@ class MiuixSharedHero extends StatelessWidget {
               sourceBackground: sourceHero?.backgroundColor,
               destinationBackground: destinationHero?.backgroundColor,
               fallbackBackground: fallbackBackground,
+              surfaceBuilder: surfaceBuilder,
             );
           },
       child: RepaintBoundary(child: child),
@@ -153,6 +193,7 @@ class _MiuixSharedHeroShuttle extends StatefulWidget {
     required this.sourceBackground,
     required this.destinationBackground,
     required this.fallbackBackground,
+    this.surfaceBuilder,
   });
 
   final Animation<double> animation;
@@ -163,6 +204,7 @@ class _MiuixSharedHeroShuttle extends StatefulWidget {
   final Color? sourceBackground;
   final Color? destinationBackground;
   final Color fallbackBackground;
+  final Widget Function(BuildContext context, double progress)? surfaceBuilder;
 
   @override
   State<_MiuixSharedHeroShuttle> createState() =>
@@ -200,6 +242,10 @@ class _MiuixSharedHeroShuttleState extends State<_MiuixSharedHeroShuttle> {
               : widget.destinationBackground ??
                     widget.sourceBackground ??
                     widget.fallbackBackground;
+          final surfaceBuilder = widget.surfaceBuilder;
+          if (surfaceBuilder != null) {
+            return surfaceBuilder(context, progress);
+          }
           return Material(
             color: background,
             clipBehavior: Clip.antiAlias,

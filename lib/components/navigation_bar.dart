@@ -824,6 +824,7 @@ class NaviPane extends StatefulWidget {
     required this.navigatorKey,
     this.miuixHeaderExtent,
     this.onTopPullSearch,
+    this.motion,
     super.key,
   });
 
@@ -855,6 +856,12 @@ class NaviPane extends StatefulWidget {
   /// in place while the finger moves; this callback fires only on release when
   /// the gesture commits, so the pushed page owns the IME timing.
   final VoidCallback? onTopPullSearch;
+
+  /// Motion coordinator shared with the shell that pushes the search page.
+  ///
+  /// When omitted the pane resolves an ancestor [MiuixMotionScope] and
+  /// otherwise owns a local coordinator for the duration of its state.
+  final MiuixMotionCoordinator? motion;
 
   @override
   State<NaviPane> createState() => NaviPaneState();
@@ -898,19 +905,45 @@ class NaviPaneState extends State<NaviPane>
     with TickerProviderStateMixin {
   bool _canPop = true;
 
-  /// In-header search expansion preview driven by the live top-edge pull.
+  /// Root-scoped motion coordinator (fallback owned locally when the host is
+  /// pumped without a [MiuixMotionScope], for example bare widget tests).
+  MiuixMotionCoordinator? _scopeMotion;
+  MiuixMotionCoordinator? _ownedMotion;
+
+  MiuixMotionCoordinator get _motion =>
+      widget.motion ??
+      _scopeMotion ??
+      (_ownedMotion ??= MiuixMotionCoordinator(vsync: this));
+
+  /// In-header search expansion preview owned by the `globalSearch` channel.
   ///
   /// 0 = the 42dp search button, 1 = the full-width search field. The drag
-  /// snaps the value under the finger; a cancelled release springs back to
-  /// zero and a committed release resets immediately so the pushed page's
-  /// shared Hero carries the morph.
-  late final MiuixCancelableMotionController _topPullPreview =
-      MiuixCancelableMotionController(
-        vsync: this,
-        duration: MiuixMotion.tabSwitch,
-      );
+  /// writes the raw finger progress through the lease; a cancelled release
+  /// springs back to zero and a committed release hands the painted value to
+  /// the pushed search page (no reset to zero, so the surface continues from
+  /// the frame the finger left).
+  MiuixMotionLease? _topPullLease;
 
-  double get topPullPreviewProgress => _topPullPreview.value;
+  /// Transaction painted by the preview. Kept until the transaction settles so
+  /// the surface stays visible (frozen at the handed-off progress) while the
+  /// search page slides in over it instead of snapping back to the circle.
+  Object? _topPullTransactionId;
+
+  bool _previewVisibleFor(MiuixMotionState state) {
+    if (state.transactionId == null ||
+        state.transactionId != _topPullTransactionId) {
+      return false;
+    }
+    return switch (state.phase) {
+      MiuixMotionLeasePhase.dragging ||
+      MiuixMotionLeasePhase.settling ||
+      MiuixMotionLeasePhase.handingOff => true,
+      _ => false,
+    };
+  }
+
+  double get topPullPreviewProgress =>
+      _motion.stateOf(MiuixMotionChannel.globalSearch).visualProgress;
 
   /// Whether a live top-pull gesture currently drives the preview.
   bool _topPullActive = false;
@@ -919,14 +952,47 @@ class NaviPaneState extends State<NaviPane>
 
   double _topPullLastVelocity = 0.0;
 
+  /// Geometry captured on the last build so a handoff token carries the real
+  /// on-screen search button and expanded field rectangles without any
+  /// per-frame layout lookup.
+  Rect _searchButtonRect = Rect.zero;
+  Rect _searchExpandedRect = Rect.zero;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scoped = widget.motion ?? MiuixMotionScope.maybeOf(context);
+    if (!identical(scoped, _scopeMotion)) {
+      _scopeMotion = scoped;
+    }
+  }
+
   void _updateTopPullPreview(double distance, double velocity) {
     if (!mounted) return;
+    final coordinator = _motion;
+    final target = (distance / MiuixTopPullSearchDefaults.triggerDistance)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    var lease = _topPullLease;
+    if (lease == null || !lease.isActive) {
+      lease = coordinator.begin(
+        channel: MiuixMotionChannel.globalSearch,
+        owner: this,
+        initialProgress: target,
+        targetProgress: 1.0,
+        source: MiuixMotionSource.gesture,
+      );
+      _topPullLease = lease;
+      _topPullTransactionId = lease.transactionId;
+    }
+    coordinator.updateDirect(
+      lease,
+      target,
+      velocityPxPerSecond: velocity,
+    );
     _topPullActive = true;
     _topPullLastDistance = distance;
     _topPullLastVelocity = velocity;
-    _topPullPreview.snapTo(
-      (distance / MiuixTopPullSearchDefaults.triggerDistance).clamp(0.0, 1.0),
-    );
   }
 
   /// Ends the live pull on pointer release (or the scroll-end fallback).
@@ -938,25 +1004,64 @@ class NaviPaneState extends State<NaviPane>
   void _finishTopPullPreview() {
     if (!mounted || !_topPullActive) return;
     _topPullActive = false;
+    final lease = _topPullLease;
+    _topPullLease = null;
+    if (lease == null || !lease.isActive) return;
+    final coordinator = _motion;
     final distance = _topPullLastDistance;
     final velocity = _topPullLastVelocity;
     final progress = (distance / MiuixTopPullSearchDefaults.triggerDistance)
-        .clamp(0.0, 1.0);
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final releaseVelocity =
+        (-velocity / MiuixTopPullSearchDefaults.triggerDistance).clamp(
+          -4.0,
+          0.0,
+        );
     final commit =
-        progress >= MiuixTopPullSearchDefaults.commitProgress ||
-        velocity >= MiuixTopPullSearchDefaults.commitVelocity;
+        widget.onTopPullSearch != null &&
+        (progress >= MiuixTopPullSearchDefaults.commitProgress ||
+            velocity >= MiuixTopPullSearchDefaults.commitVelocity);
     if (commit) {
-      // The route push owns the remaining morph; drop the preview at once so
-      // it never doubles the Hero.
-      _topPullPreview.snapTo(0.0);
-      widget.onTopPullSearch?.call();
-    } else {
-      final releaseVelocity =
-          (-velocity / MiuixTopPullSearchDefaults.triggerDistance).clamp(
-            -4.0,
-            0.0,
+      // Hand the painted preview to the pushed route instead of snapping the
+      // preview to zero: the search page's Hero continues the same
+      // transaction from this exact progress, so no frame flashes back to the
+      // search circle.
+      final token = coordinator.handoff(
+        lease,
+        nextOwner: MiuixSharedTags.search,
+        sourceRect: _searchButtonRect,
+        destinationRect: _searchExpandedRect,
+        surface: MiuixSearchHeroSurface(progress: progress),
+      );
+      widget.onTopPullSearch!.call();
+      // If the shell rejected the push (duplicate route, edit mode guard) no
+      // destination took the transaction over: settle the frozen preview back
+      // into the search button on the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final pending = coordinator.pendingHandoff(
+          MiuixMotionChannel.globalSearch,
+        );
+        if (pending != null &&
+            identical(pending.transactionId, token.transactionId)) {
+          coordinator.abortHandoff(
+            MiuixMotionChannel.globalSearch,
+            velocityProgressPerSecond: releaseVelocity,
           );
-      _topPullPreview.springTo(0.0, velocity: releaseVelocity);
+        }
+      });
+    } else {
+      final future = coordinator.springTo(
+        lease,
+        0.0,
+        velocityProgressPerSecond: releaseVelocity,
+      );
+      if (future == null) {
+        lease.release();
+      } else {
+        future.whenCompleteOrCancel(lease.release);
+      }
     }
   }
 
@@ -1179,7 +1284,9 @@ class NaviPaneState extends State<NaviPane>
 
   @override
   void dispose() {
-    _topPullPreview.dispose();
+    _topPullLease = null;
+    _ownedMotion?.dispose();
+    _ownedMotion = null;
     controller.dispose();
     for (final notifier in _miuixHeaderCollapse.values) {
       notifier.dispose();
@@ -1618,9 +1725,12 @@ class NaviPaneState extends State<NaviPane>
   /// In-place search expansion preview driven by the live top-edge pull.
   ///
   /// Morphs the toolbar's search circle into a full-width search pill while
-  /// the finger pulls down (progress 0..1). Only drawn during the gesture:
-  /// a committed release resets to zero instantly because the pushed search
-  /// page's shared Hero owns the rest of the morph.
+  /// the finger pulls down (progress 0..1). The painted value lives in the
+  /// shared [MiuixMotionCoordinator] (`globalSearch` channel) and renders
+  /// through the same [MiuixSearchHeroSurface] as the search button and the
+  /// pushed page's field. While a committed release is handing the surface to
+  /// the route, the preview stays at the handed-off progress until the
+  /// destination takes the transaction over, so no frame snaps back.
   Widget _buildTopPullPreview({
     required double width,
     required EdgeInsets safe,
@@ -1637,66 +1747,41 @@ class NaviPaneState extends State<NaviPane>
     final top = (barHeight - 42.0) / 2;
     final expandedLeft = 16 + safe.left;
     final expandedRight = width - 16 - safe.right;
-    final colors = AppGlassColors.of(context);
+    _searchButtonRect = Rect.fromLTWH(buttonLeft, top, 42.0, 42.0);
+    _searchExpandedRect = Rect.fromLTWH(
+      expandedLeft,
+      top,
+      math.max(42.0, expandedRight - expandedLeft),
+      42.0,
+    );
+    final coordinator = _motion;
     return Positioned.fill(
       child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _topPullPreview.animation,
-          builder: (context, _) {
-            final p = _topPullPreview.value.clamp(0.0, 1.0).toDouble();
+        child: ValueListenableBuilder<MiuixMotionState>(
+          valueListenable: coordinator.listenableOf(
+            MiuixMotionChannel.globalSearch,
+          ),
+          builder: (context, state, _) {
+            if (!_previewVisibleFor(state)) {
+              return const SizedBox.shrink();
+            }
+            final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
             if (p <= 0.001) return const SizedBox.shrink();
             final left = buttonLeft + (expandedLeft - buttonLeft) * p;
             final right = (buttonLeft + 42.0) +
                 (expandedRight - (buttonLeft + 42.0)) * p;
             final previewWidth = math.max(42.0, right - left);
-            final hintOpacity = ((p - 0.2) / 0.35).clamp(0.0, 1.0).toDouble();
-            final iconPad = 10.5 + (16.0 - 10.5) * p;
             return Stack(
               children: [
                 Positioned(
                   left: left,
                   top: top,
                   width: previewWidth,
-                  height: 42,
-                  child: AppGlassSurface(
+                  height: MiuixSearchHeroSurface.heightDefault,
+                  child: MiuixSearchHeroSurface(
                     key: const ValueKey('miuix_top_pull_search_preview'),
-                    radius: 21,
+                    progress: p,
                     blur: 0,
-                    padding: EdgeInsets.zero,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: iconPad),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.search,
-                            size: 21,
-                            color: colors.foreground,
-                          ),
-                          if (hintOpacity > 0.0) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: ClipRect(
-                                child: Opacity(
-                                  opacity: hintOpacity,
-                                  child: Text(
-                                    'Search'.tl,
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.clip,
-                                    style: TextStyle(
-                                      color: colors.secondary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ],
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -1708,27 +1793,33 @@ class NaviPaneState extends State<NaviPane>
   }
 
   Widget _buildMiuixTopActionButton(PaneActionEntry action) {
-    Widget button = AppGlassCircleButton(
-      key: ValueKey(
-        action.icon == Icons.search
-            ? 'miuix_top_search_button'
-            : 'miuix_top_primary_button',
-      ),
+    if (action.icon == Icons.search) {
+      // The search action renders the shared hero surface so the circle, the
+      // pull preview, the flight shuttle and the pushed field are one visual
+      // object at every stage of the morph.
+      return MiuixSharedHero(
+        tag: MiuixSharedTags.search,
+        borderRadius: MiuixSearchHeroSurface.radiusDefault,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+        surfaceBuilder: (context, progress) =>
+            MiuixSearchHeroSurface(progress: progress),
+        child: MiuixSearchHeroSurface(
+          key: const ValueKey('miuix_top_search_button'),
+          progress: 0.0,
+          width: MiuixSearchHeroSurface.heightDefault,
+          onTap: action.onTap,
+          tooltip: action.label,
+        ),
+      );
+    }
+    return AppGlassCircleButton(
+      key: const ValueKey('miuix_top_primary_button'),
       icon: action.icon,
       tooltip: action.label,
       size: 42,
       iconSize: 21,
       onPressed: action.onTap,
     );
-    if (action.icon == Icons.search) {
-      button = MiuixSharedHero(
-        tag: MiuixSharedTags.search,
-        borderRadius: 21,
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-        child: button,
-      );
-    }
-    return button;
   }
 
   /// Floating liquid-glass capsule. The caller positions it over the page and
