@@ -2,7 +2,7 @@ name: venera
 description: "A comic app."
 publish_to: 'none'
 
-version: 3.3.8+295
+version: 3.3.9+296
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -71,6 +71,7 @@ dependencies:
       ref: 4dc2b6e871ced2780f9756491ae60063e9b18ca3
   dynamic_color: ^1.8.1
   flutter_miuix: ^1.4.0
+  liquid_glass_widgets: 1.35.0
   shimmer_animation: ^2.1.0
   flutter_memory_info: ^0.0.3
   syntax_highlight: ^0.4.0
