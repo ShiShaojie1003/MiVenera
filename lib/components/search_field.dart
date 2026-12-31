@@ -66,6 +66,80 @@ class _AppSearchFieldState extends State<AppSearchField> {
     var radius = BorderRadius.circular(height / 2);
     var hint = widget.hintText ?? "Search".tl;
 
+    if (isLiquidGlassStyle) {
+      Widget glassContent;
+      if (widget.onTap != null) {
+        glassContent = Row(
+          children: [
+            Expanded(
+              child: GlassButton.custom(
+                onTap: widget.onTap!,
+                height: height,
+                shape: LiquidRoundedSuperellipse(borderRadius: height / 2),
+                quality: liquidGlassControlQuality(context),
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search,
+                        size: 20,
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          hint,
+                          style: ts.s16.withColor(
+                            context.colorScheme.onSurfaceVariant,
+                          ),
+                          maxLines: widget.trailing == null ? null : 1,
+                          overflow: widget.trailing == null
+                              ? null
+                              : TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (widget.trailing != null) ...[
+              const SizedBox(width: 8),
+              Center(child: widget.trailing!),
+            ],
+          ],
+        );
+      } else {
+        glassContent = GlassSearchBar(
+          controller: _controller,
+          placeholder: hint,
+          height: height,
+          autofocus: widget.autofocus,
+          onChanged: widget.onChanged,
+          quality: liquidGlassControlQuality(context),
+          clearButtonSemanticLabel: "Clear".tl,
+        );
+      }
+
+      Widget glassSurface = SizedBox(
+        height: height,
+        child: glassContent,
+      );
+      if (widget.heroTag != null) {
+        glassSurface = MiuixSharedHero(
+          tag: widget.heroTag!,
+          borderRadius: height / 2,
+          backgroundColor: context.colorScheme.surfaceContainerHigh.withValues(
+            alpha: 0.55,
+          ),
+          child: glassSurface,
+        );
+      }
+      return glassSurface;
+    }
+
     Widget content;
     if (widget.onTap != null) {
       content = InkWell(

@@ -1596,6 +1596,60 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   Future<void> _showMiuixBottomMoreMenu() async {
     final entries = _buildMiuixBottomMoreMenuEntries();
     if (entries.isEmpty) return;
+    if (isLiquidGlassStyle) {
+      final selected = await GlassModalSheet.show<MenuEntry>(
+        context: context,
+        useRootNavigator: true,
+        isDismissible: true,
+        detents: const {GlassSheetDetent.fitted},
+        initialState: GlassSheetState.half,
+        quality: liquidGlassControlQuality(context),
+        surfaceStyle: GlassSurfaceStyle.solid,
+        horizontalMargin: 12,
+        padding: EdgeInsets.zero,
+        builder: (sheetContext) {
+          final palette = ReaderGlassPalette.of(sheetContext);
+          return SafeArea(
+            top: false,
+            child: Material(
+              color: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height *
+                      AppGlassMenuMetrics.heightFactor,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final entry in entries)
+                        GlassListTile(
+                          leading: Icon(
+                            entry.icon,
+                            size: 20,
+                            color: palette.foreground,
+                          ),
+                          title: Text(entry.text),
+                          titleStyle: TextStyle(
+                            color: palette.foreground,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop(entry),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      selected?.onClick();
+      return;
+    }
     final selected = await showModalBottomSheet<MenuEntry>(
       context: context,
       useRootNavigator: true,

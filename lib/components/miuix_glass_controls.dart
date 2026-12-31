@@ -710,6 +710,47 @@ class _AppGlassCircleButtonState extends State<AppGlassCircleButton>
     final radius = BorderRadius.circular(widget.size / 2);
     final label = widget.semanticLabel ?? widget.tooltip;
 
+    if (isLiquidGlassStyle) {
+      Widget glassButton = GlassIconButton(
+        icon: Icon(widget.icon),
+        onPressed: interactive ? (widget.onPressed ?? () {}) : null,
+        size: widget.size,
+        iconSize: widget.iconSize,
+        iconColor: foreground,
+        shape: GlassIconButtonShape.circle,
+        tintColor: widget.selected
+            ? (widget.selectedColor ?? colors.accent.withValues(alpha: 0.28))
+            : null,
+        quality: liquidGlassControlQuality(context),
+        semanticLabel: label,
+      );
+      if (widget.onLongPress != null) {
+        glassButton = GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPress: interactive ? widget.onLongPress : null,
+          child: glassButton,
+        );
+      }
+      Widget result = Semantics(
+        button: true,
+        enabled: interactive,
+        selected: widget.selected,
+        label: label,
+        onTap: interactive ? widget.onPressed : null,
+        onLongPress: interactive ? widget.onLongPress : null,
+        excludeSemantics: true,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: glassButton,
+        ),
+      );
+      if (widget.tooltip != null) {
+        result = Tooltip(message: widget.tooltip!, child: result);
+      }
+      return result;
+    }
+
     final Widget circle = Semantics(
       button: true,
       enabled: interactive,
@@ -836,6 +877,56 @@ class AppGlassChip extends StatelessWidget {
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       height: 1.2,
     ).merge(textStyle).copyWith(color: foreground);
+
+    if (isLiquidGlassStyle) {
+      final chipForeground = selected
+          ? (selectedTextColor ??
+                (selectedColor != null
+                    ? (selectedColor!.computeLuminance() > 0.55
+                          ? const Color(0xFF101010)
+                          : Colors.white)
+                    : colors.chipSelectedForeground))
+          : foreground;
+      return GlassButton.custom(
+        onTap: onTap ?? () {},
+        enabled: onTap != null,
+        isSelected: selected,
+        label: semanticLabel ?? label,
+        height: null,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 1000),
+        style: selected ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
+        tintColor: selected ? (selectedColor ?? colors.chipSelectedBackground) : null,
+        quality: liquidGlassControlQuality(context),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height ?? 38),
+          child: Padding(
+            padding: padding,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leadingIcon != null) ...[
+                  Icon(leadingIcon, size: 16, color: chipForeground),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: effectiveTextStyle.copyWith(color: chipForeground),
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 6),
+                  trailing!,
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Semantics(
       button: true,

@@ -168,6 +168,17 @@ class ContentDialog extends StatelessWidget {
       ),
     );
     final destructive = tone == DialogTone.danger;
+    if (isLiquidGlassStyle) {
+      return _buildLiquidGlass(
+        context,
+        colors: colors,
+        narrow: narrow,
+        inset: inset,
+        heading: heading,
+        mark: mark,
+        destructive: destructive,
+      );
+    }
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
     );
@@ -270,6 +281,167 @@ class ContentDialog extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiquidGlass(
+    BuildContext context, {
+    required _FeedbackColors colors,
+    required bool narrow,
+    required double inset,
+    required Widget heading,
+    required Widget mark,
+    required bool destructive,
+  }) {
+    final glassPadding = compact ? (narrow ? 22.0 : 26.0) : 24.0;
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(horizontal: inset, vertical: 16),
+      constraints: BoxConstraints(maxWidth: compact ? 396 : 600),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(28)),
+      ),
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.none,
+      child: GlassContainer(
+        shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+        quality: liquidGlassControlQuality(context),
+        clipBehavior: Clip.antiAlias,
+        padding: EdgeInsets.all(glassPadding),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null || icon != null) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    mark,
+                    if (!compact && title != null) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: heading,
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    if (dismissible)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Tooltip(
+                          message: MaterialLocalizations.of(
+                            context,
+                          ).closeButtonTooltip,
+                          child: GlassIconButton(
+                            icon: const Icon(Icons.close),
+                            iconSize: 19,
+                            size: 40,
+                            semanticLabel: MaterialLocalizations.of(
+                              context,
+                            ).closeButtonTooltip,
+                            quality: liquidGlassControlQuality(context),
+                            onPressed: context.pop,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (compact && title != null) ...[
+                  const SizedBox(height: 14),
+                  heading,
+                ],
+                SizedBox(height: compact ? 8 : 14),
+              ],
+              DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.65,
+                  color: colors.muted,
+                ),
+                child: content,
+              ),
+              if (actions.isNotEmpty) ...[
+                SizedBox(height: narrow ? 18 : 22),
+                _DialogActions(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final action in actions)
+                        _buildGlassAction(
+                          context,
+                          action,
+                          colors: colors,
+                          toneDestructive: destructive,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGlassAction(
+    BuildContext context,
+    Widget action, {
+    required _FeedbackColors colors,
+    required bool toneDestructive,
+  }) {
+    VoidCallback? onPressed;
+    Widget? child;
+    var isPrimary = false;
+    Color? tintColor;
+
+    if (action is FilledButton) {
+      onPressed = action.onPressed;
+      child = action.child ?? const SizedBox.shrink();
+      isPrimary = true;
+      final styleBg = action.style?.backgroundColor?.resolve(
+        const <WidgetState>{},
+      );
+      tintColor = styleBg ?? (toneDestructive ? colors.danger : colors.accent);
+    } else if (action is OutlinedButton) {
+      onPressed = action.onPressed;
+      child = action.child;
+    } else if (action is TextButton) {
+      onPressed = action.onPressed;
+      child = action.child;
+    } else if (action is Button) {
+      onPressed = action.isLoading ? null : action.onPressed;
+      child = action.child;
+      isPrimary = action.type == ButtonType.filled;
+      if (isPrimary) {
+        tintColor =
+            action.color ?? (toneDestructive ? colors.danger : colors.accent);
+      }
+    } else {
+      return action;
+    }
+
+    return GlassButton.custom(
+      onTap: onPressed ?? () {},
+      enabled: onPressed != null,
+      height: 44,
+      style: isPrimary ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
+      tintColor: isPrimary ? tintColor : null,
+      quality: liquidGlassControlQuality(context),
+      shape: const LiquidRoundedSuperellipse(borderRadius: 22),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontWeight: FontWeight.w600),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: child,
         ),
       ),
     );

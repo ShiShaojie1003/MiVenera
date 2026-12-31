@@ -137,15 +137,41 @@ class _LlmProvidersPageState extends State<LlmProvidersPage> {
         ),
       ),
       child: ListTile(
-        leading: RadioGroup<String>(
-          groupValue: activeId,
-          onChanged: (v) {
-            if (v == null) return;
-            LlmProviderStore.setActive(v);
-            _refresh();
-          },
-          child: Radio<String>(value: provider.id),
-        ),
+        leading: isLiquidGlassStyle
+            ? Semantics(
+                label: "Select active provider".tl,
+                checked: selected,
+                button: true,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: selected
+                      ? null
+                      : () {
+                          LlmProviderStore.setActive(provider.id);
+                          _refresh();
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(
+                      selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: selected
+                          ? context.colorScheme.primary
+                          : context.colorScheme.outline,
+                    ),
+                  ),
+                ),
+              )
+            : RadioGroup<String>(
+                groupValue: activeId,
+                onChanged: (v) {
+                  if (v == null) return;
+                  LlmProviderStore.setActive(v);
+                  _refresh();
+                },
+                child: Radio<String>(value: provider.id),
+              ),
         title: Text(
           provider.name.isEmpty ? "Unnamed provider".tl : provider.name,
         ),
@@ -687,23 +713,46 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                 if (_kind == LlmProviderKind.openai ||
                     _kind == LlmProviderKind.opencodeGo) ...[
                   const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text("AI model advanced settings".tl),
-                    subtitle: Text(
-                      "Off by default. Add custom HTTP headers to model requests."
-                          .tl,
+                  if (isLiquidGlassStyle)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text("AI model advanced settings".tl),
+                      subtitle: Text(
+                        "Off by default. Add custom HTTP headers to model requests."
+                            .tl,
+                      ),
+                      trailing: GlassSwitch(
+                        value: _advancedEnabled,
+                        activeColor: Theme.of(context).colorScheme.primary,
+                        quality: liquidGlassControlQuality(context),
+                        onChanged: (value) {
+                          setState(() {
+                            _advancedEnabled = value;
+                            if (value && _headers.isEmpty) {
+                              _headers.add(_HeaderEntry());
+                            }
+                          });
+                        },
+                      ),
+                    )
+                  else
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text("AI model advanced settings".tl),
+                      subtitle: Text(
+                        "Off by default. Add custom HTTP headers to model requests."
+                            .tl,
+                      ),
+                      value: _advancedEnabled,
+                      onChanged: (value) {
+                        setState(() {
+                          _advancedEnabled = value;
+                          if (value && _headers.isEmpty) {
+                            _headers.add(_HeaderEntry());
+                          }
+                        });
+                      },
                     ),
-                    value: _advancedEnabled,
-                    onChanged: (value) {
-                      setState(() {
-                        _advancedEnabled = value;
-                        if (value && _headers.isEmpty) {
-                          _headers.add(_HeaderEntry());
-                        }
-                      });
-                    },
-                  ),
                   if (_advancedEnabled) ...[
                     Text(
                       "Custom request headers".tl,

@@ -17,8 +17,76 @@ class Select extends StatelessWidget {
 
   final double? minWidth;
 
+  Future<void> _showGlassOptions(BuildContext context) async {
+    if (values.isEmpty) return;
+    final colorScheme = Theme.of(context).colorScheme;
+    final selectedIndex = await GlassModalSheet.show<int>(
+      context: context,
+      useRootNavigator: true,
+      detents: const {GlassSheetDetent.fitted},
+      isDismissible: true,
+      dismissible: true,
+      quality: liquidGlassControlQuality(context),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < values.length; i++)
+                GlassListTile(
+                  title: Text(values[i]),
+                  trailing: values[i] == current
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, i),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selectedIndex != null &&
+        selectedIndex >= 0 &&
+        selectedIndex < values.length) {
+      onTap?.call(selectedIndex);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (isLiquidGlassStyle) {
+      return GlassButton.custom(
+        onTap: () => _showGlassOptions(context),
+        height: 36,
+        quality: liquidGlassControlQuality(context),
+        shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: minWidth != null
+                      ? math.max(0.0, minWidth! - 32)
+                      : 0,
+                ),
+                child: Text(current ?? ' ', style: ts.s14),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.arrow_drop_down, color: context.colorScheme.primary),
+            ],
+          ),
+        ),
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: context.colorScheme.outlineVariant),
@@ -47,11 +115,13 @@ class Select extends StatelessWidget {
               offset.dy,
             ),
             items: values
-                .map((e) => PopupMenuItem(
-                      height: App.isMobile ? 46 : 40,
-                      value: e,
-                      child: Text(e),
-                    ))
+                .map(
+                  (e) => PopupMenuItem(
+                    height: App.isMobile ? 46 : 40,
+                    value: e,
+                    child: Text(e),
+                  ),
+                )
                 .toList(),
           ).then((value) {
             if (value != null) {
@@ -78,11 +148,12 @@ class Select extends StatelessWidget {
 }
 
 class FilterChipFixedWidth extends StatefulWidget {
-  const FilterChipFixedWidth(
-      {required this.label,
-      required this.selected,
-      required this.onSelected,
-      super.key});
+  const FilterChipFixedWidth({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
 
   final Widget label;
 
@@ -142,10 +213,7 @@ class _FilterChipFixedWidthState extends State<FilterChipFixedWidth> {
 
   Widget firstBuild() {
     return Center(
-      child: SizedBox(
-        key: key,
-        child: widget.label,
-      ),
+      child: SizedBox(key: key, child: widget.label),
     );
   }
 
@@ -169,7 +237,7 @@ class _FilterChipFixedWidthState extends State<FilterChipFixedWidth> {
               bottom: 0,
               right: labelWidth! + gap,
               child: const AnimatedCheckIcon(size: iconSize).toCenter(),
-            )
+            ),
         ],
       ),
     );
@@ -245,19 +313,17 @@ class _AnimatedCheckIconState extends State<AnimatedCheckIcon>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedCheckWidget(
-      animation: animation,
-      size: widget.size,
-    );
+    return AnimatedCheckWidget(animation: animation, size: widget.size);
   }
 }
 
 class OptionChip extends StatelessWidget {
-  const OptionChip(
-      {super.key,
-      required this.text,
-      required this.isSelected,
-      required this.onTap});
+  const OptionChip({
+    super.key,
+    required this.text,
+    required this.isSelected,
+    required this.onTap,
+  });
 
   final String text;
 

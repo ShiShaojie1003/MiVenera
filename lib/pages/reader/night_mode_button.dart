@@ -102,27 +102,51 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
                 ),
                 Semantics(
                   label: 'Night mode intensity'.tl,
-                  child: Slider(
-                    autofocus: true,
-                    min: 0.1,
-                    max: 0.85,
-                    divisions: 15,
-                    value: intensity,
-                    semanticFormatterCallback: (value) =>
-                        '${(value * 100).round()}%',
-                    onChanged: (value) {
-                      setState(() {
-                        appdata.settings['readerNightModeIntensity'] =
-                            (value * 100).round() / 100;
-                        // Adjusting is a manual choice and must preview now.
-                        appdata.settings['readerNightMode'] = true;
-                        appdata.settings['readerNightModeFollowSystem'] = false;
-                        _needsSave = true;
-                      });
-                      widget.onChanged();
-                    },
-                    onChangeEnd: (_) => _save(),
-                  ).withLocalOverlay(),
+                  child: isLiquidGlassStyle
+                      ? GlassSlider(
+                          autofocus: true,
+                          min: 0.1,
+                          max: 0.85,
+                          divisions: 15,
+                          value: intensity,
+                          quality: liquidGlassControlQuality(context),
+                          semanticFormatterCallback: (value) =>
+                              '${(value * 100).round()}%',
+                          onChanged: (value) {
+                            setState(() {
+                              appdata.settings['readerNightModeIntensity'] =
+                                  (value * 100).round() / 100;
+                              appdata.settings['readerNightMode'] = true;
+                              appdata.settings['readerNightModeFollowSystem'] =
+                                  false;
+                              _needsSave = true;
+                            });
+                            widget.onChanged();
+                          },
+                          onChangeEnd: (_) => _save(),
+                        )
+                      : Slider(
+                          autofocus: true,
+                          min: 0.1,
+                          max: 0.85,
+                          divisions: 15,
+                          value: intensity,
+                          semanticFormatterCallback: (value) =>
+                              '${(value * 100).round()}%',
+                          onChanged: (value) {
+                            setState(() {
+                              appdata.settings['readerNightModeIntensity'] =
+                                  (value * 100).round() / 100;
+                              // Adjusting is a manual choice and must preview now.
+                              appdata.settings['readerNightMode'] = true;
+                              appdata.settings['readerNightModeFollowSystem'] =
+                                  false;
+                              _needsSave = true;
+                            });
+                            widget.onChanged();
+                          },
+                          onChangeEnd: (_) => _save(),
+                        ).withLocalOverlay(),
                 ),
               ],
             ),

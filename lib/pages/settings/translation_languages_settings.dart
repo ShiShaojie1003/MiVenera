@@ -381,15 +381,30 @@ class _SourceLanguageEditorState extends State<_SourceLanguageEditor> {
               Row(
                 children: [
                   Expanded(child: Text("Input height".tl)),
-                  SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 48, label: Text('48')),
-                      ButtonSegment(value: 32, label: Text('32')),
-                    ],
-                    selected: {_height},
-                    onSelectionChanged: (v) =>
-                        setState(() => _height = v.first),
-                  ),
+                  if (isLiquidGlassStyle)
+                    SizedBox(
+                      width: 160,
+                      child: GlassSegmentedControl(
+                        segments: const [
+                          GlassSegment(label: '48'),
+                          GlassSegment(label: '32'),
+                        ],
+                        selectedIndex: _height == 32 ? 1 : 0,
+                        onSegmentSelected: (index) =>
+                            setState(() => _height = index == 1 ? 32 : 48),
+                        quality: liquidGlassControlQuality(context),
+                      ),
+                    )
+                  else
+                    SegmentedButton<int>(
+                      segments: const [
+                        ButtonSegment(value: 48, label: Text('48')),
+                        ButtonSegment(value: 32, label: Text('32')),
+                      ],
+                      selected: {_height},
+                      onSelectionChanged: (v) =>
+                          setState(() => _height = v.first),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),

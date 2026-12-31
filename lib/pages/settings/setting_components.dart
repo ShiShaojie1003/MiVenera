@@ -57,7 +57,35 @@ class _SwitchSettingState extends State<_SwitchSetting> {
       value = false;
     }
 
+    void updateValue(bool newValue) {
+      setState(() {
+        if (widget.comicId != null) {
+          appdata.settings.setReaderSetting(
+            widget.comicId!,
+            widget.comicSource!,
+            widget.settingKey,
+            newValue,
+          );
+        } else if (widget.useDeviceSettings) {
+          appdata.settings.setDeviceReaderSetting(
+            widget.settingKey,
+            newValue,
+          );
+        } else {
+          appdata.settings[widget.settingKey] = newValue;
+        }
+      });
+      appdata.saveData().then((_) {
+        widget.onChanged?.call();
+      });
+    }
+
+    final onChanged = widget.enabled ? updateValue : null;
+
     return ListTile(
+      contentPadding: isLiquidGlassStyle
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 4)
+          : null,
       title: _SettingLabel(
         title: widget.title,
         keys: [widget.settingKey],
@@ -70,35 +98,71 @@ class _SwitchSettingState extends State<_SwitchSetting> {
         },
       ),
       subtitle: widget.subtitle == null ? null : Text(widget.subtitle!),
-      trailing: Switch(
-        value: value,
-        onChanged: widget.enabled
-            ? (value) {
-                setState(() {
-                  if (widget.comicId != null) {
-                    appdata.settings.setReaderSetting(
-                      widget.comicId!,
-                      widget.comicSource!,
-                      widget.settingKey,
-                      value,
-                    );
-                  } else if (widget.useDeviceSettings) {
-                    appdata.settings.setDeviceReaderSetting(
-                      widget.settingKey,
-                      value,
-                    );
-                  } else {
-                    appdata.settings[widget.settingKey] = value;
-                  }
-                });
-                appdata.saveData().then((_) {
-                  widget.onChanged?.call();
-                });
-              }
-            : null,
-      ),
+      trailing: isLiquidGlassStyle
+          ? GlassSwitch(
+              value: value,
+              onChanged: onChanged,
+              activeColor: Theme.of(context).colorScheme.primary,
+              quality: liquidGlassControlQuality(context),
+            )
+          : Switch(
+              value: value,
+              onChanged: onChanged,
+            ),
     );
   }
+}
+
+/// Presents select options on a Liquid Glass modal sheet with a matte surface.
+///
+/// Throws if the sheet cannot be presented so callers can fall back to their
+/// legacy `Select` / bottom-sheet picker.
+Future<String?> _showLiquidGlassOptionSheet({
+  required BuildContext context,
+  required String title,
+  required Map<String, String> options,
+  required String? currentValue,
+}) {
+  return GlassModalSheet.show<String>(
+    context: context,
+    detents: const {GlassSheetDetent.fitted},
+    surfaceStyle: GlassSurfaceStyle.solid,
+    quality: liquidGlassControlQuality(context),
+    builder: (sheetContext) {
+      final scheme = Theme.of(sheetContext).colorScheme;
+      return SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                child: Text(
+                  title,
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              for (final entry in options.entries)
+                GlassListTile(
+                  title: Text(entry.value),
+                  trailing: entry.key == currentValue
+                      ? Icon(Icons.check_rounded, color: scheme.primary)
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, entry.key),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _PageTurnModeSetting extends StatefulWidget {
@@ -305,6 +369,98 @@ class _DoubleLineSelectSettings extends StatefulWidget {
 }
 
 class _DoubleLineSelectSettingsState extends State<_DoubleLineSelectSettings> {
+  void _applySelection(String value) {
+    setState(() {
+      if (widget.comicId != null) {
+        appdata.settings.setReaderSetting(
+          widget.comicId!,
+          widget.comicSource!,
+          widget.settingKey,
+          value,
+        );
+      } else if (widget.useDeviceSettings) {
+        appdata.settings.setDeviceReaderSetting(widget.settingKey, value);
+      } else {
+        appdata.settings[widget.settingKey] = value;
+      }
+    });
+    appdata.saveData();
+    widget.onChanged?.call();
+  }
+
+  void _showLegacyOptions(dynamic value) {
+    var renderBox = context.findRenderObject() as RenderBox;
+    var offset = renderBox.localToGlobal(Offset.zero);
+    var size = renderBox.size;
+    var rect = offset & size;
+    final selection = App.isMobile
+        ? showModalBottomSheet<String>(
+            context: context,
+            useSafeArea: true,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (sheetContext) => SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: Text(
+                          widget.title,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      for (final entry in widget.optionTranslation.entries)
+                        ListTile(
+                          title: Text(entry.value),
+                          selected: entry.key == value,
+                          trailing: entry.key == value
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () => Navigator.pop(sheetContext, entry.key),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        : showMenu<String>(
+            elevation: 3,
+            color: context.brightness == Brightness.light
+                ? const Color(0xFFF6F6F6)
+                : const Color(0xFF1E1E1E),
+            context: context,
+            position: RelativeRect.fromRect(
+              rect,
+              Offset.zero & MediaQuery.of(context).size,
+            ),
+            items: widget.optionTranslation.keys
+                .map(
+                  (key) => PopupMenuItem(
+                    value: key,
+                    height: App.isMobile ? 46 : 40,
+                    child: Text(widget.optionTranslation[key]!),
+                  ),
+                )
+                .toList(),
+          );
+    selection.then((value) {
+      if (value != null && mounted) {
+        _applySelection(value);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     var value = widget.comicId != null
@@ -365,95 +521,25 @@ class _DoubleLineSelectSettingsState extends State<_DoubleLineSelectSettings> {
         ],
       ),
       onTap: () {
-        var renderBox = context.findRenderObject() as RenderBox;
-        var offset = renderBox.localToGlobal(Offset.zero);
-        var size = renderBox.size;
-        var rect = offset & size;
-        final selection = App.isMobile
-            ? showModalBottomSheet<String>(
-                context: context,
-                useSafeArea: true,
-                showDragHandle: true,
-                isScrollControlled: true,
-                builder: (sheetContext) => SafeArea(
-                  top: false,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                            child: Text(
-                              widget.title,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          for (final entry in widget.optionTranslation.entries)
-                            ListTile(
-                              title: Text(entry.value),
-                              selected: entry.key == value,
-                              trailing: entry.key == value
-                                  ? const Icon(Icons.check)
-                                  : null,
-                              onTap: () =>
-                                  Navigator.pop(sheetContext, entry.key),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            : showMenu<String>(
-                elevation: 3,
-                color: context.brightness == Brightness.light
-                    ? const Color(0xFFF6F6F6)
-                    : const Color(0xFF1E1E1E),
-                context: context,
-                position: RelativeRect.fromRect(
-                  rect,
-                  Offset.zero & MediaQuery.of(context).size,
-                ),
-                items: widget.optionTranslation.keys
-                    .map(
-                      (key) => PopupMenuItem(
-                        value: key,
-                        height: App.isMobile ? 46 : 40,
-                        child: Text(widget.optionTranslation[key]!),
-                      ),
-                    )
-                    .toList(),
-              );
-        selection.then((value) {
-          if (value != null && mounted) {
-            setState(() {
-              if (widget.comicId != null) {
-                appdata.settings.setReaderSetting(
-                  widget.comicId!,
-                  widget.comicSource!,
-                  widget.settingKey,
-                  value,
-                );
-              } else if (widget.useDeviceSettings) {
-                appdata.settings.setDeviceReaderSetting(
-                  widget.settingKey,
-                  value,
-                );
-              } else {
-                appdata.settings[widget.settingKey] = value;
+        if (isLiquidGlassStyle) {
+          _showLiquidGlassOptionSheet(
+            context: context,
+            title: widget.title,
+            options: widget.optionTranslation,
+            currentValue: value is String ? value : null,
+          ).then(
+            (selected) {
+              if (selected != null && mounted) {
+                _applySelection(selected);
               }
-            });
-            appdata.saveData();
-            widget.onChanged?.call();
-          }
-        });
+            },
+            onError: (_) {
+              if (mounted) _showLegacyOptions(value);
+            },
+          );
+          return;
+        }
+        _showLegacyOptions(value);
       },
     );
   }
@@ -493,6 +579,25 @@ class _EndSelectorSelectSetting extends StatefulWidget {
 }
 
 class _EndSelectorSelectSettingState extends State<_EndSelectorSelectSetting> {
+  void _applyKey(String value) {
+    setState(() {
+      if (widget.comicId != null) {
+        appdata.settings.setReaderSetting(
+          widget.comicId!,
+          widget.comicSource!,
+          widget.settingKey,
+          value,
+        );
+      } else if (widget.useDeviceSettings) {
+        appdata.settings.setDeviceReaderSetting(widget.settingKey, value);
+      } else {
+        appdata.settings[widget.settingKey] = value;
+      }
+    });
+    appdata.saveData();
+    widget.onChanged?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     var options = widget.optionTranslation;
@@ -505,7 +610,44 @@ class _EndSelectorSelectSettingState extends State<_EndSelectorSelectSetting> {
         : widget.useDeviceSettings
         ? appdata.settings.getDeviceReaderSetting(widget.settingKey)
         : appdata.settings[widget.settingKey];
+
+    Future<void> openGlassOptions() async {
+      try {
+        final selected = await _showLiquidGlassOptionSheet(
+          context: context,
+          title: widget.title,
+          options: options,
+          currentValue: value is String ? value : null,
+        );
+        if (selected != null && mounted) {
+          _applyKey(selected);
+        }
+      } catch (_) {
+        if (!mounted) return;
+        // Fallback to the inline Select control's own menu flow.
+        final keys = options.keys.toList();
+        final menuContext = context;
+        final selected = await showModalBottomSheet<String>(
+          context: menuContext,
+          builder: (sheetContext) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < keys.length; i++)
+                  ListTile(
+                    title: Text(options[keys[i]]!),
+                    onTap: () => Navigator.pop(sheetContext, keys[i]),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (selected != null && mounted) _applyKey(selected);
+      }
+    }
+
     return ListTile(
+      onTap: isLiquidGlassStyle ? openGlassOptions : null,
       title: Row(
         children: [
           Expanded(
@@ -548,30 +690,28 @@ class _EndSelectorSelectSettingState extends State<_EndSelectorSelectSetting> {
             ),
         ],
       ),
-      trailing: Select(
-        current: options[value],
-        values: options.values.toList(),
-        minWidth: 64,
-        onTap: (index) {
-          setState(() {
-            var value = options.keys.elementAt(index);
-            if (widget.comicId != null) {
-              appdata.settings.setReaderSetting(
-                widget.comicId!,
-                widget.comicSource!,
-                widget.settingKey,
-                value,
-              );
-            } else if (widget.useDeviceSettings) {
-              appdata.settings.setDeviceReaderSetting(widget.settingKey, value);
-            } else {
-              appdata.settings[widget.settingKey] = value;
-            }
-          });
-          appdata.saveData();
-          widget.onChanged?.call();
-        },
-      ),
+      trailing: isLiquidGlassStyle
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    options[value] ?? "None".tl,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.arrow_drop_down),
+              ],
+            )
+          : Select(
+              current: options[value],
+              values: options.values.toList(),
+              minWidth: 64,
+              onTap: (index) {
+                _applyKey(options.keys.elementAt(index));
+              },
+            ),
     );
   }
 }
@@ -657,6 +797,38 @@ class _SliderSettingState extends State<_SliderSetting> {
     final fractionDigits = widget.interval >= 1
         ? 0
         : widget.interval.toString().split('.').last.length;
+
+    void onSliderChanged(double newValue) {
+      final steps = ((newValue - widget.min) / widget.interval).round();
+      final snapped = double.parse(
+        (widget.min + steps * widget.interval)
+            .clamp(widget.min, widget.max)
+            .toStringAsFixed(4),
+      );
+      final num stored =
+          snapped == snapped.roundToDouble() ? snapped.toInt() : snapped;
+      setState(() {
+        _needsSave = true;
+        if (widget.comicId != null) {
+          appdata.settings.setReaderSetting(
+            widget.comicId!,
+            widget.comicSource!,
+            widget.settingsIndex,
+            stored,
+          );
+        } else if (widget.useDeviceSettings) {
+          appdata.settings.setDeviceReaderSetting(
+            widget.settingsIndex,
+            stored,
+          );
+        } else {
+          appdata.settings[widget.settingsIndex] = stored;
+        }
+      });
+      widget.onChanged?.call();
+    }
+
+    final divisions = ((widget.max - widget.min) / widget.interval).toInt();
     return ListTile(
       title: _SettingLabel(
         title: widget.title,
@@ -683,43 +855,29 @@ class _SliderSettingState extends State<_SliderSetting> {
               widget.description!,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-          Slider(
-            value: value,
-            onChanged: (value) {
-              final steps = ((value - widget.min) / widget.interval).round();
-              final snapped = double.parse(
-                (widget.min + steps * widget.interval)
-                    .clamp(widget.min, widget.max)
-                    .toStringAsFixed(4),
-              );
-              final num stored = snapped == snapped.roundToDouble()
-                  ? snapped.toInt()
-                  : snapped;
-              setState(() {
-                _needsSave = true;
-                if (widget.comicId != null) {
-                  appdata.settings.setReaderSetting(
-                    widget.comicId!,
-                    widget.comicSource!,
-                    widget.settingsIndex,
-                    stored,
-                  );
-                } else if (widget.useDeviceSettings) {
-                  appdata.settings.setDeviceReaderSetting(
-                    widget.settingsIndex,
-                    stored,
-                  );
-                } else {
-                  appdata.settings[widget.settingsIndex] = stored;
-                }
-              });
-              widget.onChanged?.call();
-            },
-            onChangeEnd: (_) => _save(),
-            divisions: ((widget.max - widget.min) / widget.interval).toInt(),
-            min: widget.min,
-            max: widget.max,
-          ).withLocalOverlay(),
+          if (isLiquidGlassStyle)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: GlassSlider(
+                value: value,
+                onChanged: onSliderChanged,
+                onChangeEnd: (_) => _save(),
+                divisions: divisions > 0 ? divisions : null,
+                min: widget.min,
+                max: widget.max,
+                activeColor: Theme.of(context).colorScheme.primary,
+                quality: liquidGlassControlQuality(context),
+              ),
+            )
+          else
+            Slider(
+              value: value,
+              onChanged: onSliderChanged,
+              onChangeEnd: (_) => _save(),
+              divisions: divisions,
+              min: widget.min,
+              max: widget.max,
+            ).withLocalOverlay(),
         ],
       ),
     );

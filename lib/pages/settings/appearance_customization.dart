@@ -345,15 +345,7 @@ class _CustomColorPanelState extends State<CustomColorPanel> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.6),
-          width: 0.8,
-        ),
-      ),
+    final content = Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -393,6 +385,30 @@ class _CustomColorPanelState extends State<CustomColorPanel> {
           ),
         ],
       ),
+    );
+
+    if (isLiquidGlassStyle) {
+      return GlassContainer.card(
+        surfaceStyle: kLiquidGlassCardSurfaceStyle,
+        color: scheme.surfaceContainerLow,
+        shape: const LiquidRoundedRectangle(borderRadius: 20),
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.none,
+        child: content,
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.6),
+          width: 0.8,
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: content.child,
     );
   }
 }

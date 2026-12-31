@@ -8,7 +8,8 @@ import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 /// User selectable system-wide visual style.
 enum AppSystemStyle {
   miuix('miuix', 'Miuix / HyperOS 4 style'),
-  material('material', 'MaterialDesign');
+  material('material', 'MaterialDesign'),
+  liquidGlass('liquidGlass', 'Liquid Glass');
 
   const AppSystemStyle(this.value, this.label);
 
@@ -30,6 +31,9 @@ enum AppSystemStyle {
     if (value == material.value || value == legacyMaterialValue) {
       return material;
     }
+    if (value == liquidGlass.value) {
+      return liquidGlass;
+    }
     return miuix;
   }
 }
@@ -39,7 +43,14 @@ const String kSystemStyleKey = 'systemStyle';
 AppSystemStyle get currentSystemStyle =>
     AppSystemStyle.fromValue(appdata.settings[kSystemStyleKey]);
 
-bool get isMiuixStyle => currentSystemStyle == AppSystemStyle.miuix;
+bool get isLiquidGlassStyle =>
+    currentSystemStyle == AppSystemStyle.liquidGlass;
+
+/// Modern (non-Material) layout shell. Liquid Glass reuses the Miuix layout
+/// chrome (rolling headers, floating bottom bar, settings cards) and swaps the
+/// materials/controls inside shared primitives via [isLiquidGlassStyle].
+bool get isMiuixStyle =>
+    currentSystemStyle == AppSystemStyle.miuix || isLiquidGlassStyle;
 
 /// Applies the user-selected custom font to an explicitly built [TextStyle].
 ///

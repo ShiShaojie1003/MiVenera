@@ -42,6 +42,7 @@ import 'package:venera/foundation/res.dart';
 import 'package:venera/network/download.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/network/cache.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
@@ -468,16 +469,28 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
     return Scaffold(
       floatingActionButton: showFAB
-          ? FloatingActionButton(
-              onPressed: () {
-                scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.ease,
-                );
-              },
-              child: const Icon(Icons.arrow_upward),
-            )
+          ? isLiquidGlassStyle
+              ? GlassButton(
+                  icon: const Icon(Icons.arrow_upward),
+                  onTap: () {
+                    scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.ease,
+                    );
+                  },
+                  quality: liquidGlassControlQuality(context),
+                )
+              : FloatingActionButton(
+                  onPressed: () {
+                    scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.ease,
+                    );
+                  },
+                  child: const Icon(Icons.arrow_upward),
+                )
           : null,
       body: RefreshIndicator(
         onRefresh: _refreshComicDetails,
@@ -2046,6 +2059,63 @@ class _ActionButton extends StatelessWidget {
       fontFeatures: compact ? const [FontFeature.tabularFigures()] : null,
     );
     final label = Text(text, style: style);
+    if (isLiquidGlassStyle) {
+      final disabled = isLoading ?? false;
+      Widget button = GlassButton.custom(
+        onTap: onPressed,
+        enabled: !disabled,
+        label: text,
+        height: 44,
+        isSelected: isActive,
+        quality: liquidGlassControlQuality(context),
+        shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+        child: IconTheme.merge(
+          data: IconThemeData(size: 19, color: foreground),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (disabled)
+                    SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: foreground,
+                      ),
+                    )
+                  else
+                    active ? (activeIcon ?? icon) : icon,
+                  SizedBox(width: compact ? 4 : 8),
+                  Flexible(
+                    child: reserveText == null
+                        ? label
+                        : IndexedStack(
+                            alignment: AlignmentDirectional.centerStart,
+                            children: [
+                              label,
+                              Text(reserveText!, style: style),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (onLongPressed != null) {
+        button = GestureDetector(
+          onLongPress: onLongPressed,
+          behavior: HitTestBehavior.translucent,
+          child: button,
+        );
+      }
+      return button;
+    }
     return Material(
       color: active
           ? context.colorScheme.primaryContainer

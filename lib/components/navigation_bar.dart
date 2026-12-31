@@ -1841,6 +1841,84 @@ class NaviPaneState extends State<NaviPane>
     final colors = miuix.MiuixTheme.of(context).colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final materialColors = context.colorScheme;
+    if (isLiquidGlassStyle) {
+      // Hosted directly inside the outer `MiuixLiquidGlassSurface` (one glass
+      // layer total). Plain tab items keep every label visible and give each
+      // icon a single stable widget in the tree (GlassTabBar's indicator lens
+      // duplicates tab labels/icons).
+      return Material(
+        type: MaterialType.transparency,
+        child: SizedBox(
+          key: const ValueKey('miuix-bottom-navigation-bar'),
+          height: 64,
+          child: Row(
+            children: [
+              for (var i = 0; i < widget.paneItems.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => updatePage(i),
+                    customBorder: const StadiumBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 5,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: i == currentPage
+                                  ? materialColors.primary.withValues(
+                                      alpha: 0.16,
+                                    )
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              i == currentPage
+                                  ? widget.paneItems[i].activeIcon
+                                  : widget.paneItems[i].icon,
+                              key: ValueKey('miuix-nav-item-icon-$i'),
+                              size: 22,
+                              color: i == currentPage
+                                  ? materialColors.primary
+                                  : materialColors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            widget.paneItems[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.2,
+                              fontWeight: i == currentPage
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: i == currentPage
+                                  ? materialColors.primary
+                                  : materialColors.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return miuix.MiuixGlassNavigationBar(
       key: const ValueKey('miuix-bottom-navigation-bar'),
       height: 64,
@@ -3447,38 +3525,50 @@ class _NaviMainViewState extends State<_NaviMainView>
                       // The capsule's glass is one surface: liquid glass when
                       // the quality policy allows it, otherwise the existing
                       // BackdropFilter fallback painted by `solidFallback`.
-                      child: MiuixLiquidGlassSurface(
-                        key: const ValueKey('miuix-nav-capsule-blur'),
-                        role: LiquidGlassRole.bottomBar,
-                        radius: _kMiuixCapsuleCornerRadius,
-                        blurSigma: _kMiuixCapsuleBlurSigma,
-                        activity: _bottomBarController,
-                        solidFallback: (context) => Stack(
-                          // Keep the panel shadow visible outside the capsule.
-                          clipBehavior: Clip.none,
-                          children: [
-                            // A real-time blur covers only the small capsule
-                            // area instead of capturing the whole page.
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: BackdropFilter(
-                                    filter: ui.ImageFilter.blur(
-                                      sigmaX: _kMiuixCapsuleBlurSigma,
-                                      sigmaY: _kMiuixCapsuleBlurSigma,
-                                      tileMode: ui.TileMode.mirror,
+                      // In Liquid Glass mode the single MiuixLiquidGlassSurface
+                      // wraps plain tab items directly (no inner Miuix glass
+                      // bar and no nested BackdropFilter layer).
+                      child: isLiquidGlassStyle
+                          ? MiuixLiquidGlassSurface(
+                              key: const ValueKey('miuix-nav-capsule-blur'),
+                              role: LiquidGlassRole.bottomBar,
+                              radius: _kMiuixCapsuleCornerRadius,
+                              blurSigma: _kMiuixCapsuleBlurSigma,
+                              activity: _bottomBarController,
+                              child: state.buildMiuixBottom(),
+                            )
+                          : MiuixLiquidGlassSurface(
+                              key: const ValueKey('miuix-nav-capsule-blur'),
+                              role: LiquidGlassRole.bottomBar,
+                              radius: _kMiuixCapsuleCornerRadius,
+                              blurSigma: _kMiuixCapsuleBlurSigma,
+                              activity: _bottomBarController,
+                              solidFallback: (context) => Stack(
+                                // Keep the panel shadow visible outside the capsule.
+                                clipBehavior: Clip.none,
+                                children: [
+                                  // A real-time blur covers only the small capsule
+                                  // area instead of capturing the whole page.
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(999),
+                                        child: BackdropFilter(
+                                          filter: ui.ImageFilter.blur(
+                                            sigmaX: _kMiuixCapsuleBlurSigma,
+                                            sigmaY: _kMiuixCapsuleBlurSigma,
+                                            tileMode: ui.TileMode.mirror,
+                                          ),
+                                          child: const SizedBox.expand(),
+                                        ),
+                                      ),
                                     ),
-                                    child: const SizedBox.expand(),
                                   ),
-                                ),
+                                  state.buildMiuixBottom(),
+                                ],
                               ),
+                              child: state.buildMiuixBottom(),
                             ),
-                            state.buildMiuixBottom(),
-                          ],
-                        ),
-                        child: state.buildMiuixBottom(),
-                      ),
                     ),
                   ),
                 ),

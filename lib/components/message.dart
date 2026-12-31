@@ -1,5 +1,7 @@
 part of "components.dart";
 
+VoidCallback? _lastGlassToastDismiss;
+
 void showToast({
   required String message,
   required BuildContext context,
@@ -11,6 +13,48 @@ void showToast({
 }) {
   assert((actionLabel == null) == (onAction == null));
   assert(trailing == null || onAction == null);
+  final duration = Duration(
+    seconds: seconds ?? (onAction != null || trailing != null ? 9 : 4),
+  );
+  if (isLiquidGlassStyle && Overlay.maybeOf(context) != null) {
+    _lastGlassToastDismiss?.call();
+    _lastGlassToastDismiss = null;
+    context.findAncestorStateOfType<OverlayWidgetState>()?.clearToast();
+    if (trailing == null) {
+      late final VoidCallback dismissEntry;
+      var dismissed = false;
+      void dismiss() {
+        if (dismissed) return;
+        dismissed = true;
+        dismissEntry();
+        if (identical(_lastGlassToastDismiss, dismiss)) {
+          _lastGlassToastDismiss = null;
+        }
+      }
+
+      dismissEntry = GlassToast.show(
+        context,
+        message: message,
+        icon: icon,
+        type: GlassToastType.info,
+        position: GlassToastPosition.bottom,
+        duration: duration,
+        quality: liquidGlassControlQuality(context),
+        action: onAction == null
+            ? null
+            : GlassToastAction(
+                label: actionLabel!,
+                onPressed: () {
+                  if (dismissed) return;
+                  dismiss();
+                  onAction();
+                },
+              ),
+      );
+      _lastGlassToastDismiss = dismiss;
+      return;
+    }
+  }
   final state = context.findAncestorStateOfType<OverlayWidgetState>();
   if (state == null) return;
   late final OverlayEntry entry;
@@ -24,9 +68,7 @@ void showToast({
     builder: (_) => _ToastOverlay(
       message: message,
       icon: icon,
-      duration: Duration(
-        seconds: seconds ?? (onAction != null || trailing != null ? 9 : 4),
-      ),
+      duration: duration,
       onDismiss: dismiss,
       trailing: onAction == null
           ? trailing
@@ -201,10 +243,14 @@ class OverlayWidgetState extends State<OverlayWidget> {
   OverlayEntry? _toast;
 
   void replaceToast(OverlayEntry entry) {
-    final previous = _toast;
-    if (previous != null) remove(previous);
+    clearToast();
     _toast = entry;
     addOverlay(entry);
+  }
+
+  void clearToast() {
+    final previous = _toast;
+    if (previous != null) remove(previous);
   }
 
   void addOverlay(OverlayEntry entry) {
@@ -255,7 +301,7 @@ Widget _messageContent(String message, Widget? detail) => detail == null
         ],
       );
 
-Future<void> showConfirmDialog({
+Future<bool?> showConfirmDialog({
   required BuildContext context,
   required String title,
   required String content,
@@ -267,7 +313,35 @@ Future<void> showConfirmDialog({
   Widget? detail,
 }) {
   final danger = destructive || btnColor == context.colorScheme.error;
-  return showDialog<void>(
+  if (isLiquidGlassStyle && detail == null) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => GlassDialog(
+        title: title,
+        message: content.isEmpty ? null : content,
+        quality: liquidGlassControlQuality(context),
+        actions: [
+          GlassDialogAction(
+            label: 'Cancel'.tl,
+            isCancel: true,
+            onPressed: () => Navigator.pop(dialogContext, false),
+          ),
+          GlassDialogAction(
+            label: confirmText.tl,
+            isPrimary: !danger,
+            isDestructive: danger,
+            tintColor: btnColor != null && !danger ? btnColor : null,
+            onPressed: () {
+              if (ModalRoute.of(dialogContext)?.isCurrent != true) return;
+              Navigator.pop(dialogContext, true);
+              onConfirm();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+  return showDialog<bool>(
     context: context,
     builder: (context) => ContentDialog(
       title: title,
@@ -276,11 +350,14 @@ Future<void> showConfirmDialog({
       icon: icon,
       content: _messageContent(content, detail),
       actions: [
-        OutlinedButton(onPressed: context.pop, child: Text('Cancel'.tl)),
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text('Cancel'.tl),
+        ),
         FilledButton(
           onPressed: () {
             if (ModalRoute.of(context)?.isCurrent != true) return;
-            context.pop();
+            Navigator.pop(context, true);
             onConfirm();
           },
           style: btnColor != null && !danger
@@ -391,13 +468,23 @@ LoadingDialogController showLoadingDialog(
                   ),
                   const SizedBox(height: 8),
                 ],
-                LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 6,
-                  color: colors.accent,
-                  backgroundColor: colors.soft,
-                  borderRadius: BorderRadius.circular(5),
-                ),
+                if (isLiquidGlassStyle)
+                  GlassProgressIndicator.linear(
+                    value: progress,
+                    height: 6,
+                    minWidth: 0,
+                    color: colors.accent,
+                    backgroundColor: colors.soft,
+                    quality: liquidGlassControlQuality(context),
+                  )
+                else
+                  LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 6,
+                    color: colors.accent,
+                    backgroundColor: colors.soft,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
               ],
             ),
             actions: [
@@ -459,6 +546,90 @@ Future<void> showInputDialog({
   var controller = TextEditingController(text: initialValue);
   bool isLoading = false;
   String? error;
+
+  if (isLiquidGlassStyle) {
+    return showDialog<void>(
+      context: context,
+      builder: (routeContext) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            Future<void> submit() async {
+              if (isLoading) return;
+              if (inputValidator != null &&
+                  !inputValidator.hasMatch(controller.text)) {
+                setState(() => error = "Invalid input".tl);
+                return;
+              }
+              var futureOr = onConfirm(controller.text);
+              Object? result;
+              if (futureOr is Future) {
+                setState(() => isLoading = true);
+                result = await futureOr;
+                if (!routeContext.mounted) return;
+                setState(() => isLoading = false);
+              } else {
+                result = futureOr;
+              }
+              if (result == null) {
+                ContentDialog.close(routeContext);
+              } else {
+                setState(() => error = result.toString());
+              }
+            }
+
+            return GlassDialog(
+              title: title,
+              quality: liquidGlassControlQuality(context),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (image != null)
+                    SizedBox(
+                      height: 108,
+                      child: Image.network(image, fit: BoxFit.none),
+                    ).paddingBottom(8),
+                  if (image == null && imageData != null)
+                    SizedBox(
+                      height: 108,
+                      child: Image.memory(imageData, fit: BoxFit.none),
+                    ).paddingBottom(8),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      controller: controller,
+                      decoration: InputDecoration(
+                        hintText: hintText,
+                        border: const OutlineInputBorder(),
+                        errorText: error,
+                      ),
+                      onSubmitted: (_) {
+                        if (!isLoading) submit();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                GlassDialogAction(
+                  label: cancelText.tl,
+                  isCancel: true,
+                  onPressed: isLoading
+                      ? null
+                      : () => ContentDialog.close(routeContext),
+                ),
+                GlassDialogAction(
+                  label: confirmText.tl,
+                  isPrimary: true,
+                  onPressed: isLoading ? null : submit,
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   return showDialog(
     context: context,
@@ -539,6 +710,24 @@ Future<void> showInfoDialog({
   IconData? icon,
   Widget? detail,
 }) {
+  if (isLiquidGlassStyle && detail == null) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => GlassDialog(
+        title: title,
+        message: content.isEmpty ? null : content,
+        quality: liquidGlassControlQuality(context),
+        actions: [
+          GlassDialogAction(
+            label: confirmText.tl,
+            isPrimary: true,
+            isCancel: true,
+            onPressed: () => Navigator.pop(dialogContext),
+          ),
+        ],
+      ),
+    );
+  }
   return showDialog<void>(
     context: context,
     builder: (context) {

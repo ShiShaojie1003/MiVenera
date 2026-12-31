@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
 
 /// Single entry point for the optional `liquid_glass_widgets` integration.
 ///
@@ -115,10 +115,13 @@ abstract final class LiquidGlassBootstrap {
     Brightness? Function(BuildContext)? brightnessResolver,
   }) {
     try {
-      return LiquidGlassWidgets.wrap(
-        child: child,
-        respectSystemAccessibility: true,
-        brightnessResolver: brightnessResolver,
+      return Builder(
+        builder: (context) => LiquidGlassWidgets.wrap(
+          child: child,
+          theme: buildLiquidGlassThemeData(),
+          respectSystemAccessibility: true,
+          brightnessResolver: brightnessResolver,
+        ),
       );
     } catch (error) {
       _lastError ??= error;

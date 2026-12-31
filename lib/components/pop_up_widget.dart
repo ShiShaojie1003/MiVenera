@@ -208,93 +208,115 @@ class _PopUpWidgetScaffoldState extends State<PopUpWidgetScaffold> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: colorScheme.surface,
-      child: Column(
-        children: [
-          Container(
-            height: 56 + context.padding.top,
-            padding: EdgeInsets.only(top: context.padding.top),
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: top
-                  ? colorScheme.surface
-                  : Color.alphaBlend(
-                      colorScheme.surfaceTint.withAlpha(20),
-                      colorScheme.surface,
-                    ),
+    final backButton = isLiquidGlassStyle
+        ? Tooltip(
+            message: "Back".tl,
+            child: GlassIconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              size: 40,
+              iconSize: 20,
+              semanticLabel: "Back".tl,
+              quality: liquidGlassControlQuality(context),
+              onPressed: () => context.canPop() ? context.pop() : App.pop(),
             ),
-            child: Row(
-              children: [
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: "Back".tl,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back_sharp),
-                    onPressed: () =>
-                        context.canPop() ? context.pop() : App.pop(),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                if (widget.tailing != null) ...widget.tailing!,
-                const SizedBox(width: 8),
-              ],
+          )
+        : Tooltip(
+            message: "Back".tl,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_sharp),
+              onPressed: () => context.canPop() ? context.pop() : App.pop(),
             ),
+          );
+    final content = Column(
+      children: [
+        Container(
+          height: 56 + context.padding.top,
+          padding: EdgeInsets.only(top: context.padding.top),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: top
+                ? colorScheme.surface
+                : Color.alphaBlend(
+                    colorScheme.surfaceTint.withAlpha(20),
+                    colorScheme.surface,
+                  ),
           ),
-          NotificationListener<ScrollNotification>(
-            onNotification: (notifications) {
-              if (notifications.metrics.axisDirection != AxisDirection.down) {
-                return false;
-              }
-              if (notifications.metrics.pixels ==
-                      notifications.metrics.minScrollExtent &&
-                  !top) {
-                setState(() {
-                  top = true;
-                });
-              } else if (notifications.metrics.pixels !=
-                      notifications.metrics.minScrollExtent &&
-                  top) {
-                setState(() {
-                  top = false;
-                });
-              }
-              return false;
-            },
-            child: MediaQuery.removePadding(
-              removeTop: true,
-              context: context,
-              child: Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    bottom: widget.bottomBar == null
-                        ? _bottomPadding(context)
-                        : 0,
+          child: Row(
+            children: [
+              const SizedBox(width: 8),
+              backButton,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w500,
                   ),
-                  child: widget.body,
                 ),
+              ),
+              if (widget.tailing != null) ...widget.tailing!,
+              const SizedBox(width: 8),
+            ],
+          ),
+        ),
+        NotificationListener<ScrollNotification>(
+          onNotification: (notifications) {
+            if (notifications.metrics.axisDirection != AxisDirection.down) {
+              return false;
+            }
+            if (notifications.metrics.pixels ==
+                    notifications.metrics.minScrollExtent &&
+                !top) {
+              setState(() {
+                top = true;
+              });
+            } else if (notifications.metrics.pixels !=
+                    notifications.metrics.minScrollExtent &&
+                top) {
+              setState(() {
+                top = false;
+              });
+            }
+            return false;
+          },
+          child: MediaQuery.removePadding(
+            removeTop: true,
+            context: context,
+            child: Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: widget.bottomBar == null
+                      ? _bottomPadding(context)
+                      : 0,
+                ),
+                child: widget.body,
               ),
             ),
           ),
-          if (widget.bottomBar != null)
-            Padding(
-              padding: EdgeInsets.only(bottom: _bottomPadding(context)),
-              child: widget.bottomBar,
-            ),
-          SizedBox(height: _keyboardReserve(context)),
-        ],
-      ),
+        ),
+        if (widget.bottomBar != null)
+          Padding(
+            padding: EdgeInsets.only(bottom: _bottomPadding(context)),
+            child: widget.bottomBar,
+          ),
+        SizedBox(height: _keyboardReserve(context)),
+      ],
     );
+    if (isLiquidGlassStyle) {
+      return GlassContainer.card(
+        surfaceStyle: kLiquidGlassCardSurfaceStyle,
+        color: colorScheme.surface,
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: LiquidRoundedSuperellipse(
+          borderRadius: MediaQuery.sizeOf(context).width > 500 ? 24 : 0,
+        ),
+        child: Material(color: Colors.transparent, child: content),
+      );
+    }
+    return Material(color: colorScheme.surface, child: content);
   }
 }

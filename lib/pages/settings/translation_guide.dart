@@ -362,22 +362,37 @@ class _TranslationGuidePageState extends State<TranslationGuidePage> {
                   'Seaside train · Sample page'.tl,
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text('Show original'.tl),
+                if (isLiquidGlassStyle)
+                  SizedBox(
+                    width: 240,
+                    child: GlassSegmentedControl(
+                      segments: [
+                        GlassSegment(label: 'Show original'.tl),
+                        GlassSegment(label: 'Show translated'.tl),
+                      ],
+                      selectedIndex: _translated ? 1 : 0,
+                      onSegmentSelected: (index) =>
+                          setState(() => _translated = index == 1),
+                      quality: liquidGlassControlQuality(context),
                     ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text('Show translated'.tl),
-                    ),
-                  ],
-                  selected: {_translated},
-                  onSelectionChanged: (value) =>
-                      setState(() => _translated = value.single),
-                ),
+                  )
+                else
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        label: Text('Show original'.tl),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text('Show translated'.tl),
+                      ),
+                    ],
+                    selected: {_translated},
+                    onSelectionChanged: (value) =>
+                        setState(() => _translated = value.single),
+                  ),
               ],
             ),
           ),

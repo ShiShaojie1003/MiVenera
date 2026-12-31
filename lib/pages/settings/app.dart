@@ -125,17 +125,37 @@ class _AppSettingsState extends State<AppSettings> {
   }
 
   Widget _systemStyles() {
-    const styles = [AppSystemStyle.miuix, AppSystemStyle.material];
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final style in styles) ...[
-            if (style != styles.first) const SizedBox(width: 10),
-            Expanded(child: _buildSystemStyleCard(style)),
-          ],
-        ],
-      ),
+    const styles = [
+      AppSystemStyle.miuix,
+      AppSystemStyle.material,
+      AppSystemStyle.liquidGlass,
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Three cards side by side on normal screens, stacked below 300dp.
+        final narrow = constraints.maxWidth < 300;
+        if (narrow) {
+          return Column(
+            children: [
+              for (final style in styles) ...[
+                if (style != styles.first) const SizedBox(height: 10),
+                _buildSystemStyleCard(style),
+              ],
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final style in styles) ...[
+                if (style != styles.first) const SizedBox(width: 10),
+                Expanded(child: _buildSystemStyleCard(style)),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -145,12 +165,16 @@ class _AppSettingsState extends State<AppSettings> {
       key: ValueKey('system-style-${style.value}'),
       selected: selected,
       label: style.label.tl,
-      icon: style == AppSystemStyle.miuix
-          ? Icons.auto_awesome_rounded
-          : Icons.layers_outlined,
-      preview: style == AppSystemStyle.miuix
-          ? const _MiuixStylePreview()
-          : const _MaterialDesignPreview(),
+      icon: switch (style) {
+        AppSystemStyle.miuix => Icons.auto_awesome_rounded,
+        AppSystemStyle.liquidGlass => Icons.water_drop_outlined,
+        AppSystemStyle.material => Icons.layers_outlined,
+      },
+      preview: switch (style) {
+        AppSystemStyle.miuix => const _MiuixStylePreview(),
+        AppSystemStyle.liquidGlass => const _MiuixStylePreview(),
+        AppSystemStyle.material => const _MaterialDesignPreview(),
+      },
       onTap: () {
         if (selected) return;
         setState(() => appdata.settings[kSystemStyleKey] = style.value);

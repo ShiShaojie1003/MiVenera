@@ -24,6 +24,24 @@ Future<void> showMenuX(
         actions[entry.action!]!,
   ];
   if (resolved.isEmpty) return;
+  if (isLiquidGlassStyle) {
+    final selected = await GlassModalSheet.show<MenuEntry>(
+      context: context,
+      useRootNavigator: true,
+      detents: const {GlassSheetDetent.fitted},
+      isDismissible: true,
+      dismissible: true,
+      quality: liquidGlassControlQuality(context),
+      builder: (sheetContext) => _LiquidGlassMenuSheet(
+        entries: resolved,
+        title: title,
+        subtitle: subtitle,
+        leading: leading,
+      ),
+    );
+    selected?.onClick();
+    return;
+  }
   if (App.isMobile && isMiuixStyle) {
     // The Miuix style replaces the tall phone bottom sheet with a compact
     // glass panel anchored at the trigger. It keeps the same entries, header
@@ -78,6 +96,140 @@ Future<void> showMenuX(
     ).push<MenuEntry>(_MenuRoute(resolved, location));
   }
   selected?.onClick();
+}
+
+class _LiquidGlassMenuSheet extends StatelessWidget {
+  const _LiquidGlassMenuSheet({
+    required this.entries,
+    this.title,
+    this.subtitle,
+    this.leading,
+  });
+
+  final List<MenuEntry> entries;
+  final String? title;
+  final String? subtitle;
+  final Widget? leading;
+
+  Widget _tile(BuildContext context, MenuEntry entry) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final accent = entry.destructive ? colorScheme.error : entry.color;
+    return GlassListTile(
+      leading: entry.icon == null ? null : Icon(entry.icon),
+      leadingIconColor: accent,
+      title: Text(entry.text),
+      titleStyle: accent == null
+          ? null
+          : TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: accent),
+      subtitle: entry.subtitle == null ? null : Text(entry.subtitle!),
+      trailing: entry.isSelected
+          ? Icon(Icons.check_rounded, size: 20, color: colorScheme.primary)
+          : null,
+      onTap: () => Navigator.pop(context, entry),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final muted = colorScheme.onSurfaceVariant;
+    final children = <Widget>[];
+
+    void addSection(List<MenuEntry> items, {MenuGroup? group}) {
+      if (items.isEmpty) return;
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(height: 6));
+      }
+      if (group != null) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Row(
+              children: [
+                Icon(group.icon, size: 18, color: muted),
+                const SizedBox(width: 8),
+                Text(
+                  group.label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      for (final entry in items) {
+        children.add(_tile(context, entry));
+      }
+    }
+
+    if (title != null || subtitle != null || leading != null) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title != null)
+                      Text(
+                        title!,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    addSection([
+      for (final entry in entries)
+        if (entry.group == null && !entry.destructive) entry,
+    ]);
+    for (final group in MenuGroup.values) {
+      addSection([
+        for (final entry in entries)
+          if (entry.group == group && !entry.destructive) entry,
+      ], group: group);
+    }
+    addSection([
+      for (final entry in entries)
+        if (entry.destructive) entry,
+    ]);
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
 }
 
 class _MenuRoute extends PopupRoute<MenuEntry>

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:venera/components/app_slider_theme.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 
 class CustomSlider extends StatefulWidget {
   const CustomSlider({
@@ -31,6 +33,38 @@ class _CustomSliderState extends State<CustomSlider> {
 
   @override
   Widget build(BuildContext context) {
+    if (isLiquidGlassStyle) {
+      final clamped = widget.value.clamp(widget.min, widget.max).toDouble();
+      double toDisplay(double value) => widget.reversed
+          ? (widget.max + widget.min - value)
+                .clamp(widget.min, widget.max)
+                .toDouble()
+          : value;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: widget.max > widget.min
+            ? Directionality(
+                textDirection: TextDirection.ltr,
+                child: GlassSlider(
+                  value: toDisplay(clamped),
+                  min: widget.min,
+                  max: widget.max,
+                  divisions: widget.divisions,
+                  focusNode: widget.focusNode,
+                  quality: liquidGlassControlQuality(context),
+                  onChangeStart: (_) => _reported = null,
+                  onChangeEnd: (_) => _reported = null,
+                  onChanged: (raw) {
+                    final value = toDisplay(raw);
+                    if (value == _reported) return;
+                    _reported = value;
+                    widget.onChanged(value);
+                  },
+                ),
+              )
+            : null,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: widget.max > widget.min

@@ -231,6 +231,81 @@ class _SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
     final colors = context.colorScheme;
+
+    Widget buildRows() {
+      return Column(
+        children: [
+          for (var i = 0; i < children.length; i += columns) ...[
+            if (i > 0)
+              Divider(
+                indent: 16,
+                endIndent: 16,
+                height: 1,
+                thickness: 0.6,
+                color: isLiquidGlassStyle
+                    ? colors.outlineVariant.withValues(alpha: 0.5)
+                    : null,
+              ),
+            if (columns == 1 || i + 1 == children.length)
+              children[i]
+            else
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: children[i]),
+                    VerticalDivider(
+                      width: 1,
+                      thickness: 0.6,
+                      color: isLiquidGlassStyle
+                          ? colors.outlineVariant.withValues(alpha: 0.5)
+                          : null,
+                    ),
+                    Expanded(child: children[i + 1]),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      );
+    }
+
+    if (isLiquidGlassStyle) {
+      // Matte/solid card so glass switches, sliders and segmented controls
+      // inside keep full refraction (no `avoidsRefraction` glass container).
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 9),
+                child: Text(
+                  title!.tl,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            GlassContainer.card(
+              surfaceStyle: kLiquidGlassCardSurfaceStyle,
+              color: colors.surface,
+              shape: const LiquidRoundedRectangle(borderRadius: 16),
+              clipBehavior: Clip.antiAlias,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Material(
+                type: MaterialType.transparency,
+                child: buildRows(),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(
@@ -254,26 +329,7 @@ class _SettingsGroup extends StatelessWidget {
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (var i = 0; i < children.length; i += columns) ...[
-                  if (i > 0) const Divider(indent: 16, endIndent: 16),
-                  if (columns == 1 || i + 1 == children.length)
-                    children[i]
-                  else
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: children[i]),
-                          const VerticalDivider(width: 1, thickness: 0.6),
-                          Expanded(child: children[i + 1]),
-                        ],
-                      ),
-                    ),
-                ],
-              ],
-            ),
+            child: buildRows(),
           ),
         ],
       ),

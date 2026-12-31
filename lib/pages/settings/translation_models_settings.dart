@@ -272,27 +272,70 @@ class _TranslationModelsPageState extends State<TranslationModelsPage> {
           SliverAppbar(
             title: Text("Model management".tl),
             actions: [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.add),
-                tooltip: "Add".tl,
-                onSelected: (value) {
-                  if (value == 'source') {
-                    _editSource();
-                  } else {
-                    _addDetector();
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'source',
-                    child: Text("Add source language".tl),
+              if (isLiquidGlassStyle)
+                Tooltip(
+                  message: "Add".tl,
+                  child: GlassIconButton(
+                    icon: const Icon(Icons.add),
+                    size: 40,
+                    iconSize: 20,
+                    quality: liquidGlassControlQuality(context),
+                    onPressed: () {
+                      final pageContext = context;
+                      GlassDialog.show<void>(
+                        context: pageContext,
+                        title: "Add".tl,
+                        quality: liquidGlassControlQuality(pageContext),
+                        barrierDismissible: true,
+                        actions: [
+                          GlassDialogAction(
+                            label: "Add source language".tl,
+                            isPrimary: true,
+                            onPressed: () {
+                              Navigator.of(
+                                pageContext,
+                                rootNavigator: true,
+                              ).pop();
+                              _editSource();
+                            },
+                          ),
+                          GlassDialogAction(
+                            label: "Add custom detector".tl,
+                            onPressed: () {
+                              Navigator.of(
+                                pageContext,
+                                rootNavigator: true,
+                              ).pop();
+                              _addDetector();
+                            },
+                          ),
+                        ],
+                      );
+                    },
                   ),
-                  PopupMenuItem(
-                    value: 'detector',
-                    child: Text("Add custom detector".tl),
-                  ),
-                ],
-              ),
+                )
+              else
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.add),
+                  tooltip: "Add".tl,
+                  onSelected: (value) {
+                    if (value == 'source') {
+                      _editSource();
+                    } else {
+                      _addDetector();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'source',
+                      child: Text("Add source language".tl),
+                    ),
+                    PopupMenuItem(
+                      value: 'detector',
+                      child: Text("Add custom detector".tl),
+                    ),
+                  ],
+                ),
               IconButton(
                 icon: const Icon(Icons.help_outline),
                 tooltip: "Model sources and licenses".tl,
@@ -317,24 +360,41 @@ class _TranslationModelsPageState extends State<TranslationModelsPage> {
                     spacing: 12,
                     runSpacing: 8,
                     children: [
-                      SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(
-                            value: false,
-                            label: Text("My models".tl),
+                      if (isLiquidGlassStyle)
+                        SizedBox(
+                          width: 260,
+                          child: GlassSegmentedControl(
+                            segments: [
+                              GlassSegment(label: "My models".tl),
+                              GlassSegment(label: "Model library".tl),
+                            ],
+                            selectedIndex: library ? 1 : 0,
+                            onSegmentSelected: (index) => setState(() {
+                              _library = index == 1;
+                              _expandedId = null;
+                            }),
+                            quality: liquidGlassControlQuality(context),
                           ),
-                          ButtonSegment(
-                            value: true,
-                            label: Text("Model library".tl),
-                          ),
-                        ],
-                        selected: {library},
-                        onSelectionChanged: (values) => setState(() {
-                          _library = values.first;
-                          _expandedId = null;
-                        }),
-                      ),
+                        )
+                      else
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: false,
+                              label: Text("My models".tl),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text("Model library".tl),
+                            ),
+                          ],
+                          selected: {library},
+                          onSelectionChanged: (values) => setState(() {
+                            _library = values.first;
+                            _expandedId = null;
+                          }),
+                        ),
                       Text(
                         "@size on device".tlParams({
                           'size': _formatSize(
@@ -760,14 +820,27 @@ class _TranslationModelsPageState extends State<TranslationModelsPage> {
     } else if (component == TranslationModels.rtDetr && _library != true) {
       trailing = Tooltip(
         message: "Use dialogue detection enhancement".tl,
-        child: Switch(
-          value: TranslationConfig.bubbleEnhancementEnabled,
-          onChanged: (enabled) {
-            appdata.settings[TranslationConfig.bubbleEnhancementKey] = enabled;
-            appdata.saveData();
-            _update();
-          },
-        ),
+        child: isLiquidGlassStyle
+            ? GlassSwitch(
+                value: TranslationConfig.bubbleEnhancementEnabled,
+                activeColor: context.colorScheme.primary,
+                quality: liquidGlassControlQuality(context),
+                onChanged: (enabled) {
+                  appdata
+                      .settings[TranslationConfig.bubbleEnhancementKey] = enabled;
+                  appdata.saveData();
+                  _update();
+                },
+              )
+            : Switch(
+                value: TranslationConfig.bubbleEnhancementEnabled,
+                onChanged: (enabled) {
+                  appdata.settings[TranslationConfig.bubbleEnhancementKey] =
+                      enabled;
+                  appdata.saveData();
+                  _update();
+                },
+              ),
       );
     } else if (_library == true) {
       trailing = Icon(Icons.download_done, color: context.colorScheme.primary);

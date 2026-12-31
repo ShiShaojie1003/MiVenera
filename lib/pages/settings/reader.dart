@@ -2216,6 +2216,16 @@ class _MiuixReaderSurface extends StatelessWidget {
     final tokens = MiuixTokens.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final radius = inSheet && width > 420 ? 28.0 : 0.0;
+    if (isLiquidGlassStyle) {
+      // Clean solid page background so glass controls refract and text is clear.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: ColoredBox(
+          color: theme.scaffoldBackgroundColor,
+          child: Material(color: Colors.transparent, child: child),
+        ),
+      );
+    }
     final baseColors = dark
         ? <Color>[
             Color.alphaBlend(
@@ -2567,6 +2577,38 @@ class _MiuixReaderGlassCard extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final tokens = MiuixTokens.of(context);
+    if (isLiquidGlassStyle) {
+      // Matte solid grouped card per the Liquid Glass contract:
+      // glass switches/sliders inside keep full refraction and never nest blur.
+      final colors = theme.colorScheme;
+      final cardColor = dark
+          ? colors.surfaceContainerLow
+          : colors.surface;
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          color: cardColor,
+          border: Border.all(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.black.withValues(alpha: 0.05),
+            width: 0.8,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: (padding.resolve(Directionality.of(context)).vertical / 2)
+                  .clamp(4.0, 10.0),
+              horizontal: 14,
+            ),
+            child: child,
+          ),
+        ),
+      );
+    }
     final borderRadius = BorderRadius.circular(26);
     return Container(
       decoration: BoxDecoration(
@@ -2633,6 +2675,18 @@ class _MiuixReaderRoundButton extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    if (isLiquidGlassStyle) {
+      return Tooltip(
+        message: tooltip,
+        child: GlassIconButton(
+          icon: Icon(icon, size: 21, color: colors.onSurface),
+          onPressed: onTap,
+          size: 44,
+          iconSize: 21,
+          quality: liquidGlassControlQuality(context),
+        ),
+      );
+    }
     return Tooltip(
       message: tooltip,
       child: Semantics(

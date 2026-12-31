@@ -86,13 +86,21 @@ class _AppbarState extends State<Appbar> {
       context,
       leading:
           widget.leading ??
-          Tooltip(
-            message: "Back".tl,
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-          ),
+          (isLiquidGlassStyle
+              ? AppGlassCircleButton(
+                  icon: Icons.arrow_back,
+                  tooltip: "Back".tl,
+                  size: 40,
+                  iconSize: 20,
+                  onPressed: () => Navigator.maybePop(context),
+                )
+              : Tooltip(
+                  message: "Back".tl,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                )),
       title: widget.title,
       actions: widget.actions,
     );
@@ -104,6 +112,38 @@ class _AppbarState extends State<Appbar> {
           child: SizedBox(
             height: _kAppBarHeight,
             child: Material(color: backgroundColor, elevation: 0, child: row),
+          ),
+        ),
+      );
+    }
+    if (isLiquidGlassStyle) {
+      // Single liquid-glass top bar surface instead of a BackdropFilter blur
+      // band stacked over scrolling content.
+      final body = Padding(
+        padding: EdgeInsets.only(top: context.padding.top),
+        child: row,
+      );
+      return Material(
+        color: Colors.transparent,
+        elevation: widget.style == AppbarStyle.shadow
+            ? 2 * _scrollUnderProgress
+            : 0,
+        child: SizedBox(
+          height: _kAppBarHeight + context.padding.top,
+          width: double.infinity,
+          child: MiuixLiquidGlassSurface(
+            role: LiquidGlassRole.topBar,
+            radius: 0,
+            blurSigma: 14,
+            solidFallback: (context) => Material(
+              color: backgroundColor,
+              elevation: 0,
+              child: body,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: body,
+            ),
           ),
         ),
       );
@@ -228,13 +268,21 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
       leading:
           leading ??
           (Navigator.of(context).canPop()
-              ? Tooltip(
-                  message: "Back".tl,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                )
+              ? (isLiquidGlassStyle
+                    ? AppGlassCircleButton(
+                        icon: Icons.arrow_back,
+                        tooltip: "Back".tl,
+                        size: 40,
+                        iconSize: 20,
+                        onPressed: () => Navigator.maybePop(context),
+                      )
+                    : Tooltip(
+                        message: "Back".tl,
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () => Navigator.maybePop(context),
+                        ),
+                      ))
               : const SizedBox()),
       title: title,
       actions: actions,
@@ -258,6 +306,29 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
       child: row,
     );
 
+    if (isLiquidGlassStyle) {
+      final glassColor =
+          Theme.of(context).appBarTheme.backgroundColor ??
+          context.colorScheme.surface;
+      return SizedBox.expand(
+        child: MiuixLiquidGlassSurface(
+          role: LiquidGlassRole.topBar,
+          radius: radius,
+          blurSigma: 14,
+          solidFallback: (context) => Material(
+            color: glassColor,
+            elevation: style == AppbarStyle.shadow && shrinkOffset != 0 ? 2 : 0,
+            borderRadius: BorderRadius.circular(radius),
+            child: body,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(radius),
+            child: body,
+          ),
+        ),
+      );
+    }
     if (style == AppbarStyle.blur) {
       return SizedBox.expand(
         child: BlurEffect(
@@ -864,6 +935,38 @@ class _MiuixGlassTabChipState extends State<_MiuixGlassTabChip> {
           if (tab.icon != null && tab.text != null) const SizedBox(width: 6),
           if (tab.text != null) Text(tab.text!),
         ],
+      );
+    }
+
+    if (isLiquidGlassStyle) {
+      // One shader-glass pill per source tab without BackdropFilter blur.
+      return GlassButton.custom(
+        onTap: widget.onTap,
+        isSelected: selected,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 1000),
+        style: selected ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
+        tintColor: selected ? colors.chipSelectedBackground : null,
+        quality: liquidGlassControlQuality(context),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DefaultTextStyle(
+                  style: DefaultTextStyle.of(context).style.copyWith(
+                    color: foreground,
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    height: 1.2,
+                  ),
+                  child: label,
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 

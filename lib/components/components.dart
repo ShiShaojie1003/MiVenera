@@ -49,6 +49,8 @@ import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 
 import 'liquid_glass/liquid_glass_motion_adapter.dart';
+import 'liquid_glass/liquid_glass_helpers.dart';
+export 'liquid_glass/liquid_glass_helpers.dart';
 import 'liquid_glass/liquid_glass_quality_policy.dart';
 import 'liquid_glass/miuix_liquid_glass_surface.dart';
 import 'liquid_glass/miuix_liquid_side_rail.dart';

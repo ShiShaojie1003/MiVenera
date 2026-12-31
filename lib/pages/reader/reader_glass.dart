@@ -1,7 +1,10 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
+
+export 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
 
 /// Color tokens for the Miuix / HyperOS style reader chrome.
 ///
@@ -151,6 +154,48 @@ class ReaderGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReaderGlassPalette.of(context);
+    if (isLiquidGlassStyle) {
+      // Matte, lightly translucent surface: stacking heavy BackdropFilter blur
+      // under Liquid Glass sliders/buttons hurts touch responsiveness and
+      // flattens nested glass controls.
+      final scheme = Theme.of(context).colorScheme;
+      final fill = selected
+          ? Color.alphaBlend(
+              palette.accent.withValues(alpha: 0.20),
+              scheme.surface,
+            ).withValues(alpha: 0.94)
+          : scheme.surface.withValues(alpha: 0.92);
+      final Widget box = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          color: fill,
+          border: Border.all(color: palette.border, width: 1),
+        ),
+        child: Padding(padding: padding, child: child),
+      );
+      final Widget clipped = ClipRRect(borderRadius: borderRadius, child: box);
+      if (!shadow) {
+        return SizedBox(width: width, height: height, child: clipped);
+      }
+      return SizedBox(
+        width: width,
+        height: height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            boxShadow: [
+              BoxShadow(
+                color: palette.shadow,
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+                spreadRadius: -4,
+              ),
+            ],
+          ),
+          child: clipped,
+        ),
+      );
+    }
     final gradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -265,8 +310,43 @@ class ReaderGlassCircleButton extends StatelessWidget {
     final palette = ReaderGlassPalette.of(context);
     final foreground =
         color ?? (selected ? palette.selectedForeground : palette.foreground);
-    final radius = BorderRadius.circular(size / 2);
     final label = semanticLabel ?? tooltip;
+    if (isLiquidGlassStyle) {
+      Widget button = GlassIconButton(
+        icon: Icon(icon, size: iconSize, color: foreground),
+        onPressed: onPressed,
+        size: size,
+        iconSize: iconSize,
+        iconColor: foreground,
+        tintColor: selected ? palette.accent.withValues(alpha: 0.24) : null,
+        quality: liquidGlassControlQuality(context),
+        semanticLabel: label,
+      );
+      if (onLongPress != null) {
+        button = GestureDetector(
+          onLongPress: onLongPress,
+          behavior: HitTestBehavior.translucent,
+          child: button,
+        );
+      }
+      final Widget circle = Semantics(
+        button: true,
+        enabled: onPressed != null || onLongPress != null,
+        selected: selected,
+        label: label,
+        onTap: onPressed,
+        onLongPress: onLongPress,
+        excludeSemantics: true,
+        child: SizedBox(width: size, height: size, child: button),
+      );
+      if (tooltip == null) return circle;
+      return Tooltip(
+        message: tooltip!,
+        triggerMode: tooltipTriggerMode,
+        child: circle,
+      );
+    }
+    final radius = BorderRadius.circular(size / 2);
     final Widget circle = Semantics(
       button: true,
       enabled: onPressed != null || onLongPress != null,
@@ -335,22 +415,24 @@ class ReaderGlassIconButtonFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final glassSurface = ReaderGlassSurface(
+      borderRadius: BorderRadius.circular(size / 2),
+      blur: isLiquidGlassStyle ? 0 : blur,
+      selected: selected,
+      padding: EdgeInsets.zero,
+      child: const SizedBox.shrink(),
+    );
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ReaderGlassSurface(
-            borderRadius: BorderRadius.circular(size / 2),
-            blur: blur,
-            selected: selected,
-            padding: EdgeInsets.zero,
-            child: const SizedBox.shrink(),
-          ),
-          const _GlassGloss(
-            borderRadius: BorderRadius.all(Radius.circular(999)),
-          ),
+          glassSurface,
+          if (!isLiquidGlassStyle)
+            const _GlassGloss(
+              borderRadius: BorderRadius.all(Radius.circular(999)),
+            ),
           Center(child: child),
         ],
       ),
