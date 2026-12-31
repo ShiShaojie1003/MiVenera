@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_bootstrap.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
 import 'package:venera/foundation/app.dart';
@@ -73,12 +74,7 @@ void main() {
   });
 
   Widget wrap(Widget home) {
-    final theme = app_main.getTheme(
-      Colors.blue,
-      null,
-      null,
-      Brightness.light,
-    );
+    final theme = app_main.getTheme(Colors.blue, null, null, Brightness.light);
     return LiquidGlassBootstrap.wrap(
       MaterialApp(
         navigatorKey: App.rootNavigatorKey,
@@ -91,116 +87,119 @@ void main() {
   }
 
   group('Liquid Glass settings controls', () {
-    testWidgets('systemStyle=liquidGlass activates isLiquidGlassStyle and solid cards', (
-      tester,
-    ) async {
-      expect(isLiquidGlassStyle, isTrue);
-      expect(isMiuixStyle, isTrue);
-      expect(kLiquidGlassCardSurfaceStyle, GlassSurfaceStyle.solid);
+    testWidgets(
+      'systemStyle=liquidGlass activates isLiquidGlassStyle and solid cards',
+      (tester) async {
+        expect(isLiquidGlassStyle, isTrue);
+        expect(isMiuixStyle, isTrue);
+        expect(kLiquidGlassCardSurfaceStyle, GlassSurfaceStyle.solid);
 
-      await tester.pumpWidget(
-        wrap(
-          Scaffold(
-            body: Center(
-              child: GlassContainer.card(
-                surfaceStyle: kLiquidGlassCardSurfaceStyle,
-                child: Builder(
-                  builder: (context) => Text(
-                    InheritedGlassSurfaceStyle.maybeOf(context)?.name ??
-                        'missing',
+        await tester.pumpWidget(
+          wrap(
+            Scaffold(
+              body: Center(
+                child: GlassContainer.card(
+                  surfaceStyle: kLiquidGlassCardSurfaceStyle,
+                  child: Builder(
+                    builder: (context) => Text(
+                      InheritedGlassSurfaceStyle.maybeOf(context)?.name ??
+                          'missing',
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await _settle(tester);
-      expect(find.text('solid'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await _settle(tester);
+        expect(find.text('solid'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('ReaderSettings renders GlassSwitch inside non-refraction cards and toggles',
-        (tester) async {
-      tester.view.physicalSize = const Size(1000, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'ReaderSettings renders GlassSwitch inside non-refraction cards and toggles',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      var switchCallbacks = 0;
-      await tester.pumpWidget(
-        wrap(
-          Scaffold(
-            body: ReaderSettings(
-              section: 'Gesture settings',
-              onChanged: (key) {
-                if (key == 'enableDoubleTapToZoom') switchCallbacks++;
-              },
+        var switchCallbacks = 0;
+        await tester.pumpWidget(
+          wrap(
+            Scaffold(
+              body: ReaderSettings(
+                section: 'Gesture settings',
+                onChanged: (key) {
+                  if (key == 'enableDoubleTapToZoom') switchCallbacks++;
+                },
+              ),
             ),
           ),
-        ),
-      );
-      await _settle(tester);
+        );
+        await _settle(tester);
 
-      expect(isLiquidGlassStyle, isTrue);
+        expect(isLiquidGlassStyle, isTrue);
 
-      final tileFinder = find.ancestor(
-        of: find.text('Double tap to zoom'),
-        matching: find.byType(ListTile),
-      );
-      expect(tileFinder, findsOneWidget);
-      // The _SwitchSetting row uses GlassSwitch instead of Material Switch.
-      expect(
-        find.descendant(of: tileFinder, matching: find.byType(Switch)),
-        findsNothing,
-      );
-      final glassSwitchInTile = find.descendant(
-        of: tileFinder,
-        matching: find.byType(GlassSwitch),
-      );
-      expect(glassSwitchInTile, findsOneWidget);
+        final tileFinder = find.ancestor(
+          of: find.text('Double tap to zoom'),
+          matching: find.byType(ListTile),
+        );
+        expect(tileFinder, findsOneWidget);
+        // The _SwitchSetting row uses GlassSwitch instead of Material Switch.
+        expect(
+          find.descendant(of: tileFinder, matching: find.byType(Switch)),
+          findsNothing,
+        );
+        final glassSwitchInTile = find.descendant(
+          of: tileFinder,
+          matching: find.byType(GlassSwitch),
+        );
+        expect(glassSwitchInTile, findsOneWidget);
 
-      // The enclosing cards must not set avoidsRefraction (no nested glass).
-      final refractiveBlockers = find.ancestor(
-        of: glassSwitchInTile,
-        matching: find.byWidgetPredicate(_blocksRefraction),
-      );
-      expect(refractiveBlockers, findsNothing);
+        // The enclosing cards must not set avoidsRefraction (no nested glass).
+        final refractiveBlockers = find.ancestor(
+          of: glassSwitchInTile,
+          matching: find.byWidgetPredicate(_blocksRefraction),
+        );
+        expect(refractiveBlockers, findsNothing);
 
-      // Programmatic onChanged persists the setting and invokes onChanged
-      // (after `appdata.saveData()`, which does real file IO).
-      final initialValue =
-          appdata.settings['enableDoubleTapToZoom'] as bool? ?? false;
-      final switchWidget = tester.widget<GlassSwitch>(glassSwitchInTile);
-      expect(switchWidget.value, initialValue);
-      expect(switchWidget.onChanged, isNotNull);
-      await tester.runAsync(() async {
-        switchWidget.onChanged!(!initialValue);
-        for (var i = 0; i < 40 && switchCallbacks == 0; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-      });
-      await tester.pump();
-      expect(appdata.settings['enableDoubleTapToZoom'], !initialValue);
-      expect(switchCallbacks, greaterThanOrEqualTo(1));
+        // Programmatic onChanged persists the setting and invokes onChanged
+        // (after `appdata.saveData()`, which does real file IO).
+        final initialValue =
+            appdata.settings['enableDoubleTapToZoom'] as bool? ?? false;
+        final switchWidget = tester.widget<GlassSwitch>(glassSwitchInTile);
+        expect(switchWidget.value, initialValue);
+        expect(switchWidget.onChanged, isNotNull);
+        await tester.runAsync(() async {
+          switchWidget.onChanged!(!initialValue);
+          for (var i = 0; i < 40 && switchCallbacks == 0; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+        });
+        await tester.pump();
+        expect(appdata.settings['enableDoubleTapToZoom'], !initialValue);
+        expect(switchCallbacks, greaterThanOrEqualTo(1));
 
-      // Pointer tap on GlassSwitch also toggles back to the initial value.
-      await tester.ensureVisible(glassSwitchInTile);
-      await _settle(tester);
-      await tester.runAsync(() async {
-        await tester.tap(glassSwitchInTile);
-        for (
-          var i = 0;
-          i < 40 && appdata.settings['enableDoubleTapToZoom'] != initialValue;
-          i++
-        ) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-      });
-      await _flushSaves(tester);
-      expect(appdata.settings['enableDoubleTapToZoom'], initialValue);
+        // Pointer tap on GlassSwitch also toggles back to the initial value.
+        await tester.ensureVisible(glassSwitchInTile);
+        await _settle(tester);
+        await tester.runAsync(() async {
+          await tester.tap(glassSwitchInTile);
+          for (
+            var i = 0;
+            i < 40 && appdata.settings['enableDoubleTapToZoom'] != initialValue;
+            i++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+        });
+        await _flushSaves(tester);
+        expect(appdata.settings['enableDoubleTapToZoom'], initialValue);
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('ReaderSettings renders GlassSlider and updates value', (
       tester,
@@ -249,7 +248,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('_SettingsGroup renders solid surfaceStyle cards', (tester) async {
+    testWidgets('_SettingsGroup renders solid surfaceStyle cards', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1000, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -278,6 +279,54 @@ void main() {
       );
     });
 
+    testWidgets('settings search uses the shared glass field', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const SettingsPage()));
+      await _settle(tester);
+
+      final appSearch = find.byType(AppSearchField);
+      expect(appSearch, findsOneWidget);
+      expect(
+        find.descendant(
+          of: appSearch,
+          matching: find.byType(MiuixSearchHeroSurface),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+        findsOneWidget,
+      );
+      final searchField = find.descendant(
+        of: appSearch,
+        matching: find.byType(TextField),
+      );
+      final field = tester.widget<TextField>(searchField);
+      expect(field.decoration!.filled, isFalse);
+      expect(field.decoration!.fillColor, Colors.transparent);
+      expect(field.decoration!.prefixIcon, isNull);
+      expect(field.decoration!.suffixIcon, isNull);
+
+      await tester.enterText(searchField, 'Language');
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('settings-result-Language')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: appSearch, matching: find.byIcon(Icons.clear)),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Clear'));
+      await _settle(tester);
+      expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
+      expect(find.byKey(const ValueKey('settings-category-1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('SelectSetting opens glass modal sheet and applies selection', (
       tester,
     ) async {
@@ -291,10 +340,7 @@ void main() {
             body: SelectSetting(
               title: 'Language',
               settingKey: 'language',
-              optionTranslation: {
-                'en-US': 'English',
-                'zh-CN': 'Chinese',
-              },
+              optionTranslation: {'en-US': 'English', 'zh-CN': 'Chinese'},
             ),
           ),
         ),
@@ -322,11 +368,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
-        wrap(
-          const Scaffold(
-            body: ReaderSettings(section: 'Gesture settings'),
-          ),
-        ),
+        wrap(const Scaffold(body: ReaderSettings(section: 'Gesture settings'))),
       );
       await _settle(tester);
       expect(isLiquidGlassStyle, isFalse);

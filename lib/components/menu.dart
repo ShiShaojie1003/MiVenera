@@ -25,13 +25,22 @@ Future<void> showMenuX(
   ];
   if (resolved.isEmpty) return;
   if (isLiquidGlassStyle) {
+    // Menus are opaque matte sheets with readable labels, matching the other
+    // Liquid Glass cards and dialogs. A translucent glass sheet with nested
+    // list tiles rendered blank on device, so keep this on the solid fast path.
+    final surface = Theme.of(context).colorScheme.surface;
     final selected = await GlassModalSheet.show<MenuEntry>(
       context: context,
       useRootNavigator: true,
       detents: const {GlassSheetDetent.fitted},
       isDismissible: true,
       dismissible: true,
+      surfaceStyle: kLiquidGlassCardSurfaceStyle,
+      expandedColor: surface,
+      expandedDarkColor: surface,
       quality: liquidGlassControlQuality(context),
+      horizontalMargin: 12,
+      padding: EdgeInsets.zero,
       builder: (sheetContext) => _LiquidGlassMenuSheet(
         entries: resolved,
         title: title,
@@ -114,14 +123,23 @@ class _LiquidGlassMenuSheet extends StatelessWidget {
   Widget _tile(BuildContext context, MenuEntry entry) {
     final colorScheme = Theme.of(context).colorScheme;
     final accent = entry.destructive ? colorScheme.error : entry.color;
+    // Always state the label colors explicitly: GlassListTile falls back to
+    // the Cupertino label color, which can match the sheet fill and leave the
+    // menu looking blank.
     return GlassListTile(
       leading: entry.icon == null ? null : Icon(entry.icon),
-      leadingIconColor: accent,
+      leadingIconColor: accent ?? colorScheme.onSurfaceVariant,
       title: Text(entry.text),
-      titleStyle: accent == null
-          ? null
-          : TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: accent),
+      titleStyle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        color: accent ?? colorScheme.onSurface,
+      ),
       subtitle: entry.subtitle == null ? null : Text(entry.subtitle!),
+      subtitleStyle: TextStyle(
+        fontSize: 13,
+        color: colorScheme.onSurfaceVariant,
+      ),
       trailing: entry.isSelected
           ? Icon(Icons.check_rounded, size: 20, color: colorScheme.primary)
           : null,
@@ -172,7 +190,14 @@ class _LiquidGlassMenuSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              // Comic menus pass a cover that fills whatever space it gets
+              // (`width/height: infinity`); without a bounded slot the Row's
+              // unbounded main axis turns that into an infinite-size layout
+              // error and leaves the whole sheet blank. Match the Miuix header.
+              if (leading != null) ...[
+                SizedBox(width: 36, height: 48, child: leading),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,14 +206,19 @@ class _LiquidGlassMenuSheet extends StatelessWidget {
                     if (title != null)
                       Text(
                         title!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: muted,
                         ),
@@ -220,12 +250,20 @@ class _LiquidGlassMenuSheet extends StatelessWidget {
 
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
         ),
       ),
     );

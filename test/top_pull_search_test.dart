@@ -49,9 +49,10 @@ Widget _wrapMiuix(Widget home) {
 }
 
 class _PullProbePage extends StatelessWidget {
-  const _PullProbePage(this.index);
+  const _PullProbePage(this.index, {this.physics});
 
   final int index;
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +61,7 @@ class _PullProbePage extends StatelessWidget {
         color: const Color(0xFFF4F4F4),
         child: ListView.builder(
           key: ValueKey('pull-probe-$index'),
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics: physics ?? const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
           itemCount: 40,
           itemBuilder: (context, i) => SizedBox(
@@ -171,16 +172,17 @@ void main() {
     appdata.settings['webdav'] = null;
   });
 
-  testWidgets('top pull fires once on each main tab and only when starting at top', (
-    tester,
-  ) async {
+  Future<ValueNotifier<int>> pumpPullPane(
+    WidgetTester tester, {
+    ScrollPhysics? physics,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
 
     final navigator = GlobalKey<NavigatorState>();
     App.mainNavigatorKey = navigator;
-    var commits = 0;
+    final commits = ValueNotifier<int>(0);
 
     await tester.pumpWidget(
       _wrapMiuix(
@@ -201,81 +203,259 @@ void main() {
               PaneActionEntry(
                 icon: Icons.search,
                 label: 'Search',
-                onTap: () => commits++,
+                onTap: () => commits.value++,
               ),
             ],
             miuixHeaderExtent: (_) => 0,
-            onTopPullSearch: () => commits++,
-            pageBuilder: (index) => _PullProbePage(index),
+            onTopPullSearch: () => commits.value++,
+            pageBuilder: (index) => _PullProbePage(index, physics: physics),
           ),
         ),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    return commits;
+  }
 
-    final preview = find.byKey(
-      const ValueKey('miuix_top_pull_search_preview'),
-    );
-    for (var tab = 0; tab < 4; tab++) {
-      if (tab > 0) {
-        await tester.tap(find.byIcon(_tabIcons[tab]).hitTestable());
+  testWidgets(
+    'top pull fires once on each main tab and only when starting at top',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final navigator = GlobalKey<NavigatorState>();
+      App.mainNavigatorKey = navigator;
+      var commits = 0;
+
+      await tester.pumpWidget(
+        _wrapMiuix(
+          Material(
+            type: MaterialType.transparency,
+            child: NaviPane(
+              navigatorKey: navigator,
+              observer: NaviObserver(),
+              paneItems: [
+                for (var i = 0; i < _tabLabels.length; i++)
+                  PaneItemEntry(
+                    label: _tabLabels[i],
+                    icon: _tabIcons[i],
+                    activeIcon: _tabIcons[i],
+                  ),
+              ],
+              paneActions: [
+                PaneActionEntry(
+                  icon: Icons.search,
+                  label: 'Search',
+                  onTap: () => commits++,
+                ),
+              ],
+              miuixHeaderExtent: (_) => 0,
+              onTopPullSearch: () => commits++,
+              pageBuilder: (index) => _PullProbePage(index),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final preview = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+      for (var tab = 0; tab < 4; tab++) {
+        if (tab > 0) {
+          await tester.tap(find.byIcon(_tabIcons[tab]).hitTestable());
+          await tester.pumpAndSettle();
+        }
+        final scroll = find.byKey(ValueKey('pull-probe-$tab'));
+        expect(scroll, findsOneWidget);
+        final before = commits;
+        final gesture = await tester.startGesture(tester.getCenter(scroll));
+        await gesture.moveBy(const Offset(0, 20)); // touch slop
+        await tester.pump();
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        final midDragCommits = commits;
+        expect(preview, findsOneWidget);
+        final midWidth = tester.getSize(preview).width;
+        expect(
+          midWidth,
+          greaterThan(42.0),
+          reason: 'tab $tab preview grows with the pull',
+        );
+        expect(
+          midWidth,
+          lessThan(358.0),
+          reason: 'tab $tab preview is only part-way at 40px',
+        );
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        final wider = tester.getSize(preview).width;
+        expect(
+          wider,
+          greaterThan(midWidth),
+          reason: 'tab $tab preview keeps following the finger',
+        );
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump();
+        expect(
+          commits,
+          midDragCommits,
+          reason: 'tab $tab opens only on release, not mid-drag',
+        );
+        await gesture.up();
         await tester.pumpAndSettle();
+        expect(commits, before + 1, reason: 'release commits the search');
       }
-      final scroll = find.byKey(ValueKey('pull-probe-$tab'));
-      expect(scroll, findsOneWidget);
+
+      // Returning to the top from a scrolled position is not a top pull.
+      await tester.tap(find.byIcon(_tabIcons[0]).hitTestable());
+      await tester.pumpAndSettle();
+      final scroll = find.byKey(const ValueKey('pull-probe-0'));
+      await tester.drag(scroll, const Offset(0, -240));
+      await tester.pumpAndSettle();
       final before = commits;
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 260));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(commits, before);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'short pull below minimum distance springs back without opening search',
+    (tester) async {
+      final commits = await pumpPullPane(tester);
+      final scroll = find.byKey(const ValueKey('pull-probe-0'));
+      final preview = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+
       final gesture = await tester.startGesture(tester.getCenter(scroll));
       await gesture.moveBy(const Offset(0, 20)); // touch slop
       await tester.pump();
-      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 60));
       await tester.pump();
-      final midDragCommits = commits;
-      expect(preview, findsOneWidget);
-      final midWidth = tester.getSize(preview).width;
       expect(
-        midWidth,
-        greaterThan(42.0),
-        reason: 'tab $tab preview grows with the pull',
+        preview,
+        findsOneWidget,
+        reason: 'preview still follows the finger',
       );
-      expect(
-        midWidth,
-        lessThan(358.0),
-        reason: 'tab $tab preview is only part-way at 40px',
-      );
-      await gesture.moveBy(const Offset(0, 40));
-      await tester.pump();
-      final wider = tester.getSize(preview).width;
-      expect(
-        wider,
-        greaterThan(midWidth),
-        reason: 'tab $tab preview keeps following the finger',
-      );
-      expect(
-        commits,
-        midDragCommits,
-        reason: 'tab $tab opens only on release, not mid-drag',
-      );
+      expect(commits.value, 0);
+
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(commits, before + 1, reason: 'release commits the search');
-    }
+      expect(commits.value, 0, reason: '60px is below the commit floor');
+      expect(preview, findsNothing, reason: 'short pull springs back');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-    // Returning to the top from a scrolled position is not a top pull.
-    await tester.tap(find.byIcon(_tabIcons[0]).hitTestable());
-    await tester.pumpAndSettle();
+  testWidgets('sustained slow pull past minimum distance commits', (
+    tester,
+  ) async {
+    final commits = await pumpPullPane(tester);
     final scroll = find.byKey(const ValueKey('pull-probe-0'));
-    await tester.drag(scroll, const Offset(0, -240));
-    await tester.pumpAndSettle();
-    final before = commits;
+
     final gesture = await tester.startGesture(tester.getCenter(scroll));
-    await gesture.moveBy(const Offset(0, 20));
-    await tester.pump();
-    await gesture.moveBy(const Offset(0, 260));
-    await tester.pump();
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 3; i++) {
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(commits.value, 0, reason: 'release decides the commit');
+
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(commits, before);
+    expect(commits.value, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tiny fast flick below minimum distance cannot open search', (
+    tester,
+  ) async {
+    final commits = await pumpPullPane(tester);
+    final scroll = find.byKey(const ValueKey('pull-probe-0'));
+
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.moveBy(const Offset(0, 25));
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.moveBy(const Offset(0, 10));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(commits.value, 0, reason: 'high velocity cannot bypass the floor');
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(commits.value, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reversing the pull before release cancels the search open', (
+    tester,
+  ) async {
+    final commits = await pumpPullPane(tester);
+    final scroll = find.byKey(const ValueKey('pull-probe-0'));
+    final preview = find.byKey(const ValueKey('miuix_top_pull_search_preview'));
+
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, 70));
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, 70));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(preview, findsOneWidget, reason: 'past the commit floor mid-drag');
+    expect(commits.value, 0);
+
+    await gesture.moveBy(const Offset(0, -50));
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.moveBy(const Offset(0, -50));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(commits.value, 0);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(commits.value, 0, reason: 'reversal must not open search');
+    expect(preview, findsNothing, reason: 'cancelled preview springs back');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('upward reversal above distance floor still cancels the open', (
+    tester,
+  ) async {
+    final commits = await pumpPullPane(
+      tester,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+    );
+    final scroll = find.byKey(const ValueKey('pull-probe-0'));
+
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, 20)); // touch slop
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, 80));
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, 50));
+    await tester.pump(const Duration(milliseconds: 200));
+    await gesture.moveBy(const Offset(0, -20));
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.moveBy(const Offset(0, -10));
+    await tester.pump(const Duration(milliseconds: 16));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(commits.value, 0);
     expect(tester.takeException(), isNull);
   });
 
@@ -300,12 +480,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     final scroll = find.byType(SmoothCustomScrollView).first;
-    // Commit needs 0.62 * 72 ≈ 45px beyond the touch slop.
+    // Commit needs 96px beyond the touch slop.
     final gesture = await tester.startGesture(tester.getCenter(scroll));
     await gesture.moveBy(const Offset(0, 20)); // touch slop
     await tester.pump();
-    await gesture.moveBy(const Offset(0, 40));
-    await gesture.moveBy(const Offset(0, 40));
+    await gesture.moveBy(const Offset(0, 50));
+    await gesture.moveBy(const Offset(0, 50));
+    await gesture.moveBy(const Offset(0, 50));
     await tester.pump();
     await gesture.up();
     await tester.pump();
@@ -359,8 +540,9 @@ void main() {
         final gesture = await tester.startGesture(tester.getCenter(scroll));
         await gesture.moveBy(const Offset(0, 20)); // touch slop
         await tester.pump();
-        await gesture.moveBy(const Offset(0, 40));
-        await gesture.moveBy(const Offset(0, 40));
+        await gesture.moveBy(const Offset(0, 50));
+        await gesture.moveBy(const Offset(0, 50));
+        await gesture.moveBy(const Offset(0, 50));
         await tester.pump();
         await gesture.up();
         await tester.pump();
@@ -427,13 +609,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     final scroll = find.byType(SmoothCustomScrollView).first;
-    final preview = find.byKey(
-      const ValueKey('miuix_top_pull_search_preview'),
-    );
+    final preview = find.byKey(const ValueKey('miuix_top_pull_search_preview'));
     final gesture = await tester.startGesture(tester.getCenter(scroll));
     await gesture.moveBy(const Offset(0, 20)); // touch slop
     await tester.pump();
-    // Only 30px past the top: below the 0.62 * 72 commit threshold.
+    // Only 30px past the top: below the 96px minimum commit distance.
     await gesture.moveBy(const Offset(0, 30));
     await tester.pump();
     expect(preview, findsOneWidget, reason: 'preview follows the finger');
@@ -468,6 +648,7 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(scroll));
     await gesture.moveBy(const Offset(0, 20)); // touch slop
     await tester.pump();
+    await gesture.moveBy(const Offset(0, 60));
     await gesture.moveBy(const Offset(0, 60));
     await tester.pump();
     await gesture.up();
@@ -513,6 +694,7 @@ void main() {
     await gesture.moveBy(const Offset(0, 20)); // touch slop
     await tester.pump();
     await gesture.moveBy(const Offset(0, 60));
+    await gesture.moveBy(const Offset(0, 60));
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
@@ -520,10 +702,7 @@ void main() {
 
     // A drag on the suggestion content closes the keyboard but the page
     // stays and momentum scrolls the list.
-    await tester.drag(
-      find.byType(SearchPage).first,
-      const Offset(0, -60),
-    );
+    await tester.drag(find.byType(SearchPage).first, const Offset(0, -60));
     await tester.pumpAndSettle();
     expect(find.byType(SearchPage), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
@@ -554,8 +733,9 @@ void main() {
       final gesture = await tester.startGesture(tester.getCenter(scroll));
       await gesture.moveBy(const Offset(0, 20)); // touch slop
       await tester.pump();
-      await gesture.moveBy(const Offset(0, 40));
-      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 50));
+      await gesture.moveBy(const Offset(0, 50));
+      await gesture.moveBy(const Offset(0, 50));
       await tester.pump();
       expect(preview, findsOneWidget);
       final paintedWidth = tester.getSize(preview).width;
@@ -604,6 +784,124 @@ void main() {
     },
   );
 
+  testWidgets(
+    'only one search surface is visible during pull and handoff and the field matches the glass pill',
+    (tester) async {
+      const sourceKey = 'top_pull_search_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final scroll = find.byType(SmoothCustomScrollView).first;
+      final preview = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+      final toolbarButton = find.byKey(
+        const ValueKey('miuix_top_search_button'),
+      );
+      expect(toolbarButton, findsOneWidget);
+
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20)); // touch slop
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 50));
+      await gesture.moveBy(const Offset(0, 50));
+      await tester.pump();
+
+      // The preview replaces the toolbar button instead of painting a second
+      // glass search glyph on top of it.
+      expect(preview, findsOneWidget);
+      expect(toolbarButton, findsNothing);
+      expect(find.byType(MiuixSearchHeroSurface), findsOneWidget);
+      expect(
+        find.descendant(of: preview, matching: find.byIcon(Icons.search)),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<MiuixSearchHeroSurface>(preview).blur,
+        MiuixSearchHeroSurface.blurDefault,
+        reason: 'the pull preview keeps the same glass blur as the field',
+      );
+
+      await gesture.up();
+      await tester.pump();
+      // First handoff frame: the frozen preview is the only search surface.
+      expect(preview, findsOneWidget);
+      expect(toolbarButton, findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(SearchPage), findsOneWidget);
+      // Once the page's field advances from the handed-off progress it owns
+      // the single visible search surface; the toolbar slot stays empty.
+      expect(preview, findsNothing);
+      expect(toolbarButton, findsNothing);
+      expect(find.byType(MiuixSearchHeroSurface), findsOneWidget);
+
+      final pageSurface = find.descendant(
+        of: find.byType(SearchPage),
+        matching: find.byType(MiuixSearchHeroSurface),
+      );
+      expect(
+        find.descendant(of: pageSurface, matching: find.byIcon(Icons.search)),
+        findsOneWidget,
+      );
+
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(find.byType(SearchPage), findsOneWidget);
+
+      final field = tester.widget<TextField>(
+        find
+            .descendant(
+              of: find.byType(SearchPage),
+              matching: find.byType(TextField),
+            )
+            .first,
+      );
+      expect(
+        field.decoration!.filled,
+        isFalse,
+        reason: 'no inherited opaque fill may mask the glass pill',
+      );
+      expect(field.decoration!.fillColor, Colors.transparent);
+
+      final settledSurface = find
+          .descendant(
+            of: find.byType(SearchPage),
+            matching: find.byType(MiuixSearchHeroSurface),
+          )
+          .first;
+      expect(
+        find.descendant(
+          of: settledSurface,
+          matching: find.byIcon(Icons.search),
+        ),
+        findsOneWidget,
+        reason: 'the settled field keeps the shared leading search glyph',
+      );
+      await tester.enterText(
+        find.descendant(of: settledSurface, matching: find.byType(TextField)),
+        'abc',
+      );
+      await tester.pump();
+      expect(
+        find.descendant(of: settledSurface, matching: find.byIcon(Icons.clear)),
+        findsOneWidget,
+        reason: 'the clear button lives inside the glass pill',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('tapping the toolbar search action opens the shared surface', (
     tester,
   ) async {
@@ -621,14 +919,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final searchButton = find.byKey(
-      const ValueKey('miuix_top_search_button'),
-    );
+    final searchButton = find.byKey(const ValueKey('miuix_top_search_button'));
     expect(searchButton, findsOneWidget);
-    expect(
-      tester.widget<MiuixSearchHeroSurface>(searchButton).progress,
-      0.0,
-    );
+    expect(tester.widget<MiuixSearchHeroSurface>(searchButton).progress, 0.0);
     await tester.tap(searchButton);
     await tester.pumpAndSettle();
     expect(find.byType(SearchPage), findsOneWidget);

@@ -19,38 +19,66 @@ class Select extends StatelessWidget {
 
   Future<void> _showGlassOptions(BuildContext context) async {
     if (values.isEmpty) return;
-    final colorScheme = Theme.of(context).colorScheme;
+    final surface = Theme.of(context).colorScheme.surface;
     final selectedIndex = await GlassModalSheet.show<int>(
       context: context,
       useRootNavigator: true,
       detents: const {GlassSheetDetent.fitted},
       isDismissible: true,
       dismissible: true,
+      // Options use the same opaque matte surface as other Liquid Glass cards
+      // and menus. A translucent sheet with nested GlassListTiles rendered
+      // blank on device, so keep this on the solid fast path.
+      surfaceStyle: kLiquidGlassCardSurfaceStyle,
+      expandedColor: surface,
+      expandedDarkColor: surface,
       quality: liquidGlassControlQuality(context),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < values.length; i++)
-                GlassListTile(
-                  title: Text(values[i]),
-                  trailing: values[i] == current
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 20,
-                          color: colorScheme.primary,
-                        )
-                      : null,
-                  onTap: () => Navigator.pop(sheetContext, i),
+      horizontalMargin: 12,
+      padding: EdgeInsets.zero,
+      builder: (sheetContext) {
+        final sheetTheme = Theme.of(sheetContext);
+        final colorScheme = sheetTheme.colorScheme;
+        return SafeArea(
+          top: false,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < values.length; i++)
+                      GlassListTile(
+                        title: Text(values[i]),
+                        // State the label color explicitly: GlassListTile falls
+                        // back to the Cupertino label color, which can match the
+                        // sheet fill and leave options looking blank.
+                        titleStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurface,
+                        ),
+                        trailing: values[i] == current
+                            ? Icon(
+                                Icons.check_rounded,
+                                size: 20,
+                                color: colorScheme.primary,
+                              )
+                            : null,
+                        onTap: () => Navigator.pop(sheetContext, i),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
     if (selectedIndex != null &&
         selectedIndex >= 0 &&

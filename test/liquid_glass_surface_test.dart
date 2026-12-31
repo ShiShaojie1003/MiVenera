@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/foundation/appdata.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_bootstrap.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_quality_policy.dart';
@@ -53,25 +54,53 @@ void main() {
 
       final glass = tester.widget<AdaptiveGlass>(find.byType(AdaptiveGlass));
       expect(glass.quality, GlassQuality.standard);
-      expect(tester.getSize(find.byType(MiuixLiquidGlassSurface)), const Size(42, 42));
+      expect(
+        tester.getSize(find.byType(MiuixLiquidGlassSurface)),
+        const Size(42, 42),
+      );
     });
 
-    testWidgets('reduce transparency (high contrast) degrades to the fallback', (
+    testWidgets(
+      'reduce transparency (high contrast) degrades to the fallback',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const MiuixLiquidGlassSurface(
+              role: LiquidGlassRole.bottomBar,
+              solidFallback: _fallback,
+              child: Text('CHILD'),
+            ),
+            highContrast: true,
+          ),
+        );
+
+        expect(find.text('FALLBACK'), findsOneWidget);
+        expect(find.byType(AdaptiveGlass), findsNothing);
+      },
+    );
+
+    testWidgets('solid fallback preserves its accessibility label', (
       tester,
     ) async {
       await tester.pumpWidget(
         _wrap(
           const MiuixLiquidGlassSurface(
-            role: LiquidGlassRole.bottomBar,
+            role: LiquidGlassRole.searchBar,
+            qualityOverride: LiquidGlassTier.solid,
+            semanticsLabel: 'Search field',
             solidFallback: _fallback,
-            child: Text('CHILD'),
+            child: SizedBox.square(dimension: 42),
           ),
-          highContrast: true,
         ),
       );
 
-      expect(find.text('FALLBACK'), findsOneWidget);
-      expect(find.byType(AdaptiveGlass), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.label == 'Search field',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('solid tier without a fallback paints a flat surface', (
@@ -109,10 +138,7 @@ void main() {
       expect(MiuixSideRailMetrics.labelOffsetFor(1), 0);
       expect(MiuixSideRailMetrics.iconOffsetFor(0), 2);
       expect(MiuixSideRailMetrics.iconOffsetFor(1), 0);
-      expect(
-        MiuixSideRailMetrics.cornerRadiusFor(0),
-        16,
-      );
+      expect(MiuixSideRailMetrics.cornerRadiusFor(0), 16);
       expect(
         MiuixSideRailMetrics.cornerRadiusFor(1),
         MiuixSideRailMetrics.maxCornerRadius,
@@ -128,10 +154,7 @@ void main() {
         _wrap(
           const SizedBox(
             height: 300,
-            child: MiuixLiquidSideRail(
-              progress: 0,
-              child: Text('RAIL'),
-            ),
+            child: MiuixLiquidSideRail(progress: 0, child: Text('RAIL')),
           ),
         ),
       );
@@ -152,10 +175,7 @@ void main() {
         _wrap(
           const SizedBox(
             height: 300,
-            child: MiuixLiquidSideRail(
-              progress: 1,
-              child: Text('RAIL'),
-            ),
+            child: MiuixLiquidSideRail(progress: 1, child: Text('RAIL')),
           ),
         ),
       );
@@ -205,13 +225,22 @@ void main() {
       expect(LiquidGlassBootstrap.settled, isTrue);
     });
 
-    testWidgets('wrap keeps the child mounted', (tester) async {
+    testWidgets('wrap keeps the child mounted in adaptive quality scope', (
+      tester,
+    ) async {
+      final previousStyle = appdata.settings['systemStyle'];
+      appdata.settings['systemStyle'] = 'liquidGlass';
+      addTearDown(() {
+        appdata.settings['systemStyle'] = previousStyle ?? 'miuix';
+      });
       await tester.pumpWidget(
         LiquidGlassBootstrap.wrap(
           const MaterialApp(home: Scaffold(body: Text('WRAPPED'))),
         ),
       );
       expect(find.text('WRAPPED'), findsOneWidget);
+      expect(find.byType(GlassAdaptiveScope), findsOneWidget);
+      expect(find.byType(GlassAccessibilityScope), findsOneWidget);
     });
   });
 }

@@ -20,6 +20,7 @@ class _NetworkSettingsState extends State<NetworkSettings> {
     return _SettingsPageView(
       title: 'Network connection',
       description: 'Proxy and DNS overrides',
+      category: 5,
       section:
           widget.section ??
           _settingsSectionForTitle(5, _SettingsJumpScope.targetOf(context)),

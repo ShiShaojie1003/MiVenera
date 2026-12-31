@@ -171,8 +171,9 @@ class ComicListState extends State<ComicList> {
       comic.id,
       ComicType.fromKey(comic.sourceKey),
     );
-    final canCollect =
-        !ComicCollectionStore.isCollectionSourceKey(comic.sourceKey);
+    final canCollect = !ComicCollectionStore.isCollectionSourceKey(
+      comic.sourceKey,
+    );
     return (
       start: favorited
           ? SwipePane(
@@ -280,7 +281,10 @@ class ComicListState extends State<ComicList> {
     return SliverAppbar(
       leading: Tooltip(
         message: "Cancel".tl,
-        child: IconButton(icon: const Icon(Icons.close), onPressed: _exitSelect),
+        child: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: _exitSelect,
+        ),
       ),
       title: SelectionCountTitle(_selected.length),
       actions: [
@@ -319,8 +323,9 @@ class ComicListState extends State<ComicList> {
                 ? _menuBuilderWithSelect
                 : widget.menuBuilder),
       selections: _selecting ? _selected : null,
-      onTapWithIndex:
-          _selecting ? (comic, heroID, index) => _toggleSelect(comic) : null,
+      onTapWithIndex: _selecting
+          ? (comic, heroID, index) => _toggleSelect(comic)
+          : null,
       swipeActionBuilder:
           (widget.enableSelection && !_selecting && App.isMobile)
           ? _favoriteSwipePanes
@@ -559,9 +564,7 @@ class ComicListState extends State<ComicList> {
   @override
   Widget build(BuildContext context) {
     var type = appdata.settings['comicListDisplayMode'];
-    Widget child = type == 'paging'
-        ? buildPagingMode()
-        : buildContinuousMode();
+    Widget child = type == 'paging' ? buildPagingMode() : buildContinuousMode();
     if (widget.enableSelection) {
       // While selecting, the system back gesture / button cancels selection
       // instead of leaving the page.

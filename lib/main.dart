@@ -50,10 +50,6 @@ void main(List<String> args) {
     runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
-        // Optional liquid glass shader warm-up. Fire-and-forget and time-boxed
-        // so it never delays the first frame; a failure falls back to MiVenera's
-        // built-in glass.
-        unawaited(LiquidGlassBootstrap.start());
         await MiuixGradientBarBackdrop.preload();
         if (App.isWindows) await prepareWindowsStorage();
         // A debug run is stopped from the IDE all the time, which is no crash.
@@ -103,6 +99,11 @@ void main(List<String> args) {
             ),
           );
           return;
+        }
+        // Only the third appearance initializes and warms Liquid Glass. The
+        // existing Miuix and Material startup path stays untouched.
+        if (isLiquidGlassStyle) {
+          unawaited(LiquidGlassBootstrap.start());
         }
         SessionGuard.step('init');
         runApp(const MyApp());

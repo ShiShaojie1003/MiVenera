@@ -194,6 +194,7 @@ class _AppSettingsState extends State<AppSettings> {
         );
     return _SettingsPageView(
       title: widget.deviceOnly ? 'Privacy & device' : 'Appearance & layout',
+      category: widget.deviceOnly ? 10 : 0,
       description: widget.deviceOnly
           ? 'App lock, background activity and device controls'
           : 'Make the app look and feel right for you',

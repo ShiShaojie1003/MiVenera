@@ -141,8 +141,9 @@ class _MiuixLiquidGlassSurfaceState extends State<MiuixLiquidGlassSurface> {
 
     if (tier == LiquidGlassTier.solid) {
       final fallback = widget.solidFallback;
-      if (fallback != null) return fallback(context);
-      return _flatSolid(context, dark);
+      return _withSemantics(
+        fallback != null ? fallback(context) : _flatSolid(context, dark),
+      );
     }
 
     final quality = LiquidGlassQualityPolicy.toGlassQuality(tier)!;
@@ -180,11 +181,14 @@ class _MiuixLiquidGlassSurfaceState extends State<MiuixLiquidGlassSurface> {
         child: surface,
       );
     }
+    return _withSemantics(surface);
+  }
+
+  Widget _withSemantics(Widget surface) {
     final label = widget.semanticsLabel;
-    if (label != null) {
-      surface = Semantics(container: true, label: label, child: surface);
-    }
-    return surface;
+    return label == null
+        ? surface
+        : Semantics(container: true, label: label, child: surface);
   }
 
   Widget _flatSolid(BuildContext context, bool dark) {

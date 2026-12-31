@@ -4,12 +4,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/components/miuix_gradient_bar.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/reading_statistics.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'reading_statistics_date_picker.dart';
@@ -56,6 +58,7 @@ class ReadingStatisticsPage extends StatefulWidget {
 }
 
 class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
+  final MiuixHeaderController _collapse = MiuixHeaderController();
   late ReadingStatisticsSortType sortType;
   _ReadingRange _range = _ReadingRange.recent;
   late DateTime _month;
@@ -120,7 +123,26 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
       );
 
   @override
+  void dispose() {
+    _collapse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (isMiuixStyle) {
+      return Builder(
+        builder: (context) {
+          if (widget.summary != null || widget.loadSummary != null) {
+            return _buildMiuixPage(context, _load(_period));
+          }
+          return ListenableBuilder(
+            listenable: HistoryManager(),
+            builder: (context, _) => _buildMiuixPage(context, _load(_period)),
+          );
+        },
+      );
+    }
     final original = Theme.of(context);
     final dark = original.brightness == Brightness.dark;
     final theme = original.copyWith(
@@ -160,6 +182,412 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildMiuixPage(BuildContext context, ReadingStatisticsSummary data) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      backgroundColor: colors.surfaceContainerLow,
+      body: Builder(
+        builder: (context) {
+          final topInset = MediaQuery.paddingOf(context).top;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: MiuixRollingHeaderScope(
+                    collapse: _collapse,
+                    pageIndex: 0,
+                    child: MiuixRollingHeaderScrollListener(
+                      child: _buildMiuixBody(context, data, topInset),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: AnimatedBuilder(
+                  animation: _collapse.visuals,
+                  builder: (context, child) => MiuixGradientTopBar(
+                    color: dark ? const Color(0xFF141519) : Colors.white,
+                    topInset: topInset,
+                    extent:
+                        MiuixGradientBarDefaults.barHeight +
+                        _collapse.contentTopInset,
+                    overhang: 0,
+                    progress: _collapse.blurProgress,
+                    childHeight:
+                        MiuixGradientBarDefaults.barHeight +
+                        MiuixRollingHeaderDefaults.titleExtent,
+                    child: child!,
+                  ),
+                  child: _buildMiuixHeader(context, data),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMiuixHeader(
+    BuildContext context,
+    ReadingStatisticsSummary data,
+  ) {
+    const barHeight = MiuixGradientBarDefaults.barHeight;
+    const titleExtent = MiuixRollingHeaderDefaults.titleExtent;
+    const titleFontSize = 26.0;
+    const collapsedTitleFontSize = 18.0;
+    final title = 'Reading Statistics'.tl;
+    final colors = Theme.of(context).colorScheme;
+    final safe = MediaQuery.paddingOf(context);
+    final systemScaler = MediaQuery.textScalerOf(context);
+    final titleScaler = TextScaler.linear(
+      math.min(systemScaler.scale(titleFontSize) / titleFontSize, 1.3),
+    );
+    final style = TextStyle(
+      color: colors.onSurface,
+      fontSize: titleFontSize,
+      fontWeight: FontWeight.w700,
+      height: 1.15,
+      letterSpacing: -0.3,
+    );
+    final resolvedStyle = DefaultTextStyle.of(context).style.merge(style);
+    final route = ModalRoute.of(context);
+    final canPop = route != null
+        ? !route.isFirst
+        : Navigator.of(context).canPop();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxTitleWidth = math.max(
+          0.0,
+          width - safe.left - safe.right - 48,
+        );
+        // Measure the full title so the expanded and collapsed headers scale
+        // the complete string instead of ellipsizing it.
+        final painter = TextPainter(
+          text: TextSpan(text: title, style: resolvedStyle),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: titleScaler,
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout();
+        final titleSize = painter.size;
+        final expandedScale = titleSize.width > 0
+            ? math.min(1.0, maxTitleWidth / titleSize.width)
+            : 1.0;
+        final expandedCenter = Offset(
+          24 + safe.left + titleSize.width * expandedScale / 2,
+          barHeight + titleExtent / 2,
+        );
+        final collapsedCenter = Offset(width / 2, barHeight / 2);
+        const collapsedFontScale = collapsedTitleFontSize / titleFontSize;
+        final leftReserve = 60 + safe.left;
+        final rightReserve = 60 + safe.right;
+        final collapsedWidthLimit = math.max(
+          0.0,
+          width - 2 * math.max(leftReserve, rightReserve),
+        );
+        final collapsedScale = titleSize.width <= 0
+            ? collapsedFontScale
+            : math.min(
+                collapsedFontScale,
+                collapsedWidthLimit / titleSize.width,
+              );
+        return AnimatedBuilder(
+          animation: _collapse.visuals,
+          builder: (context, _) {
+            final t = _collapse.collapseProgress;
+            final overscroll = _collapse.overscrollOffset;
+            final center =
+                Offset.lerp(expandedCenter, collapsedCenter, t)! +
+                Offset(0, overscroll);
+            final scale = expandedScale + (collapsedScale - expandedScale) * t;
+            return Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: barHeight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      10 + safe.left,
+                      6,
+                      14 + safe.right,
+                      6,
+                    ),
+                    child: Row(
+                      children: [
+                        if (canPop)
+                          _StatisticsRoundButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: 'Back'.tl,
+                            onTap: () => Navigator.of(context).maybePop(),
+                          ),
+                        const Spacer(),
+                        _StatisticsRoundButton(
+                          buttonKey: const Key('reading-statistics-more'),
+                          icon: Icons.more_horiz,
+                          tooltip: 'More'.tl,
+                          onTap: () =>
+                              _showMore(context, data.total > Duration.zero),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: IgnorePointer(
+                    child: Transform.translate(
+                      offset: center,
+                      child: FractionalTranslation(
+                        translation: const Offset(-0.5, -0.5),
+                        child: RepaintBoundary(
+                          child: Transform.scale(
+                            scale: scale,
+                            alignment: Alignment.center,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: resolvedStyle,
+                              textScaler: titleScaler,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMiuixBody(
+    BuildContext context,
+    ReadingStatisticsSummary data,
+    double topInset,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = colors.surface;
+    final borderColor = dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.06);
+    final comics = _comics(data);
+    final overline = switch (_range) {
+      _ReadingRange.month => 'Reading This Month',
+      _ReadingRange.allTime => 'All-Time Reading',
+      _ReadingRange.recent =>
+        _customRange == null
+            ? 'Reading in the Last 7 Days'
+            : 'Reading in Selected Period',
+    };
+    final contentTop =
+        topInset +
+        MiuixGradientBarDefaults.barHeight +
+        MiuixRollingHeaderDefaults.titleExtent +
+        4;
+    return CustomScrollView(
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _StatisticsTopInsetSliver(contentTop),
+        ),
+        SliverToBoxAdapter(
+          child: _PageSection(
+            top: 0,
+            child: Column(
+              children: [
+                _buildTabs(context, miuix: true),
+                const SizedBox(height: 12),
+                _buildDateNavigation(context, miuix: true),
+                const SizedBox(height: 12),
+                _StatisticsCard(
+                  data: data,
+                  overline: overline.tl,
+                  month: _range == _ReadingRange.month ? _month : null,
+                  allTime: _range == _ReadingRange.allTime,
+                  selectedDay: _selectedDay,
+                  today: _today,
+                  onSelect: (start, end) =>
+                      _showPeriodDetails(context, start, end),
+                  onSelectMonth: (month) => setState(() {
+                    _month = DateTime(month.year, month.month);
+                    _range = _ReadingRange.month;
+                  }),
+                  miuix: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _PageSection(
+            top: 14,
+            bottom: 8,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: (switch (_range) {
+                            _ReadingRange.month => 'Comics This Month',
+                            _ReadingRange.allTime => 'All Comics Read',
+                            _ReadingRange.recent => 'Comics Read',
+                          }).tl,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextSpan(
+                          text:
+                              '  ${'@n titles'.tlParams({'n': comics.length})}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (comics.isNotEmpty)
+                  TextButton(
+                    key: const Key('sort-reading-statistics'),
+                    onPressed: () => _applySort(
+                      sortType == ReadingStatisticsSortType.durationDesc
+                          ? ReadingStatisticsSortType.nameAsc
+                          : ReadingStatisticsSortType.durationDesc,
+                    ),
+                    onLongPress: () => _showSortDialog(context),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onSurfaceVariant,
+                      padding: const EdgeInsets.only(left: 8),
+                      minimumSize: const Size(40, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _sortLabel(sortType).tl,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.sort, size: 14),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (comics.isEmpty)
+          SliverToBoxAdapter(
+            child: _PageSection(
+              top: 0,
+              child: Container(
+                key: const Key('reading-statistics-empty'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 28,
+                ),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+                child: Text(
+                  (data.total == Duration.zero
+                          ? 'No reading statistics yet'
+                          : 'No comics read in the selected period')
+                      .tl,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: comics.length,
+            itemBuilder: (_, index) => _PageSection(
+              top: index == 0 ? 0 : 8,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: _RecentComicTile(
+                  comic: comics[index],
+                  total: data.periodTotal,
+                  divider: false,
+                  color: cardColor,
+                  onDelete: (comic) =>
+                      _removeReadingStatisticsForComic(context, comic),
+                  onOpen: (comic) => _showComicActions(context, comic),
+                ),
+              ),
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: _PageSection(
+            top: 14,
+            child: Text(
+              (_range == _ReadingRange.allTime
+                      ? 'Counted from the first reading record'
+                      : 'Daily average includes every date in the selected period')
+                  .tl,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
+            ),
+          ),
+        ),
+        if (comics.length != data.recentComics.length)
+          SliverToBoxAdapter(
+            child: _PageSection(
+              top: 6,
+              child: Text(
+                'Blocked comics are hidden from this list'.tl,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
+              ),
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 28),
+        ),
+      ],
     );
   }
 
@@ -377,62 +805,101 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
     );
   }
 
-  Widget _buildTabs(BuildContext context) => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: context.colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        for (final range in _ReadingRange.values)
-          Expanded(
-            child: Semantics(
-              selected: range == _range,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                child: TextButton(
-                  onPressed: () => _selectRange(range),
-                  style: TextButton.styleFrom(
-                    backgroundColor: range == _range
-                        ? context.colorScheme.surface
-                        : Colors.transparent,
-                    foregroundColor: range == _range
-                        ? context.colorScheme.onSurface
-                        : context.colorScheme.onSurfaceVariant,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
+  Widget _buildTabs(BuildContext context, {bool miuix = false}) {
+    final colors = context.colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.06);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: miuix ? colors.surface : colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(miuix ? 24 : 12),
+      ),
+      foregroundDecoration: miuix
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: borderColor, width: 0.8),
+            )
+          : null,
+      child: Row(
+        children: [
+          for (final range in _ReadingRange.values)
+            Expanded(
+              child: Semantics(
+                selected: range == _range,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: miuix ? 2 : 1.5),
+                  child: TextButton(
+                    onPressed: () => _selectRange(range),
+                    style: TextButton.styleFrom(
+                      backgroundColor: range == _range
+                          ? (miuix ? colors.primary : colors.surface)
+                          : Colors.transparent,
+                      foregroundColor: range == _range
+                          ? (miuix ? colors.onPrimary : colors.onSurface)
+                          : colors.onSurfaceVariant,
+                      shape: miuix
+                          ? const StadiumBorder()
+                          : RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: miuix ? 6 : 4,
+                        vertical: miuix ? 7 : 8,
+                      ),
+                      minimumSize: Size(0, miuix ? 34 : 33),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                    minimumSize: const Size(0, 33),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    (switch (range) {
-                      _ReadingRange.recent =>
-                        _customRange == null ? 'Last 7 Days' : 'Custom',
-                      _ReadingRange.month => 'By Month',
-                      _ReadingRange.allTime => 'All Time',
-                    }).tl,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.2,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    textAlign: TextAlign.center,
+                    child: miuix
+                        ? FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              (switch (range) {
+                                _ReadingRange.recent =>
+                                  _customRange == null
+                                      ? 'Last 7 Days'
+                                      : 'Custom',
+                                _ReadingRange.month => 'By Month',
+                                _ReadingRange.allTime => 'All Time',
+                              }).tl,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        : Text(
+                            (switch (range) {
+                              _ReadingRange.recent =>
+                                _customRange == null ? 'Last 7 Days' : 'Custom',
+                              _ReadingRange.month => 'By Month',
+                              _ReadingRange.allTime => 'All Time',
+                            }).tl,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
-  Widget _buildDateNavigation(BuildContext context) {
+  Widget _buildDateNavigation(BuildContext context, {bool miuix = false}) {
+    final colors = context.colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final period = _period;
     final monthly = _range == _ReadingRange.month;
     final days = period == null ? 0 : _dayCount(period.start, period.end);
@@ -451,17 +918,25 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
         : monthly
         ? MaterialLocalizations.of(context).formatMonthYear(_month)
         : _shortRangeLabel(context, period.start, period.end);
-    return Row(
+    final row = Row(
       children: [
         IconButton(
           key: const Key('reading-previous-period'),
           tooltip: (monthly ? 'Previous Month' : 'Previous Period').tl,
-          constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
+          constraints: BoxConstraints(
+            minWidth: miuix ? 34 : 32,
+            minHeight: miuix ? 34 : 30,
+          ),
           style: IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: miuix ? colors.onSurface : null,
+            disabledForegroundColor: miuix
+                ? colors.onSurfaceVariant.withValues(alpha: 0.35)
+                : null,
+            shape: miuix ? const CircleBorder() : null,
           ),
           padding: const EdgeInsets.all(6),
-          iconSize: 18,
+          iconSize: miuix ? 20 : 18,
           onPressed: canBack ? () => _movePeriod(-1) : null,
           icon: const Icon(Icons.chevron_left),
         ),
@@ -480,11 +955,12 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
                 ? () => _pickMonth(context)
                 : () => _pickRange(context),
             style: TextButton.styleFrom(
-              disabledForegroundColor: context.colorScheme.onSurface,
-              foregroundColor: context.colorScheme.onSurface,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              minimumSize: const Size(0, 30),
+              disabledForegroundColor: colors.onSurface,
+              foregroundColor: colors.onSurface,
+              padding: EdgeInsets.symmetric(horizontal: miuix ? 6 : 4),
+              minimumSize: Size(0, miuix ? 34 : 30),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: miuix ? const StadiumBorder() : null,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -513,10 +989,7 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
                       ),
                       child: Text(
                         '${period.start.year}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: context.colorScheme.primary,
-                        ),
+                        style: TextStyle(fontSize: 10, color: colors.primary),
                       ),
                     ),
                   ],
@@ -532,16 +1005,40 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
         IconButton(
           key: const Key('reading-next-period'),
           tooltip: (monthly ? 'Next Month' : 'Next Period').tl,
-          constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
+          constraints: BoxConstraints(
+            minWidth: miuix ? 34 : 32,
+            minHeight: miuix ? 34 : 30,
+          ),
           style: IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: miuix ? colors.onSurface : null,
+            disabledForegroundColor: miuix
+                ? colors.onSurfaceVariant.withValues(alpha: 0.35)
+                : null,
+            shape: miuix ? const CircleBorder() : null,
           ),
           padding: const EdgeInsets.all(6),
-          iconSize: 18,
+          iconSize: miuix ? 20 : 18,
           onPressed: canForward ? () => _movePeriod(1) : null,
           icon: const Icon(Icons.chevron_right),
         ),
       ],
+    );
+    if (!miuix) return row;
+    final borderColor = dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.06);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor, width: 0.8),
+      ),
+      child: row,
     );
   }
 
@@ -1014,6 +1511,7 @@ class _StatisticsCard extends StatelessWidget {
     required this.onSelect,
     required this.onSelectMonth,
     this.selectedDay,
+    this.miuix = false,
   });
   final ReadingStatisticsSummary data;
   final String overline;
@@ -1023,6 +1521,7 @@ class _StatisticsCard extends StatelessWidget {
   final DateTime? selectedDay;
   final void Function(DateTime start, DateTime end) onSelect;
   final ValueChanged<DateTime> onSelectMonth;
+  final bool miuix;
 
   @override
   Widget build(BuildContext context) {
@@ -1054,14 +1553,28 @@ class _StatisticsCard extends StatelessWidget {
       color: muted,
     );
     final duration = data.periodTotal;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const Key('reading-statistics-summary'),
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 21, 18, 16),
+      padding: miuix
+          ? const EdgeInsets.fromLTRB(18, 16, 18, 12)
+          : const EdgeInsets.fromLTRB(18, 21, 18, 16),
       decoration: BoxDecoration(
         color: context.colorScheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(miuix ? 24 : 22),
       ),
+      foregroundDecoration: miuix
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.07)
+                    : Colors.black.withValues(alpha: 0.06),
+                width: 0.8,
+              ),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1094,7 +1607,7 @@ class _StatisticsCard extends StatelessWidget {
               semanticsLabel: formatReadingDuration(duration),
             ),
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: miuix ? 14 : 18),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1130,9 +1643,9 @@ class _StatisticsCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 17),
+          SizedBox(height: miuix ? 12 : 17),
           Divider(height: 1, color: context.colorScheme.outlineVariant),
-          const SizedBox(height: 17),
+          SizedBox(height: miuix ? 12 : 17),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1155,7 +1668,7 @@ class _StatisticsCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: miuix ? 10 : 12),
           if (month != null)
             _ReadingCalendar(
               month: month!,
@@ -1172,9 +1685,9 @@ class _StatisticsCard extends StatelessWidget {
               onSelect: onSelect,
               onSelectMonth: onSelectMonth,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: miuix ? 8 : 12),
             Divider(height: 1, color: context.colorScheme.outlineVariant),
-            const SizedBox(height: 12),
+            SizedBox(height: miuix ? 8 : 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1685,6 +2198,7 @@ class _RecentComicTile extends StatelessWidget {
     this.divider = false,
     this.detail = false,
     this.horizontal = 14,
+    this.color,
   });
   final ComicReadingStatistics comic;
   final Duration total;
@@ -1693,6 +2207,7 @@ class _RecentComicTile extends StatelessWidget {
   final bool divider;
   final bool detail;
   final double horizontal;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -1706,7 +2221,7 @@ class _RecentComicTile extends StatelessWidget {
             1.0,
           );
     final tile = Material(
-      color: context.colorScheme.surface,
+      color: color ?? context.colorScheme.surface,
       child: InkWell(
         key: ValueKey('reading-comic-${comic.type.value}-${comic.id}'),
         onTap: () => onOpen(comic),
@@ -1840,6 +2355,106 @@ class _RecentComicTile extends StatelessWidget {
         ],
       ),
       child: tile,
+    );
+  }
+}
+
+class _StatisticsTopInsetSliver extends SliverPersistentHeaderDelegate {
+  const _StatisticsTopInsetSliver(this.extent);
+
+  final double extent;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => const SizedBox.expand();
+
+  @override
+  bool shouldRebuild(covariant _StatisticsTopInsetSliver oldDelegate) =>
+      oldDelegate.extent != extent;
+}
+
+class _StatisticsRoundButton extends StatelessWidget {
+  const _StatisticsRoundButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.buttonKey,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    if (isLiquidGlassStyle) {
+      return Tooltip(
+        message: tooltip,
+        child: GlassIconButton(
+          key: buttonKey,
+          icon: Icon(icon, size: 21, color: colors.onSurface),
+          onPressed: onTap,
+          size: 44,
+          iconSize: 21,
+          quality: liquidGlassControlQuality(context),
+        ),
+      );
+    }
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: buttonKey,
+            borderRadius: BorderRadius.circular(22),
+            onTap: onTap,
+            child: Ink(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.white.withValues(alpha: 0.82),
+                border: Border.all(
+                  color: dark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.white.withValues(alpha: 0.95),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: dark
+                        ? Colors.black.withValues(alpha: 0.25)
+                        : colors.primary.withValues(alpha: 0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(icon, size: 21, color: colors.onSurface),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

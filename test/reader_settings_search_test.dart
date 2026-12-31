@@ -237,6 +237,16 @@ void main() {
     tester,
   ) async {
     await open(tester);
+    final appSearch = find.byType(AppSearchField);
+    expect(appSearch, findsOneWidget);
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.decoration!.filled, isFalse);
+    expect(field.decoration!.fillColor, Colors.transparent);
+    expect(field.decoration!.prefixIcon, isNull);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.byType(TextField).hitTestable(), findsOneWidget);

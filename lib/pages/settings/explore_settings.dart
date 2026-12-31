@@ -20,6 +20,7 @@ class _ExploreSettingsState extends State<ExploreSettings> {
     return _SettingsPageView(
       title: 'Browsing & filters',
       description: 'Adjust comic cards and choose the content you see',
+      category: 4,
       section:
           widget.section ??
           _settingsSectionForTitle(4, _SettingsJumpScope.targetOf(context)),

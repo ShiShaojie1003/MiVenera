@@ -111,10 +111,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
 
   @override
   Widget build(BuildContext context) {
-    return PopUpWidgetScaffold(
-      title: library.name,
-      body: buildBody(),
-    );
+    return PopUpWidgetScaffold(title: library.name, body: buildBody());
   }
 
   Widget buildBody() {
@@ -134,9 +131,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              loadFailed
-                  ? Icons.cloud_off_outlined
-                  : Icons.inbox_outlined,
+              loadFailed ? Icons.cloud_off_outlined : Icons.inbox_outlined,
               size: 48,
               color: context.colorScheme.outline,
             ),
@@ -146,10 +141,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
               style: ts.s14.copyWith(color: context.colorScheme.outline),
             ),
             const SizedBox(height: 16),
-            FilledButton.tonal(
-              onPressed: load,
-              child: Text("Refresh".tl),
-            ),
+            FilledButton.tonal(onPressed: load, child: Text("Refresh".tl)),
           ],
         ),
       );
@@ -418,7 +410,8 @@ class _SourceLibrariesPageState extends State<SourceLibrariesPage> {
     final urlController = TextEditingController(text: url);
     showDialog(
       context: App.rootContext,
-      builder: (context) {        return ContentDialog(
+      builder: (context) {
+        return ContentDialog(
           title: "Edit library".tl,
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -502,9 +495,7 @@ class _SourceLibrariesPageState extends State<SourceLibrariesPage> {
     } else if (count == 0) {
       context.showMessage(message: "No updates".tl);
     } else {
-      context.showMessage(
-        message: "@c updates".tlParams({"c": count}),
-      );
+      context.showMessage(message: "@c updates".tlParams({"c": count}));
     }
   }
 
@@ -626,7 +617,9 @@ class _SourceLibrariesPageState extends State<SourceLibrariesPage> {
                     const SizedBox(height: 2),
                     Text(
                       host,
-                      style: ts.s12.copyWith(color: context.colorScheme.outline),
+                      style: ts.s12.copyWith(
+                        color: context.colorScheme.outline,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

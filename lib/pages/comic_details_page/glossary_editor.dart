@@ -202,9 +202,9 @@ class _GlossaryEditorPageState extends State<GlossaryEditorPage> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
-                TextField(
+                AppSearchField(
                   controller: _importSearchController,
-                  decoration: InputDecoration(labelText: 'Search'.tl),
+                  hintText: 'Search'.tl,
                   onChanged: (value) =>
                       update(() => query = value.toLowerCase()),
                 ),
@@ -752,12 +752,9 @@ class _GlossaryEditorPageState extends State<GlossaryEditorPage> {
                             .tl,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      TextField(
+                      AppSearchField(
                         controller: _searchController,
-                        decoration: InputDecoration(
-                          labelText: 'Search'.tl,
-                          prefixIcon: const Icon(Icons.search),
-                        ),
+                        hintText: 'Search'.tl,
                         onChanged: (value) => setState(
                           () => _search = value.trim().toLowerCase(),
                         ),

@@ -1172,7 +1172,8 @@ class _SearchPageExitDrag {
       _navigator.didStopUserGesture();
       return;
     }
-    final commit = dy >= _SearchPageExitDrag.exitDistance * 0.55 || velocity >= 900.0;
+    final commit =
+        dy >= _SearchPageExitDrag.exitDistance * 0.55 || velocity >= 900.0;
     if (commit) {
       route.handleCommitBackGesture();
     } else {

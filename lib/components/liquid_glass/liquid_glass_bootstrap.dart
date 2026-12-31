@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 
 /// Single entry point for the optional `liquid_glass_widgets` integration.
 ///
@@ -115,11 +116,22 @@ abstract final class LiquidGlassBootstrap {
     Brightness? Function(BuildContext)? brightnessResolver,
   }) {
     try {
+      if (!isLiquidGlassStyle) return child;
       return Builder(
         builder: (context) => LiquidGlassWidgets.wrap(
-          child: child,
+          child: GlassAccessibilityScope(child: child),
           theme: buildLiquidGlassThemeData(),
           respectSystemAccessibility: true,
+          // Upstream adaptive quality is experimental, so keep its full
+          // premium→minimal range and make the budget match the active display
+          // refresh rate. The explicit per-surface policy still controls
+          // content roles; this scope supplies a runtime raster-pressure cap.
+          adaptiveQuality: true,
+          adaptiveConfig: GlassAdaptiveScopeConfig(
+            adaptToDisplayRefreshRate: true,
+            frostStep: true,
+            debugLogDiagnostics: kDebugMode,
+          ),
           brightnessResolver: brightnessResolver,
         ),
       );

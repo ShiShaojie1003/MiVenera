@@ -41,14 +41,8 @@ void main() {
     });
 
     test('chrome roles drop to standard while scrolling or animating', () {
-      final scrolling = _env(
-        platform: TargetPlatform.iOS,
-        scrolling: true,
-      );
-      final animating = _env(
-        platform: TargetPlatform.iOS,
-        animating: true,
-      );
+      final scrolling = _env(platform: TargetPlatform.iOS, scrolling: true);
+      final animating = _env(platform: TargetPlatform.iOS, animating: true);
       for (final role in LiquidGlassQualityPolicy.chromeRoles) {
         expect(
           LiquidGlassQualityPolicy.resolve(role: role, env: scrolling),
@@ -61,11 +55,20 @@ void main() {
       }
     });
 
+    test('high-refresh Skia platforms never select Impeller premium', () {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+        expect(
+          LiquidGlassQualityPolicy.resolve(
+            role: LiquidGlassRole.bottomBar,
+            env: _env(platform: platform, impeller: false, refreshRate: 144),
+          ),
+          LiquidGlassTier.standard,
+        );
+      }
+    });
+
     test('60Hz non-Apple chrome stays standard instead of premium', () {
-      final env = _env(
-        platform: TargetPlatform.android,
-        refreshRate: 60,
-      );
+      final env = _env(platform: TargetPlatform.android, refreshRate: 60);
       for (final role in LiquidGlassQualityPolicy.chromeRoles) {
         expect(
           LiquidGlassQualityPolicy.resolve(role: role, env: env),
@@ -74,32 +77,32 @@ void main() {
       }
     });
 
-    test('content roles never request premium and go solid while scrolling', () {
-      final idle = _env(platform: TargetPlatform.iOS);
-      final scrolling = _env(platform: TargetPlatform.iOS, scrolling: true);
-      for (final role in LiquidGlassQualityPolicy.contentRoles) {
-        expect(
-          LiquidGlassQualityPolicy.resolve(role: role, env: idle),
-          LiquidGlassTier.minimal,
-          reason: '$role must never use a shader tier',
-        );
-        expect(
-          LiquidGlassQualityPolicy.resolve(role: role, env: scrolling),
-          LiquidGlassTier.solid,
-          reason: '$role must be solid while scrolling',
-        );
-      }
-    });
+    test(
+      'content roles never request premium and go solid while scrolling',
+      () {
+        final idle = _env(platform: TargetPlatform.iOS);
+        final scrolling = _env(platform: TargetPlatform.iOS, scrolling: true);
+        for (final role in LiquidGlassQualityPolicy.contentRoles) {
+          expect(
+            LiquidGlassQualityPolicy.resolve(role: role, env: idle),
+            LiquidGlassTier.minimal,
+            reason: '$role must never use a shader tier',
+          );
+          expect(
+            LiquidGlassQualityPolicy.resolve(role: role, env: scrolling),
+            LiquidGlassTier.solid,
+            reason: '$role must be solid while scrolling',
+          );
+        }
+      },
+    );
 
     test('reduce transparency and high contrast force solid everywhere', () {
       final reduce = _env(
         platform: TargetPlatform.iOS,
         reduceTransparency: true,
       );
-      final contrast = _env(
-        platform: TargetPlatform.iOS,
-        highContrast: true,
-      );
+      final contrast = _env(platform: TargetPlatform.iOS, highContrast: true);
       for (final role in LiquidGlassRole.values) {
         expect(
           LiquidGlassQualityPolicy.resolve(role: role, env: reduce),
@@ -112,26 +115,26 @@ void main() {
       }
     });
 
-    test('without shader support chrome falls back to minimal blur, content to solid', () {
-      final env = _env(
-        platform: TargetPlatform.iOS,
-        shaderSupported: false,
-      );
-      expect(
-        LiquidGlassQualityPolicy.resolve(
-          role: LiquidGlassRole.bottomBar,
-          env: env,
-        ),
-        LiquidGlassTier.minimal,
-      );
-      expect(
-        LiquidGlassQualityPolicy.resolve(
-          role: LiquidGlassRole.listItem,
-          env: env,
-        ),
-        LiquidGlassTier.solid,
-      );
-    });
+    test(
+      'without shader support chrome falls back to minimal blur, content to solid',
+      () {
+        final env = _env(platform: TargetPlatform.iOS, shaderSupported: false);
+        expect(
+          LiquidGlassQualityPolicy.resolve(
+            role: LiquidGlassRole.bottomBar,
+            env: env,
+          ),
+          LiquidGlassTier.minimal,
+        );
+        expect(
+          LiquidGlassQualityPolicy.resolve(
+            role: LiquidGlassRole.listItem,
+            env: env,
+          ),
+          LiquidGlassTier.solid,
+        );
+      },
+    );
 
     test('toGlassQuality maps every tier and returns null for solid', () {
       expect(
@@ -153,7 +156,10 @@ void main() {
     });
 
     test('usesShader is true only for the shader-backed tiers', () {
-      expect(LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.premium), isTrue);
+      expect(
+        LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.premium),
+        isTrue,
+      );
       expect(
         LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.standard),
         isTrue,
@@ -162,7 +168,10 @@ void main() {
         LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.minimal),
         isFalse,
       );
-      expect(LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.solid), isFalse);
+      expect(
+        LiquidGlassQualityPolicy.usesShader(LiquidGlassTier.solid),
+        isFalse,
+      );
     });
 
     test('packageBlur clamps the mapped sigma into the package range', () {

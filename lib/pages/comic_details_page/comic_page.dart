@@ -41,6 +41,7 @@ import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/network/download.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_reader_cover_transition.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -165,6 +166,55 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   bool isDownloaded = false;
 
   bool showFAB = false;
+
+  final GlobalKey _readerCoverKey = GlobalKey();
+  bool _readerCoverHiddenForFlight = false;
+
+  @override
+  Rect? get readerCoverRect {
+    final renderObject = _readerCoverKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
+  @override
+  Rect? rectForReadingSource(BuildContext context) {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
+  @override
+  bool get readerCoverAvailable {
+    if (ComicCoverStore.fileFor(
+          ComicCoverStore.reference(comic.sourceKey, comic.id),
+        ) !=
+        null) {
+      return true;
+    }
+    if (ComicCollectionStore.isCollectionSourceKey(comic.sourceKey)) {
+      final current = ComicCollectionStore.find(comic.id)?.displayCover;
+      if (current != null && current.isNotEmpty) return true;
+    }
+    if (_localComic != null && _localComic!.comicType == ComicType.local) {
+      return true;
+    }
+    return _coverUrl.isNotEmpty;
+  }
+
+  @override
+  ImageProvider get readerCoverImage => comicDetailCoverProvider(
+    sourceKey: comic.sourceKey,
+    id: comic.id,
+    cover: _coverUrl,
+    localComic: _localComic,
+  );
+
+  @override
+  void setReaderCoverTransitionHidden(bool hidden) {
+    if (!mounted || _readerCoverHiddenForFlight == hidden) return;
+    setState(() => _readerCoverHiddenForFlight = hidden);
+  }
 
   String? detailsLoadError;
 
@@ -470,27 +520,27 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     return Scaffold(
       floatingActionButton: showFAB
           ? isLiquidGlassStyle
-              ? GlassButton(
-                  icon: const Icon(Icons.arrow_upward),
-                  onTap: () {
-                    scrollController.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.ease,
-                    );
-                  },
-                  quality: liquidGlassControlQuality(context),
-                )
-              : FloatingActionButton(
-                  onPressed: () {
-                    scrollController.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.ease,
-                    );
-                  },
-                  child: const Icon(Icons.arrow_upward),
-                )
+                ? GlassButton(
+                    icon: const Icon(Icons.arrow_upward),
+                    onTap: () {
+                      scrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.ease,
+                      );
+                    },
+                    quality: liquidGlassControlQuality(context),
+                  )
+                : FloatingActionButton(
+                    onPressed: () {
+                      scrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.ease,
+                      );
+                    },
+                    child: const Icon(Icons.arrow_upward),
+                  )
           : null,
       body: RefreshIndicator(
         onRefresh: _refreshComicDetails,
@@ -1115,13 +1165,22 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       onLongPress: () => _saveCover(context),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: SizedBox(width: width, height: width / 0.72, child: cover),
+        child: Opacity(
+          opacity: _readerCoverHiddenForFlight ? 0 : 1,
+          child: SizedBox(
+            key: _readerCoverKey,
+            width: width,
+            height: width / 0.72,
+            child: cover,
+          ),
+        ),
       ),
     );
     if (widget.heroID != null) {
       content = MiuixSharedHero(
         tag: MiuixSharedTags.comicCover(widget.heroID!),
         borderRadius: 14,
+        keepSourceSurface: true,
         child: content,
       );
     }
@@ -1207,34 +1266,42 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       // 单按钮：宽屏下独占整个封面高度（100%），窄屏保持固定高度。
       return SizedBox(
         height: isWide && maxHeight != null ? maxHeight : 52,
-        child: FilledButton.icon(
-          onPressed: isOpeningReader ? null : read,
-          style: filledStyle,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text("Read".tl),
+        child: Builder(
+          builder: (buttonContext) => FilledButton.icon(
+            onPressed: isOpeningReader ? null : () => readFrom(buttonContext),
+            style: filledStyle,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Text("Read".tl),
+          ),
         ),
       );
     }
     // With reading history: "Start" (from the beginning) sits on top and
     // "Continue" (resume progress) below it. Continue keeps the filled/primary
     // emphasis despite being the lower button.
-    final startButton = OutlinedButton.icon(
-      onPressed: isOpeningReader ? null : read,
-      style: outlinedStyle,
-      icon: const Icon(Icons.restart_alt_rounded),
-      label: Text("Start".tl),
+    final startButton = Builder(
+      builder: (buttonContext) => OutlinedButton.icon(
+        onPressed: isOpeningReader ? null : () => readFrom(buttonContext),
+        style: outlinedStyle,
+        icon: const Icon(Icons.restart_alt_rounded),
+        label: Text("Start".tl),
+      ),
     );
-    final continueButton = FilledButton.icon(
-      onPressed: isOpeningReader ? null : continueRead,
-      style: filledStyle,
-      icon: isOpeningReader
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.menu_book_rounded),
-      label: Text("Continue".tl),
+    final continueButton = Builder(
+      builder: (buttonContext) => FilledButton.icon(
+        onPressed: isOpeningReader
+            ? null
+            : () => continueRead(sourceContext: buttonContext),
+        style: filledStyle,
+        icon: isOpeningReader
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.menu_book_rounded),
+        label: Text("Continue".tl),
+      ),
     );
     // 宽屏且多按钮竖排：把封面高度均分给两个按钮，填满整列。
     if (isWide && maxHeight != null) {

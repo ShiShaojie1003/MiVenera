@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/settings/settings_page.dart';
@@ -156,6 +157,25 @@ void main() {
       ),
     );
     await settle(tester);
+
+    final appSearch = find.byType(AppSearchField);
+    expect(appSearch, findsOneWidget);
+    expect(
+      find.descendant(
+        of: appSearch,
+        matching: find.byType(MiuixSearchHeroSurface),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.decoration!.filled, isFalse);
+    expect(field.decoration!.fillColor, Colors.transparent);
+    expect(field.decoration!.prefixIcon, isNull);
+    expect(field.decoration!.suffixIcon, isNull);
 
     await tester.enterText(find.byType(TextField), 'Night mode');
     await settle(tester);

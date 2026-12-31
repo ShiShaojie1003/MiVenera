@@ -55,11 +55,9 @@ void saveLocalFavoritesFilters({
 }) {
   appdata.implicitData["local_favorites_read_filter"] = readFilter;
   appdata.implicitData["local_favorites_download_filter"] = downloadFilter;
-  appdata.implicitData["local_favorites_source_filter"] = sourceFilter
-      .toList();
+  appdata.implicitData["local_favorites_source_filter"] = sourceFilter.toList();
   appdata.implicitData["local_favorites_tag_filter"] = tagFilter.toList();
-  appdata.implicitData["local_favorites_author_filter"] = authorFilter
-      .toList();
+  appdata.implicitData["local_favorites_author_filter"] = authorFilter.toList();
   appdata.implicitData["local_favorites_tag_match_all"] = tagMatchAll;
   appdata.implicitData["local_favorites_author_match_all"] = authorMatchAll;
   appdata.writeImplicitData();
@@ -136,7 +134,6 @@ class _LocalFavoritesFilterDialogState
     );
   }
 
-
   Widget _buildChipSection({
     required List<MapEntry<String, int>> values,
     required Set<String> selected,
@@ -153,9 +150,8 @@ class _LocalFavoritesFilterDialogState
         ? values
         : values
               .where(
-                (e) => e.key.toLowerCase().contains(
-                  search.trim().toLowerCase(),
-                ),
+                (e) =>
+                    e.key.toLowerCase().contains(search.trim().toLowerCase()),
               )
               .toList();
     return Padding(
@@ -170,17 +166,9 @@ class _LocalFavoritesFilterDialogState
               children: [
                 Expanded(
                   child: values.length > 8
-                      ? TextField(
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: searchHint,
-                            prefixIcon: const Icon(Icons.search, size: 18),
-                            border: const OutlineInputBorder(),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 8,
-                            ),
-                          ),
+                      ? AppSearchField(
+                          hintText: searchHint,
+                          height: AppSearchField.toolbarHeight,
                           onChanged: onSearchChanged,
                         )
                       : const SizedBox.shrink(),
@@ -324,17 +312,14 @@ class _LocalFavoritesFilterDialogState
               _buildSection(
                 title: "Filter authors".tl,
                 expanded: authorExpanded,
-                badge: authorFilter.isEmpty
-                    ? null
-                    : "${authorFilter.length}",
+                badge: authorFilter.isEmpty ? null : "${authorFilter.length}",
                 onToggle: () =>
                     setState(() => authorExpanded = !authorExpanded),
                 childBuilder: () => _buildChipSection(
                   values: widget.authorFilterValues,
                   selected: authorFilter,
                   search: authorSearch,
-                  onSearchChanged: (v) =>
-                      setState(() => authorSearch = v),
+                  onSearchChanged: (v) => setState(() => authorSearch = v),
                   onSelectChanged: (a, sel) => setState(() {
                     if (sel) {
                       authorFilter.add(a);
@@ -346,8 +331,7 @@ class _LocalFavoritesFilterDialogState
                   emptyMatchText: "No matched authors".tl,
                   searchHint: "Search authors".tl,
                   matchAll: authorMatchAll,
-                  onMatchModeChanged: (v) =>
-                      setState(() => authorMatchAll = v),
+                  onMatchModeChanged: (v) => setState(() => authorMatchAll = v),
                 ),
               ),
               const Divider(height: 1),
@@ -360,8 +344,7 @@ class _LocalFavoritesFilterDialogState
                   values: widget.tagFilterValues,
                   selected: tagFilter,
                   search: tagSearch,
-                  onSearchChanged: (v) =>
-                      setState(() => tagSearch = v),
+                  onSearchChanged: (v) => setState(() => tagSearch = v),
                   onSelectChanged: (t, sel) => setState(() {
                     if (sel) {
                       tagFilter.add(t);
@@ -373,8 +356,7 @@ class _LocalFavoritesFilterDialogState
                   emptyMatchText: "No matched tags".tl,
                   searchHint: "Search tags".tl,
                   matchAll: tagMatchAll,
-                  onMatchModeChanged: (v) =>
-                      setState(() => tagMatchAll = v),
+                  onMatchModeChanged: (v) => setState(() => tagMatchAll = v),
                 ),
               ),
             ],

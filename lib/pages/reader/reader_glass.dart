@@ -491,27 +491,34 @@ class ReaderGlassTopFade extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReaderGlassPalette.of(context);
+    final reduceTransparency =
+        GlassAccessibilityData.of(context).reduceTransparency ||
+        MediaQuery.highContrastOf(context);
+    // Liquid Glass and reduced-transparency modes never mount a raw backdrop
+    // blur here; the scrim gradient alone carries readability.
+    final useBackdropBlur = !isLiquidGlassStyle && !reduceTransparency;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (bounds) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white, Colors.white, Colors.transparent],
-              stops: [0.0, 0.45, 1.0],
-            ).createShader(bounds),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: blur,
-                sigmaY: blur,
-                tileMode: TileMode.mirror,
+          if (useBackdropBlur)
+            ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Colors.transparent],
+                stops: [0.0, 0.45, 1.0],
+              ).createShader(bounds),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: blur,
+                  sigmaY: blur,
+                  tileMode: TileMode.mirror,
+                ),
+                child: const ColoredBox(color: Color(0x01000000)),
               ),
-              child: const ColoredBox(color: Color(0x01000000)),
             ),
-          ),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

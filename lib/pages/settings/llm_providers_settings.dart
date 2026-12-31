@@ -190,6 +190,65 @@ class _LlmProvidersPageState extends State<LlmProvidersPage> {
   }
 }
 
+/// Searchable model list used by the provider editor's model picker.
+class LlmModelPicker extends StatefulWidget {
+  const LlmModelPicker({
+    super.key,
+    required this.models,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<String> models;
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<LlmModelPicker> createState() => _LlmModelPickerState();
+}
+
+class _LlmModelPickerState extends State<LlmModelPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? widget.models
+        : widget.models
+              .where((model) => model.toLowerCase().contains(query))
+              .toList();
+    return Column(
+      children: [
+        AppSearchField(
+          hintText: "Search models".tl,
+          onChanged: (value) => setState(() => _query = value),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView.builder(
+            itemCount: filtered.length,
+            itemBuilder: (context, index) {
+              final model = filtered[index];
+              return ListTile(
+                title: Text(
+                  model,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: model == widget.selected
+                    ? Icon(Icons.check, color: context.colorScheme.primary)
+                    : null,
+                onTap: () => widget.onSelected(model),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Add/edit dialog for a single [LlmProvider]. Holds a local working copy of
 /// the four editable fields and returns a fully-formed provider (preserving the
 /// original id when editing) on confirm.
@@ -354,80 +413,35 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
   }
 
   void _showModelPicker(List<String> models) {
-    var query = '';
     showDialog(
       context: App.rootContext,
       builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            var pickerHeight = (MediaQuery.sizeOf(context).height * 0.55)
-                .clamp(260.0, 420.0)
-                .toDouble();
-            var filtered = query.isEmpty
-                ? models
-                : models
-                      .where(
-                        (model) =>
-                            model.toLowerCase().contains(query.toLowerCase()),
-                      )
-                      .toList();
-            return ContentDialog(
-              title: "Select model".tl,
-              content: SizedBox(
-                width: 460,
-                height: pickerHeight,
-                child: Column(
-                  children: [
-                    TextField(
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search),
-                        hintText: "Search models".tl,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (value) {
-                        setDialogState(() => query = value.trim());
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          var model = filtered[index];
-                          return ListTile(
-                            title: Text(
-                              model,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: model == _model
-                                ? Icon(
-                                    Icons.check,
-                                    color: context.colorScheme.primary,
-                                  )
-                                : null,
-                            onTap: () {
-                              context.pop();
-                              setState(() => _model = model);
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    context.pop();
-                    _enterModelManually();
-                  },
-                  child: Text("Enter manually".tl),
-                ),
-              ],
-            );
-          },
+        final pickerHeight = (MediaQuery.sizeOf(context).height * 0.55)
+            .clamp(260.0, 420.0)
+            .toDouble();
+        return ContentDialog(
+          title: "Select model".tl,
+          content: SizedBox(
+            width: 460,
+            height: pickerHeight,
+            child: LlmModelPicker(
+              models: models,
+              selected: _model,
+              onSelected: (model) {
+                context.pop();
+                setState(() => _model = model);
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                context.pop();
+                _enterModelManually();
+              },
+              child: Text("Enter manually".tl),
+            ),
+          ],
         );
       },
     );
@@ -618,20 +632,19 @@ class _LlmProviderEditorState extends State<_LlmProviderEditor> {
                               icon: const Icon(Icons.code),
                               label: Text("Edit translation script".tl),
                               onPressed: () async {
-                                final script = await context
-                                    .to<String>(
-                                      () => _TranslationScriptEditor(
-                                        provider: LlmProvider(
-                                          id: widget.existing?.id ?? '',
-                                          name: _name.text,
-                                          url: _url.text.trim(),
-                                          key: _key.text.trim(),
-                                          model: _model,
-                                          kind: LlmProviderKind.customScript,
-                                          script: _script,
-                                        ),
-                                      ),
-                                    );
+                                final script = await context.to<String>(
+                                  () => _TranslationScriptEditor(
+                                    provider: LlmProvider(
+                                      id: widget.existing?.id ?? '',
+                                      name: _name.text,
+                                      url: _url.text.trim(),
+                                      key: _key.text.trim(),
+                                      model: _model,
+                                      kind: LlmProviderKind.customScript,
+                                      script: _script,
+                                    ),
+                                  ),
+                                );
                                 if (script != null && mounted) {
                                   setState(() => _script = script);
                                 }

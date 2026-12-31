@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_page_transition.dart';
 import 'package:venera/foundation/app_page_route.dart';
 
@@ -35,10 +36,45 @@ void main() {
 
     final rim = find.byWidgetPredicate(
       (widget) =>
-          widget is CustomPaint &&
-          widget.painter is MiuixGlassPageRimPainter,
+          widget is CustomPaint && widget.painter is MiuixGlassPageRimPainter,
     );
     expect(rim, findsOneWidget);
+  });
+
+  testWidgets('optional upstream clip follows the route transition', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    AppPageRoute<void>(
+                      pageTransitionsBuilder:
+                          const MiuixLiquidGlassPageTransitionsBuilder(
+                            transitionCornerRadius: 24,
+                          ),
+                      builder: (_) => const Scaffold(
+                        body: Center(child: Text('CLIPPED DETAIL')),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('OPEN CLIPPED'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('OPEN CLIPPED'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(GlassPageTransitionClip), findsOneWidget);
   });
 
   testWidgets('reduce motion skips the rim decoration', (tester) async {
@@ -75,8 +111,7 @@ void main() {
 
     final rim = find.byWidgetPredicate(
       (widget) =>
-          widget is CustomPaint &&
-          widget.painter is MiuixGlassPageRimPainter,
+          widget is CustomPaint && widget.painter is MiuixGlassPageRimPainter,
     );
     expect(rim, findsNothing);
   });
@@ -117,8 +152,7 @@ void main() {
 
     final rim = find.byWidgetPredicate(
       (widget) =>
-          widget is CustomPaint &&
-          widget.painter is MiuixGlassPageRimPainter,
+          widget is CustomPaint && widget.painter is MiuixGlassPageRimPainter,
     );
     expect(rim, findsNothing);
   });

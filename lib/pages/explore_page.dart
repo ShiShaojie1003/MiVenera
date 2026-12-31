@@ -12,6 +12,44 @@ import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/translations.dart';
 
+/// Solid matte content card for Liquid Glass explore states.
+///
+/// Explore empty/loading/error states are content, not chrome: Liquid Glass
+/// keeps them flat and opaque instead of paying for a blur pass.
+Widget _exploreMatteSurface(
+  BuildContext context, {
+  required double radius,
+  required EdgeInsetsGeometry padding,
+  required Widget child,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final dark = scheme.brightness == Brightness.dark;
+  return DecoratedBox(
+    key: const ValueKey('explore-liquid-matte-surface'),
+    decoration: BoxDecoration(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.14)
+            : const Color(0xFF1C1C1E).withValues(alpha: 0.09),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? 0.34 : 0.10),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+          spreadRadius: -4,
+        ),
+      ],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
 /// Frosted glass card used to host empty, loading and error states on Miuix.
 Widget _exploreGlassCard(
   BuildContext context,
@@ -27,12 +65,25 @@ Widget _exploreGlassCard(
           // [NetworkError] paints an opaque Material; keep it transparent so
           // the shared canvas and rounded glass surface show through.
           data: Theme.of(context).copyWith(canvasColor: Colors.transparent),
-          child: AppGlassSurface(
-            radius: 28,
-            blur: 20,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
-            child: SizedBox(width: double.infinity, child: child),
-          ),
+          child: isLiquidGlassStyle
+              ? _exploreMatteSurface(
+                  context,
+                  radius: 28,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 20,
+                  ),
+                  child: SizedBox(width: double.infinity, child: child),
+                )
+              : AppGlassSurface(
+                  radius: 28,
+                  blur: 20,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 20,
+                  ),
+                  child: SizedBox(width: double.infinity, child: child),
+                ),
         ),
       ),
     ),
@@ -859,16 +910,27 @@ class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
       if (!isMiuixStyle) {
         return const Center(child: CircularProgressIndicator());
       }
+      const spinner = SizedBox(
+        width: 26,
+        height: 26,
+        child: CircularProgressIndicator(strokeWidth: 2.6),
+      );
+      if (isLiquidGlassStyle) {
+        return Center(
+          child: _exploreMatteSurface(
+            context,
+            radius: 26,
+            padding: const EdgeInsets.all(18),
+            child: spinner,
+          ),
+        );
+      }
       return Center(
         child: AppGlassSurface(
           radius: 26,
           blur: 18,
           padding: const EdgeInsets.all(18),
-          child: const SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.6),
-          ),
+          child: spinner,
         ),
       );
     } else if (message != null) {

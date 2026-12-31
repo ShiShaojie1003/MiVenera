@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/translations.dart';
@@ -59,6 +60,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text("LLM API URL".tl), findsOneWidget);
+  });
+
+  testWidgets('model picker uses the shared search field to filter models', (
+    tester,
+  ) async {
+    final selected = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 460,
+            height: 360,
+            child: LlmModelPicker(
+              models: const ['gpt-4o', 'gpt-4o-mini', 'claude-3'],
+              selected: 'gpt-4o',
+              onSelected: selected.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final appSearch = find.byType(AppSearchField);
+    expect(appSearch, findsOneWidget);
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
+    final searchField = find.descendant(
+      of: appSearch,
+      matching: find.byType(TextField),
+    );
+    final field = tester.widget<TextField>(searchField);
+    expect(field.decoration!.filled, isFalse);
+    expect(field.decoration!.fillColor, Colors.transparent);
+    expect(field.decoration!.prefixIcon, isNull);
+    expect(field.decoration!.suffixIcon, isNull);
+    expect(find.byType(ListTile), findsNWidgets(3));
+
+    await tester.enterText(searchField, 'mini');
+    await tester.pump();
+    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.text('gpt-4o-mini'), findsOneWidget);
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.clear)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pump();
+    expect(find.byType(ListTile), findsNWidgets(3));
+    expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
+
+    await tester.tap(find.text('claude-3'));
+    expect(selected, ['claude-3']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('script editor fits a narrow screen', (tester) async {

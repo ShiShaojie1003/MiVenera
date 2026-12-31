@@ -818,6 +818,7 @@ class ComicTile extends StatelessWidget {
         if (heroID != null) {
           image = MiuixSharedHero(
             tag: MiuixSharedTags.comicCover(heroID!),
+            keepSourceSurface: true,
             child: image,
           );
         }
@@ -903,6 +904,7 @@ class ComicTile extends StatelessWidget {
         if (heroID != null) {
           image = MiuixSharedHero(
             tag: MiuixSharedTags.comicCover(heroID!),
+            keepSourceSurface: true,
             child: image,
           );
         }

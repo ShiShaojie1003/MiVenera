@@ -24,6 +24,7 @@ class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
       title: 'Library & favorites',
       description:
           'Choose how favorites open and how your library is organized',
+      category: 2,
       section:
           widget.section ??
           _settingsSectionForTitle(2, _SettingsJumpScope.targetOf(context)),

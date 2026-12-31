@@ -405,8 +405,9 @@ class _NormalComicChaptersState extends State<_NormalComicChapters>
                         : context.colorScheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(10),
                     child: InkWell(
-                      onTap: () =>
-                          selectMode ? toggleSelect(epKey) : state.read(i + 1),
+                      onTap: () => selectMode
+                          ? toggleSelect(epKey)
+                          : state.readFrom(context, i + 1),
                       onLongPress: selectMode
                           ? null
                           : () {
@@ -850,7 +851,7 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
                     child: InkWell(
                       onTap: () => selectMode
                           ? toggleSelect(groupedIndex)
-                          : state.read(chapterIndex + 1),
+                          : state.readFrom(context, chapterIndex + 1),
                       onLongPress: selectMode
                           ? null
                           : () {

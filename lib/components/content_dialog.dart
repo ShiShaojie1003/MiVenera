@@ -306,9 +306,10 @@ class ContentDialog extends StatelessWidget {
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.none,
-      child: GlassContainer(
+      child: GlassContainer.card(
+        surfaceStyle: kLiquidGlassCardSurfaceStyle,
+        color: colors.surface,
         shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-        quality: liquidGlassControlQuality(context),
         clipBehavior: Clip.antiAlias,
         padding: EdgeInsets.all(glassPadding),
         child: SingleChildScrollView(
@@ -345,7 +346,7 @@ class ContentDialog extends StatelessWidget {
                             semanticLabel: MaterialLocalizations.of(
                               context,
                             ).closeButtonTooltip,
-                            quality: liquidGlassControlQuality(context),
+                            surfaceStyle: kLiquidGlassCardSurfaceStyle,
                             onPressed: context.pop,
                           ),
                         ),
@@ -435,7 +436,7 @@ class ContentDialog extends StatelessWidget {
       height: 44,
       style: isPrimary ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
       tintColor: isPrimary ? tintColor : null,
-      quality: liquidGlassControlQuality(context),
+      surfaceStyle: kLiquidGlassCardSurfaceStyle,
       shape: const LiquidRoundedSuperellipse(borderRadius: 22),
       child: DefaultTextStyle.merge(
         style: const TextStyle(fontWeight: FontWeight.w600),

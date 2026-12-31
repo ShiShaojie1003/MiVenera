@@ -134,7 +134,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
   /// Null when the target can't search: collections and online libraries are
   /// native sources built without a search implementation, and a source may also
   /// have been uninstalled since the tag or shared link was created.
-  SearchPageData? get _searchData => ComicSource.find(sourceKey)?.searchPageData;
+  SearchPageData? get _searchData =>
+      ComicSource.find(sourceKey)?.searchPageData;
 
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 
 /// Defaults for the Miuix gradient-blur top bar, taken from the reference
 /// HyperOS 4 top bar: a sigma-24 blur under a surface tint of about 73 %, both
@@ -103,6 +105,30 @@ class MiuixGradientBarBackdrop extends StatelessWidget {
     final t = progress.clamp(0.0, 1.0).toDouble();
     final scaledBlur = blurSigma * (1.0 - 0.08 * t);
     final scaledTint = tintAlpha * (1.0 - 0.08 * t);
+    if (isLiquidGlassStyle &&
+        (GlassAccessibilityData.of(context).reduceTransparency ||
+            MediaQuery.highContrastOf(context))) {
+      // Reduced transparency / high contrast: keep the header readable with a
+      // flat, opaque-at-the-top surface band instead of a shader or backdrop
+      // blur pass.
+      return ClipRect(
+        child: DecoratedBox(
+          key: const ValueKey('miuix-gradient-bar-flat-fallback'),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0, .72, 1],
+              colors: [
+                color,
+                color.withValues(alpha: .94),
+                color.withValues(alpha: 0),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final tint = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(

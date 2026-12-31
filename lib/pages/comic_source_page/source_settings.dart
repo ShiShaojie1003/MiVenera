@@ -267,7 +267,9 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
                         : 'By update time'.tl,
                     values: ['By update time'.tl, 'By new chapters'.tl],
                     onTap: (index) {
-                      source.followUpdatesMode = index == 0 ? 'date' : 'chapter';
+                      source.followUpdatesMode = index == 0
+                          ? 'date'
+                          : 'chapter';
                       appdata.saveData();
                       setState(() {});
                     },
@@ -415,8 +417,9 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
     await Future.wait(
       libraries.map((lib) async {
         try {
-          var res = await fetchSourceText(lib.url)
-              .timeout(const Duration(seconds: 20));
+          var res = await fetchSourceText(
+            lib.url,
+          ).timeout(const Duration(seconds: 20));
           var list = _decodeSourceCatalog(res.data!);
           for (var entry in list) {
             if (entry['key']?.toString() == source.key) {
@@ -468,9 +471,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: context
-                                    .colorScheme
-                                    .secondaryContainer,
+                                color: context.colorScheme.secondaryContainer,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text("v${entry.version}", style: ts.s12),
@@ -509,11 +510,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
       content:
           "Reinstall '@n' from @lib (v@v)? This replaces the installed script "
                   "and clears its login and local data."
-              .tlParams({
-                "n": source.name,
-                "lib": library.name,
-                "v": version,
-              }),
+              .tlParams({"n": source.name, "lib": library.name, "v": version}),
       onConfirm: () {
         // Defer the destructive purge: register it to run inside the update
         // task ONLY after the new script downloads successfully, so a failed

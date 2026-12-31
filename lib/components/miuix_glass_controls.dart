@@ -335,18 +335,24 @@ class AppGlassSurface extends StatelessWidget {
   }
 }
 
-/// Single glass surface shared by every stage of the global search morph.
+/// Single glass surface shared by every stage of the global search morph and
+/// by every [AppSearchField].
 ///
 /// The toolbar's circular search action, the pull-down preview pill, the Hero
-/// flight shuttle and the search page's persistent text field all render this
-/// widget, so height, corner radius, glass tint, rim, blur radius, icon size,
-/// content padding, hint text and semantics stay identical across the whole
-/// transition. [progress] is the morph value: 0 is the 42dp action circle, 1
-/// is the expanded pill.
+/// flight shuttle, the search page's persistent text field and embedded page
+/// search fields all render this widget, so height, corner radius, glass tint,
+/// rim, blur radius, icon size, content padding, hint text and semantics stay
+/// identical across the whole transition. [progress] is the morph value: 0 is
+/// the 42dp action circle, 1 is the expanded pill.
 ///
-/// When [child] is provided (the search page's text field) it is rendered as
-/// the pill content for `progress >= 0.5`; below that the search glyph is
-/// painted instead, which keeps the flight from ghosting two surfaces at once.
+/// When [child] is provided (the search field row) it is rendered as the pill
+/// content for `progress >= 0.5`; below that the search glyph is painted
+/// instead, which keeps the flight from ghosting two surfaces at once.
+///
+/// MaterialDesign falls back to a flat filled Material pill. Liquid Glass
+/// falls back to the flat [AppGlassSurface] when the quality policy degrades
+/// the surface or an ancestor (`InheritedGlassSurfaceStyle`) requires a solid
+/// platter with no nested refraction.
 class MiuixSearchHeroSurface extends StatelessWidget {
   const MiuixSearchHeroSurface({
     super.key,
@@ -356,6 +362,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
     this.tooltip,
     this.width,
     this.height = heightDefault,
+    this.radius,
     this.blur = blurDefault,
     this.enabled = true,
     this.padding,
@@ -374,7 +381,9 @@ class MiuixSearchHeroSurface extends StatelessWidget {
   static const double blurDefault = 14.0;
 
   /// Horizontal padding of the text field inside the expanded pill.
-  static const EdgeInsets expandedPadding = EdgeInsets.symmetric(horizontal: 16);
+  static const EdgeInsets expandedPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+  );
 
   /// Morph progress, 0 (round action) to 1 (expanded field).
   final double progress;
@@ -391,6 +400,11 @@ class MiuixSearchHeroSurface extends StatelessWidget {
 
   final double height;
 
+  /// Corner radius; defaults to half the height so every search pill is a
+  /// stadium at any height (42dp toolbar action, 40dp app-bar title field,
+  /// 52dp page field).
+  final double? radius;
+
   final double blur;
 
   final bool enabled;
@@ -406,6 +420,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
     final showField = child != null && p >= 0.5;
     final hintOpacity = ((p - 0.2) / 0.35).clamp(0.0, 1.0).toDouble();
     final iconPad = 10.5 + ((p - 0.0) * 5.5);
+    final effectiveRadius = radius ?? height / 2;
     final icon = Icon(
       Icons.search,
       size: iconSize,
@@ -423,7 +438,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
         children: [
           icon,
           if (child == null && hintOpacity > 0.0) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: ClipRect(
                 child: Opacity(
@@ -433,10 +448,9 @@ class MiuixSearchHeroSurface extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.clip,
-                    style: TextStyle(
+                    style: _searchFieldTextStyle(
+                      context,
                       color: colors.secondary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -477,35 +491,73 @@ class MiuixSearchHeroSurface extends StatelessWidget {
       child: contentBox,
     );
 
+    final Widget surfaceBody;
+    if (!isMiuixStyle) {
+      // MaterialDesign keeps its flat filled pill fallback.
+      surfaceBody = Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(effectiveRadius),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(width: width, height: height, child: body),
+      );
+    } else if (isLiquidGlassStyle &&
+        InheritedGlassSurfaceStyle.maybeOf(context) !=
+            GlassSurfaceStyle.solid) {
+      surfaceBody = MiuixLiquidGlassSurface(
+        role: LiquidGlassRole.searchBar,
+        width: width,
+        height: height,
+        radius: effectiveRadius,
+        blurSigma: blur,
+        animating: p > 0.001 && p < 0.999,
+        // The solid/reduced-transparency fallback must stay truly flat:
+        // AppGlassSurface only skips its BackdropFilter when blur is zero.
+        solidFallback: (context) => AppGlassSurface(
+          width: width,
+          height: height,
+          radius: effectiveRadius,
+          blur: 0,
+          padding: EdgeInsets.zero,
+          child: body,
+        ),
+        child: body,
+      );
+    } else {
+      // Miuix glass pill, and the flat fallback for a Liquid Glass surface
+      // scoped to a solid platter (for example inside a glass app bar) or
+      // degraded by the quality policy.
+      surfaceBody = AppGlassSurface(
+        width: width,
+        height: height,
+        radius: effectiveRadius,
+        blur: isLiquidGlassStyle ? 0 : blur,
+        padding: EdgeInsets.zero,
+        child: body,
+      );
+    }
     Widget surface = Semantics(
       button: onTap != null,
       enabled: interactive,
       label: tooltip,
       onTap: interactive ? onTap : null,
       excludeSemantics: onTap != null,
-      child: MiuixLiquidGlassSurface(
-        role: LiquidGlassRole.searchBar,
-        width: width,
-        height: height,
-        radius: radiusDefault,
-        blurSigma: blur,
-        animating: p > 0.001 && p < 0.999,
-        solidFallback: (context) => AppGlassSurface(
-          width: width,
-          height: height,
-          radius: radiusDefault,
-          blur: blur,
-          padding: EdgeInsets.zero,
-          child: body,
-        ),
-        child: body,
-      ),
+      child: surfaceBody,
     );
     if (tooltip != null) {
       surface = Tooltip(message: tooltip!, child: surface);
     }
     return surface;
   }
+}
+
+/// Shared text metrics of every search field and the morph preview hint.
+TextStyle _searchFieldTextStyle(BuildContext context, {required Color color}) {
+  return (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).copyWith(
+    color: color,
+    fontSize: 16,
+    fontWeight: FontWeight.w400,
+    height: 1.2,
+  );
 }
 
 /// Circular glass action button for toolbars and page headers.
@@ -887,6 +939,11 @@ class AppGlassChip extends StatelessWidget {
                           : Colors.white)
                     : colors.chipSelectedForeground))
           : foreground;
+      // Chips are filter/toggle controls used in scrolling bars and list
+      // headers, so they stay shader-free under the package's solid policy.
+      // GlassToggle.button is not a drop-in match: it changes semantics from
+      // a selected button to a toggled/radio control, adds haptics and a
+      // 44pt minimum target, and reports onChanged instead of onTap.
       return GlassButton.custom(
         onTap: onTap ?? () {},
         enabled: onTap != null,
@@ -895,8 +952,10 @@ class AppGlassChip extends StatelessWidget {
         height: null,
         shape: const LiquidRoundedSuperellipse(borderRadius: 1000),
         style: selected ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
-        tintColor: selected ? (selectedColor ?? colors.chipSelectedBackground) : null,
-        quality: liquidGlassControlQuality(context),
+        surfaceStyle: GlassSurfaceStyle.solid,
+        tintColor: selected
+            ? (selectedColor ?? colors.chipSelectedBackground)
+            : null,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: height ?? 38),
           child: Padding(
@@ -917,10 +976,7 @@ class AppGlassChip extends StatelessWidget {
                     style: effectiveTextStyle.copyWith(color: chipForeground),
                   ),
                 ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 6),
-                  trailing!,
-                ],
+                if (trailing != null) ...[const SizedBox(width: 6), trailing!],
               ],
             ),
           ),
@@ -1865,10 +1921,7 @@ class _CompactGlassActionMenuPanel extends StatelessWidget {
 /// shell and the row reveal widgets, so an interrupted opening continues from
 /// the last painted progress instead of switching curves.
 class _AppGlassMenuMotion extends ChangeNotifier {
-  _AppGlassMenuMotion({
-    required this.animation,
-    required this.reduceMotion,
-  }) {
+  _AppGlassMenuMotion({required this.animation, required this.reduceMotion}) {
     _attach();
   }
 

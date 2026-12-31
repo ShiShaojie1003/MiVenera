@@ -372,18 +372,9 @@ Future<void> showRelatedSourcesDialog(BuildContext context, Comic comic) {
       children: [
         buildSourceSelector(setState, context),
         const SizedBox(height: 12),
-        TextField(
+        AppSearchField(
           controller: searchController,
-          decoration: InputDecoration(
-            labelText: 'Search by title'.tl,
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              icon: const Icon(Icons.search),
-              onPressed: isSearching
-                  ? null
-                  : () => runSearch(setState, context),
-            ),
-          ),
+          hintText: 'Search by title'.tl,
           onSubmitted: (_) => runSearch(setState, context),
         ),
         const SizedBox(height: 10),

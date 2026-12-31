@@ -14,8 +14,10 @@ Future<T?> _pushSettingsRoute<T>(
   // or a solid quality tier).
   return context.to<T>(
     builder,
-    transition: isMiuixStyle
-        ? const MiuixLiquidGlassPageTransitionsBuilder()
+    transition: isLiquidGlassStyle
+        ? const MiuixLiquidGlassPageTransitionsBuilder(
+            transitionCornerRadius: 28,
+          )
         : null,
   );
 }
@@ -60,6 +62,7 @@ class _SettingsPageView extends StatelessWidget {
     this.section,
     this.intro,
     this.showHeader = true,
+    this.category,
   });
 
   final String title;
@@ -69,6 +72,11 @@ class _SettingsPageView extends StatelessWidget {
   final String? section;
   final Widget? intro;
   final bool showHeader;
+
+  /// Index into [_settingsCategories] for the shared title transition. Kept
+  /// explicit because a page's displayed title may differ from its menu row
+  /// (for example "Network connection" under "Network").
+  final int? category;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +89,7 @@ class _SettingsPageView extends StatelessWidget {
         sections: sections,
         onOpenSection: onOpenSection,
         showHeader: showHeader,
+        category: category,
       );
     }
     return LayoutBuilder(

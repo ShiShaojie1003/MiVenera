@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
+
+Widget _miuixWrap(Widget child, {double width = 340}) {
+  return MaterialApp(
+    theme: MiuixTheme.apply(
+      ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
+    ),
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(width: width, child: child),
+      ),
+    ),
+  );
+}
 
 /// Guards the shared search input introduced for issue #196: every search box
 /// in the app now renders through [AppSearchField], so its clear affordance and
@@ -13,7 +27,9 @@ void main() {
   });
 
   Widget wrap(Widget child) {
-    return MaterialApp(home: Scaffold(body: Center(child: child)));
+    return MaterialApp(
+      home: Scaffold(body: Center(child: child)),
+    );
   }
 
   testWidgets('clear button shows only with text and reports the empty value', (
@@ -24,9 +40,7 @@ void main() {
     var changes = <String>[];
 
     await tester.pumpWidget(
-      wrap(
-        AppSearchField(controller: controller, onChanged: changes.add),
-      ),
+      wrap(AppSearchField(controller: controller, onChanged: changes.add)),
     );
 
     expect(find.byIcon(Icons.clear), findsNothing);
@@ -51,6 +65,96 @@ void main() {
     await tester.tap(find.byIcon(Icons.search));
     expect(taps, 1);
   });
+
+  testWidgets(
+    'Miuix field uses the shared glass pill with a transparent centred input',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _miuixWrap(AppSearchField(controller: controller)),
+      );
+      await tester.pump();
+
+      // The Miuix input theme fills every TextField by default; the search
+      // pill must explicitly opt out so no dark block covers the glass.
+      expect(find.byType(AppGlassSurface), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration!.filled, isFalse);
+      expect(field.decoration!.fillColor, Colors.transparent);
+
+      final surfaceRect = tester.getRect(find.byType(AppSearchField));
+      final iconRect = tester.getRect(find.byIcon(Icons.search));
+      final inputRect = tester.getRect(find.byType(TextField));
+      expect(iconRect.center.dy, closeTo(surfaceRect.center.dy, 0.75));
+      expect(inputRect.center.dy, closeTo(surfaceRect.center.dy, 1.0));
+      expect(inputRect.left, greaterThan(iconRect.right));
+
+      // The clear button lives inside the same pill as the input.
+      await tester.enterText(find.byType(TextField), 'abc');
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(AppSearchField),
+          matching: find.byIcon(Icons.clear),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'SliverSearchBar keeps the icon, transparent field and centred text',
+    (tester) async {
+      final controller = SearchBarController();
+      await tester.pumpWidget(
+        _miuixWrap(
+          CustomScrollView(slivers: [SliverSearchBar(controller: controller)]),
+          width: 390,
+        ),
+      );
+      await tester.pump();
+
+      final surface = find.byType(MiuixSearchHeroSurface);
+      expect(surface, findsOneWidget);
+      expect(
+        find.descendant(of: surface, matching: find.byType(AppGlassSurface)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: surface, matching: find.byIcon(Icons.search)),
+        findsOneWidget,
+      );
+      final field = tester.widget<TextField>(
+        find.descendant(of: surface, matching: find.byType(TextField)),
+      );
+      expect(field.decoration!.filled, isFalse);
+      expect(field.decoration!.fillColor, Colors.transparent);
+
+      final surfaceRect = tester.getRect(surface);
+      final iconRect = tester.getRect(
+        find.descendant(of: surface, matching: find.byIcon(Icons.search)),
+      );
+      final inputRect = tester.getRect(
+        find.descendant(of: surface, matching: find.byType(TextField)),
+      );
+      expect(iconRect.center.dy, closeTo(surfaceRect.center.dy, 0.75));
+      expect(inputRect.center.dy, closeTo(surfaceRect.center.dy, 1.0));
+
+      await tester.enterText(
+        find.descendant(of: surface, matching: find.byType(TextField)),
+        'query',
+      );
+      await tester.pump();
+      expect(
+        find.descendant(of: surface, matching: find.byIcon(Icons.clear)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('toolbar height fits inside an app bar row', (tester) async {
     var controller = TextEditingController(text: 'x');

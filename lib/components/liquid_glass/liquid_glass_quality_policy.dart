@@ -66,10 +66,17 @@ class LiquidGlassEnvironment {
     final highContrast = media?.highContrast ?? false;
     final disableAnimations =
         media?.disableAnimations ??
-        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
             .disableAnimations;
     final refreshRate =
-        WidgetsBinding.instance.platformDispatcher.implicitView?.display
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .implicitView
+            ?.display
             .refreshRate ??
         60.0;
     return LiquidGlassEnvironment(
@@ -192,7 +199,11 @@ abstract final class LiquidGlassQualityPolicy {
     if (env.scrolling || env.animating) {
       return LiquidGlassTier.standard;
     }
-    final premiumCapable = env.isApple || env.isHighRefreshRate;
+    // `GlassQuality.premium` is the multi-pass Impeller renderer. High refresh
+    // rate alone is not enough on Skia-backed Windows/Linux/Web surfaces; keep
+    // those on the package's portable single-pass standard shader.
+    final premiumCapable =
+        env.impeller && (env.isApple || env.isHighRefreshRate);
     return premiumCapable ? LiquidGlassTier.premium : LiquidGlassTier.standard;
   }
 

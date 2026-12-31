@@ -71,7 +71,8 @@ class _MiuixOverlayScope extends InheritedWidget {
 bool isUnderMiuixOverlayHeader(BuildContext context) =>
     _MiuixOverlayScope.of(context);
 
-/// Defaults for the top-edge pull gesture that opens global search.
+/// Defaults and release policy for the top-edge pull gesture that opens
+/// global search.
 abstract final class MiuixTopPullSearchDefaults {
   /// Downward finger travel at the top edge that maps to the full search
   /// expansion (drag-following progress 0..1).
@@ -79,16 +80,35 @@ abstract final class MiuixTopPullSearchDefaults {
   /// This is intentionally larger than a small overscroll bounce, so pulling
   /// merely to restore an expanded title or reveal the bottom capsule never
   /// launches search by accident.
-  static const double triggerDistance = 72.0;
+  static const double triggerDistance = 96.0;
 
-  /// Release progress at or above which the drag-driven search opens.
+  /// Hard minimum finger travel required before any release may open search.
   ///
-  /// Releases below this spring the expansion back into the source button.
-  static const double commitProgress = 0.62;
+  /// A fast flick shorter than this distance always springs back, even when
+  /// its release velocity is very high.
+  static const double minCommitDistance = 96.0;
 
-  /// Downward release velocity (px/s) that commits the open even when the
-  /// release progress is still below [commitProgress].
-  static const double commitVelocity = 520.0;
+  /// Upward release speed (px/s) that marks a pull as a reversal.
+  ///
+  /// Once the finger is clearly moving back toward the top, releasing springs
+  /// the preview back even if the accumulated distance still exceeds
+  /// [minCommitDistance].
+  static const double reversalCancelVelocity = 480.0;
+
+  /// Single release decision for the top-pull search gesture.
+  ///
+  /// A pull commits only after reaching the shared [minCommitDistance] floor
+  /// and only when the finger is not clearly reversing at release. Keep all
+  /// distance/velocity tuning here instead of scattering it across the
+  /// scroll listener and the pane host.
+  static bool shouldCommit({
+    required double distance,
+    required double velocity,
+  }) {
+    if (distance < minCommitDistance) return false;
+    if (velocity <= -reversalCancelVelocity) return false;
+    return true;
+  }
 }
 
 /// Exposes the host pane's top-pull search action to the four main tabs.
@@ -97,7 +117,11 @@ abstract final class MiuixTopPullSearchDefaults {
 /// Pushed pages and standalone lists therefore keep their existing scrolling
 /// behaviour without an extra notification listener.
 class MiuixTopPullSearchScope extends InheritedWidget {
-  const MiuixTopPullSearchScope({super.key, required this.host, required super.child});
+  const MiuixTopPullSearchScope({
+    super.key,
+    required this.host,
+    required super.child,
+  });
 
   final MiuixTopPullSearchHost host;
 
@@ -475,7 +499,12 @@ class _MiuixRollingHeaderScrollListenerState
     };
     if (drag == null) return;
     if (notification.metrics.pixels > 0.0) {
-      _topPullDistance = 0.0;
+      if (_topPullDistance > 0.0) {
+        _topPullDistance = 0.0;
+        _topPullVelocity = 0.0;
+        _topPullLastAt = null;
+        search.host.onPullUpdate(0.0, 0.0);
+      }
       return;
     }
     final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
@@ -483,11 +512,16 @@ class _MiuixRollingHeaderScrollListenerState
     if (lastAt != null) {
       final dt = (now - lastAt).inMicroseconds / 1000000.0;
       if (dt > 0.0001 && dt < 0.25) {
-        final instant = drag.delta.dy / dt;
-        _topPullVelocity = (instant * 0.4 + _topPullVelocity * 0.6).clamp(
-          -8000.0,
-          8000.0,
-        );
+        final instant = (drag.delta.dy / dt).clamp(-8000.0, 8000.0).toDouble();
+        if (instant < 0.0 || _topPullVelocity < 0.0) {
+          // Keep upward reversal velocity immediate so a stale smoothed
+          // downward average can never turn a reversal back into a commit.
+          _topPullVelocity = instant;
+        } else {
+          _topPullVelocity = (instant * 0.4 + _topPullVelocity * 0.6)
+              .clamp(-8000.0, 8000.0)
+              .toDouble();
+        }
       }
     }
     _topPullLastAt = now;
@@ -901,8 +935,7 @@ class _PanePullSearchHost implements MiuixTopPullSearchHost {
 
 typedef NaviItemTapListener = void Function(int);
 
-class NaviPaneState extends State<NaviPane>
-    with TickerProviderStateMixin {
+class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   bool _canPop = true;
 
   /// Root-scoped motion coordinator (fallback owned locally when the host is
@@ -929,6 +962,7 @@ class NaviPaneState extends State<NaviPane>
   /// the coordinator's `globalSearch` channel and mirrors the painted value
   /// into a passive [GlassMorphController] for geometry/refraction queries.
   MiuixLiquidGlassMotionAdapter _ensureTopPullAdapter() {
+    _ensureGlobalSearchListener();
     final existing = _topPullAdapter;
     if (existing != null) return existing;
     final adapter = MiuixLiquidGlassMotionAdapter(
@@ -941,14 +975,76 @@ class NaviPaneState extends State<NaviPane>
     return adapter;
   }
 
+  ValueListenable<MiuixMotionState>? _globalSearchListenable;
+
+  void _ensureGlobalSearchListener() {
+    final next = _motion.listenableOf(MiuixMotionChannel.globalSearch);
+    if (identical(next, _globalSearchListenable)) return;
+    _globalSearchListenable?.removeListener(_handleGlobalSearchState);
+    _globalSearchListenable = next..addListener(_handleGlobalSearchState);
+  }
+
+  /// The pushed search page takes the transaction over with its own lease as
+  /// soon as its first frame builds. Hide the frozen preview on the next
+  /// frame (keeping it for the takeover frame itself), so the page transition
+  /// never shows the old and new search surfaces at once.
+  void _handleGlobalSearchState() {
+    if (!mounted || _handoffPreviewHidden) return;
+    final state = _motion.stateOf(MiuixMotionChannel.globalSearch);
+    if (state.transactionId == null ||
+        state.transactionId != _topPullTransactionId ||
+        state.owner == null ||
+        state.owner == this) {
+      return;
+    }
+    // `MiuixMotionCoordinator` already defers notifications produced during
+    // route build to the end of that frame. Re-scheduling another post-frame
+    // callback here kept the frozen preview for two frames after the new
+    // SearchPage owned the transaction, briefly painting both surfaces.
+    setState(() => _handoffPreviewHidden = true);
+  }
+
   /// Transaction painted by the preview. Kept until the transaction settles so
   /// the surface stays visible (frozen at the handed-off progress) while the
   /// search page slides in over it instead of snapping back to the circle.
   Object? _topPullTransactionId;
 
+  /// True once the pushed search page has taken over the handoff surface.
+  /// The frozen preview keeps painting on the takeover frame (the route has
+  /// not laid out yet) and stops on the next frame, so the transition never
+  /// shows two search surfaces/icons at once.
+  bool _handoffPreviewHidden = false;
+
   bool _previewVisibleFor(MiuixMotionState state) {
     if (state.transactionId == null ||
         state.transactionId != _topPullTransactionId) {
+      return false;
+    }
+    return switch (state.phase) {
+      MiuixMotionLeasePhase.dragging ||
+      MiuixMotionLeasePhase.settling ||
+      MiuixMotionLeasePhase.handingOff => true,
+      _ => false,
+    };
+  }
+
+  /// Whether the in-header preview should paint this frame.
+  bool _previewPaintedFor(MiuixMotionState state) {
+    if (!_previewVisibleFor(state) || state.visualProgress <= 0.001) {
+      return false;
+    }
+    if (state.owner != null && state.owner != this && _handoffPreviewHidden) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Whether the toolbar's own search action must stay hidden because the
+  /// pull preview or the pushed search page owns the single visible surface.
+  bool _sourceSuppressedFor(MiuixMotionState state) {
+    if (state.transactionId == null ||
+        state.transactionId != _topPullTransactionId ||
+        state.visualProgress <= 0.001) {
       return false;
     }
     return switch (state.phase) {
@@ -982,10 +1078,12 @@ class NaviPaneState extends State<NaviPane>
     if (!identical(scoped, _scopeMotion)) {
       _scopeMotion = scoped;
     }
+    _ensureGlobalSearchListener();
   }
 
   void _updateTopPullPreview(double distance, double velocity) {
     if (!mounted) return;
+    _handoffPreviewHidden = false;
     final adapter = _ensureTopPullAdapter();
     final target = (distance / MiuixTopPullSearchDefaults.triggerDistance)
         .clamp(0.0, 1.0)
@@ -1025,8 +1123,10 @@ class NaviPaneState extends State<NaviPane>
         );
     final commit =
         widget.onTopPullSearch != null &&
-        (progress >= MiuixTopPullSearchDefaults.commitProgress ||
-            velocity >= MiuixTopPullSearchDefaults.commitVelocity);
+        MiuixTopPullSearchDefaults.shouldCommit(
+          distance: distance,
+          velocity: velocity,
+        );
     if (commit) {
       // Hand the painted preview to the pushed route instead of snapping the
       // preview to zero: the search page's Hero continues the same
@@ -1060,10 +1160,7 @@ class NaviPaneState extends State<NaviPane>
       // The adapter reuses the active lease and seeds the settle spring with
       // the release velocity, so a reversed pull continues from the painted
       // value instead of restarting.
-      final future = adapter.settleToWithFuture(
-        0.0,
-        velocity: releaseVelocity,
-      );
+      final future = adapter.settleToWithFuture(0.0, velocity: releaseVelocity);
       if (future == null) {
         adapter.detach();
       } else {
@@ -1291,6 +1388,8 @@ class NaviPaneState extends State<NaviPane>
 
   @override
   void dispose() {
+    _globalSearchListenable?.removeListener(_handleGlobalSearchState);
+    _globalSearchListenable = null;
     _topPullAdapter?.dispose();
     _topPullAdapter = null;
     _ownedMotion?.dispose();
@@ -1770,14 +1869,13 @@ class NaviPaneState extends State<NaviPane>
             MiuixMotionChannel.globalSearch,
           ),
           builder: (context, state, _) {
-            if (!_previewVisibleFor(state)) {
+            if (!_previewPaintedFor(state)) {
               return const SizedBox.shrink();
             }
             final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
-            if (p <= 0.001) return const SizedBox.shrink();
             final left = buttonLeft + (expandedLeft - buttonLeft) * p;
-            final right = (buttonLeft + 42.0) +
-                (expandedRight - (buttonLeft + 42.0)) * p;
+            final right =
+                (buttonLeft + 42.0) + (expandedRight - (buttonLeft + 42.0)) * p;
             final previewWidth = math.max(42.0, right - left);
             return Stack(
               children: [
@@ -1789,7 +1887,6 @@ class NaviPaneState extends State<NaviPane>
                   child: MiuixSearchHeroSurface(
                     key: const ValueKey('miuix_top_pull_search_preview'),
                     progress: p,
-                    blur: 0,
                   ),
                 ),
               ],
@@ -1804,8 +1901,10 @@ class NaviPaneState extends State<NaviPane>
     if (action.icon == Icons.search) {
       // The search action renders the shared hero surface so the circle, the
       // pull preview, the flight shuttle and the pushed field are one visual
-      // object at every stage of the morph.
-      return MiuixSharedHero(
+      // object at every stage of the morph. While the preview or the pushed
+      // page owns that surface, the toolbar slot renders a same-sized empty
+      // placeholder instead so two search buttons are never visible at once.
+      final searchAction = MiuixSharedHero(
         tag: MiuixSharedTags.search,
         borderRadius: MiuixSearchHeroSurface.radiusDefault,
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -1818,6 +1917,20 @@ class NaviPaneState extends State<NaviPane>
           onTap: action.onTap,
           tooltip: action.label,
         ),
+      );
+      return ValueListenableBuilder<MiuixMotionState>(
+        valueListenable: _motion.listenableOf(MiuixMotionChannel.globalSearch),
+        child: searchAction,
+        builder: (context, state, child) {
+          if (_sourceSuppressedFor(state)) {
+            return const SizedBox(
+              key: ValueKey('miuix_top_search_button_placeholder'),
+              width: MiuixSearchHeroSurface.heightDefault,
+              height: MiuixSearchHeroSurface.heightDefault,
+            );
+          }
+          return child!;
+        },
       );
     }
     return AppGlassCircleButton(
@@ -1842,80 +1955,44 @@ class NaviPaneState extends State<NaviPane>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final materialColors = context.colorScheme;
     if (isLiquidGlassStyle) {
-      // Hosted directly inside the outer `MiuixLiquidGlassSurface` (one glass
-      // layer total). Plain tab items keep every label visible and give each
-      // icon a single stable widget in the tree (GlassTabBar's indicator lens
-      // duplicates tab labels/icons).
-      return Material(
-        type: MaterialType.transparency,
-        child: SizedBox(
-          key: const ValueKey('miuix-bottom-navigation-bar'),
-          height: 64,
-          child: Row(
-            children: [
-              for (var i = 0; i < widget.paneItems.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => updatePage(i),
-                    customBorder: const StadiumBorder(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 5,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: i == currentPage
-                                  ? materialColors.primary.withValues(
-                                      alpha: 0.16,
-                                    )
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(
-                              i == currentPage
-                                  ? widget.paneItems[i].activeIcon
-                                  : widget.paneItems[i].icon,
-                              key: ValueKey('miuix-nav-item-icon-$i'),
-                              size: 22,
-                              color: i == currentPage
-                                  ? materialColors.primary
-                                  : materialColors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            widget.paneItems[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.2,
-                              fontWeight: i == currentPage
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: i == currentPage
-                                  ? materialColors.primary
-                                  : materialColors.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+      // The package tab bar owns the single glass layer for this mode; the
+      // caller must not wrap it in another `MiuixLiquidGlassSurface`/
+      // `AdaptiveGlass`. `liquidGlassControlQuality` keeps the requested tier
+      // within the app's standard/minimal range, and the adaptive scope from
+      // `LiquidGlassBootstrap.wrap` remains the runtime ceiling.
+      //
+      // Key the inactive icon only: GlassTabBar renders a selected overlay
+      // beside the unselected row, and a second keyed icon would duplicate the
+      // stable identifier in the tree.
+      return KeyedSubtree(
+        key: const ValueKey('miuix-bottom-navigation-bar'),
+        child: GlassTabBar.bottom(
+          key: const ValueKey('miuix-nav-capsule-blur'),
+          tabs: [
+            for (var i = 0; i < widget.paneItems.length; i++)
+              GlassTab(
+                icon: Icon(
+                  widget.paneItems[i].icon,
+                  key: ValueKey('miuix-nav-item-icon-$i'),
                 ),
-            ],
-          ),
+                activeIcon: Icon(widget.paneItems[i].activeIcon),
+                label: widget.paneItems[i].label,
+              ),
+          ],
+          selectedIndex: currentPage,
+          onTabSelected: updatePage,
+          quality: liquidGlassControlQuality(context),
+          barHeight: 64,
+          horizontalPadding: 0,
+          verticalPadding: 0,
+          barBorderRadius: _kMiuixCapsuleCornerRadius,
+          iconSize: 22,
+          labelFontSize: 11,
+          selectedIconColor: materialColors.primary,
+          unselectedIconColor: materialColors.onSurfaceVariant,
+          selectedLabelColor: materialColors.primary,
+          unselectedLabelColor: materialColors.onSurface,
+          indicatorColor: materialColors.primary.withValues(alpha: 0.16),
         ),
       );
     }
@@ -2034,8 +2111,8 @@ class NaviPaneState extends State<NaviPane>
     // On narrow layouts (`value <= 1`) the rail is parked completely offscreen
     // (`left <= -72`): keep the cheap flat surface there so a hidden rail never
     // pays for a backdrop blur or a glass shader.
-    if (isMiuixStyle && value > 1.0) {
-      // HyperOS sidebar over liquid glass: the rail is one surface whose shape
+    if (isLiquidGlassStyle && value > 1.0) {
+      // Liquid Glass sidebar: the rail is one package surface whose shape
       // and glass strength follow `railProgress`; the solid fallback keeps the
       // flat surface look when the quality policy degrades or Reduce
       // Transparency is on.
@@ -3522,21 +3599,13 @@ class _NaviMainViewState extends State<_NaviMainView>
                           ),
                         );
                       },
-                      // The capsule's glass is one surface: liquid glass when
-                      // the quality policy allows it, otherwise the existing
-                      // BackdropFilter fallback painted by `solidFallback`.
-                      // In Liquid Glass mode the single MiuixLiquidGlassSurface
-                      // wraps plain tab items directly (no inner Miuix glass
-                      // bar and no nested BackdropFilter layer).
+                      // The capsule's glass is one surface: in Liquid Glass
+                      // mode `GlassTabBar.bottom` owns its own glass layer, so
+                      // it is rendered directly without an outer surface. In
+                      // Miuix mode the adaptive MiuixLiquidGlassSurface keeps
+                      // its existing BackdropFilter solid fallback.
                       child: isLiquidGlassStyle
-                          ? MiuixLiquidGlassSurface(
-                              key: const ValueKey('miuix-nav-capsule-blur'),
-                              role: LiquidGlassRole.bottomBar,
-                              radius: _kMiuixCapsuleCornerRadius,
-                              blurSigma: _kMiuixCapsuleBlurSigma,
-                              activity: _bottomBarController,
-                              child: state.buildMiuixBottom(),
-                            )
+                          ? state.buildMiuixBottom()
                           : MiuixLiquidGlassSurface(
                               key: const ValueKey('miuix-nav-capsule-blur'),
                               role: LiquidGlassRole.bottomBar,
@@ -3552,7 +3621,9 @@ class _NaviMainViewState extends State<_NaviMainView>
                                   Positioned.fill(
                                     child: IgnorePointer(
                                       child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                         child: BackdropFilter(
                                           filter: ui.ImageFilter.blur(
                                             sigmaX: _kMiuixCapsuleBlurSigma,

@@ -354,8 +354,8 @@ class _ReaderSettingsState extends State<ReaderSettings> {
           backTooltip: 'Back'.tl,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-          child: _MiuixReaderSearchField(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: AppSearchField(
             controller: _searchController,
             hintText: 'Search settings'.tl,
             onChanged: (query) => setState(() {
@@ -479,6 +479,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
     );
     final legacyPage = _SettingsPageView(
       title: widget.translationOnly ? 'AI Translation' : 'Reading settings',
+      category: widget.translationOnly ? 8 : 1,
       description: widget.translationOnly
           ? 'Translation services, languages, models and performance'
           : 'Page layout, gestures and reading display',
@@ -2386,6 +2387,7 @@ class _MiuixRollingSettingsScaffoldState
       height: 1.15,
       letterSpacing: -0.3,
     );
+    final resolvedStyle = DefaultTextStyle.of(context).style.merge(style);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -2393,17 +2395,22 @@ class _MiuixRollingSettingsScaffoldState
           0.0,
           width - safe.left - safe.right - 48,
         );
+        // Measure the full title once so both the resting header and the
+        // shared Hero flight scale the complete string instead of ellipsizing
+        // it while the flight rect is still narrower than the destination.
         final painter = TextPainter(
-          text: TextSpan(text: widget.title, style: style),
+          text: TextSpan(text: widget.title, style: resolvedStyle),
           maxLines: 1,
-          ellipsis: '…',
           textDirection: Directionality.of(context),
           textScaler: titleScaler,
           locale: Localizations.maybeLocaleOf(context),
-        )..layout(maxWidth: maxTitleWidth);
+        )..layout();
         final titleSize = painter.size;
+        final expandedScale = titleSize.width > 0
+            ? math.min(1.0, maxTitleWidth / titleSize.width)
+            : 1.0;
         final expandedCenter = Offset(
-          24 + safe.left + titleSize.width / 2,
+          24 + safe.left + titleSize.width * expandedScale / 2,
           barHeight + titleExtent / 2,
         );
         final collapsedCenter = Offset(width / 2, barHeight / 2);
@@ -2430,7 +2437,26 @@ class _MiuixRollingSettingsScaffoldState
             final center =
                 Offset.lerp(expandedCenter, collapsedCenter, t)! +
                 Offset(0, overscroll);
-            final scale = 1 - (1 - collapsedScale) * t;
+            final scale = expandedScale + (collapsedScale - expandedScale) * t;
+            final titleText = Text(
+              widget.title,
+              maxLines: 1,
+              softWrap: false,
+              style: style,
+            );
+            // The Hero shuttle receives tight flight-rect constraints. Scale
+            // the complete title into that rect instead of letting the Text
+            // lay out narrow and draw an ellipsis mid-flight.
+            final flightTitle = FittedBox(
+              fit: BoxFit.contain,
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                softWrap: false,
+                style: resolvedStyle,
+                textScaler: titleScaler,
+              ),
+            );
             return Stack(
               children: [
                 Positioned(
@@ -2471,35 +2497,19 @@ class _MiuixRollingSettingsScaffoldState
                           child: Transform.scale(
                             scale: scale,
                             alignment: Alignment.center,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: maxTitleWidth,
-                              ),
-                              child: MediaQuery(
-                                data: MediaQuery.of(
-                                  context,
-                                ).copyWith(textScaler: titleScaler),
-                                child: widget.heroTag == null
-                                    ? Text(
-                                        widget.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        softWrap: false,
-                                        style: style,
-                                      )
-                                    : MiuixSharedHero(
-                                        tag: widget.heroTag!,
-                                        borderRadius: 0,
-                                        backgroundColor: Colors.transparent,
-                                        child: Text(
-                                          widget.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          softWrap: false,
-                                          style: style,
-                                        ),
-                                      ),
-                              ),
+                            child: MediaQuery(
+                              data: MediaQuery.of(
+                                context,
+                              ).copyWith(textScaler: titleScaler),
+                              child: widget.heroTag == null
+                                  ? titleText
+                                  : MiuixSharedHero(
+                                      tag: widget.heroTag!,
+                                      borderRadius: 0,
+                                      backgroundColor: Colors.transparent,
+                                      flightChild: flightTitle,
+                                      child: titleText,
+                                    ),
                             ),
                           ),
                         ),
@@ -2581,9 +2591,7 @@ class _MiuixReaderGlassCard extends StatelessWidget {
       // Matte solid grouped card per the Liquid Glass contract:
       // glass switches/sliders inside keep full refraction and never nest blur.
       final colors = theme.colorScheme;
-      final cardColor = dark
-          ? colors.surfaceContainerLow
-          : colors.surface;
+      final cardColor = dark ? colors.surfaceContainerLow : colors.surface;
       return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -2600,8 +2608,9 @@ class _MiuixReaderGlassCard extends StatelessWidget {
           color: Colors.transparent,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              vertical: (padding.resolve(Directionality.of(context)).vertical / 2)
-                  .clamp(4.0, 10.0),
+              vertical:
+                  (padding.resolve(Directionality.of(context)).vertical / 2)
+                      .clamp(4.0, 10.0),
               horizontal: 14,
             ),
             child: child,
@@ -2782,101 +2791,6 @@ class _MiuixReaderTopBar extends StatelessWidget {
   }
 }
 
-class _MiuixReaderSearchField extends StatelessWidget {
-  const _MiuixReaderSearchField({
-    required this.controller,
-    required this.hintText,
-    required this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final String hintText;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final tokens = MiuixTokens.of(context);
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        color: dark
-            ? Colors.white.withValues(alpha: 0.075)
-            : Colors.white.withValues(alpha: 0.80),
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.10)
-              : tokens.glassOutline.withValues(alpha: 0.45),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: dark
-                ? Colors.black.withValues(alpha: 0.18)
-                : colors.primary.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 16),
-          Icon(Icons.search_rounded, size: 20, color: colors.onSurfaceVariant),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              onChanged: onChanged,
-              textInputAction: TextInputAction.search,
-              style: TextStyle(fontSize: 15, color: colors.onSurface),
-              cursorColor: colors.primary,
-              decoration: InputDecoration(
-                hintText: hintText,
-                hintStyle: TextStyle(
-                  fontSize: 15,
-                  color: colors.onSurfaceVariant.withValues(alpha: 0.8),
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-          ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
-                ? const SizedBox(width: 16)
-                : IconButton(
-                    icon: Icon(
-                      Icons.cancel_rounded,
-                      size: 19,
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.8),
-                    ),
-                    tooltip: 'Clear'.tl,
-                    onPressed: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 44,
-                      height: 44,
-                    ),
-                  ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-    );
-  }
-}
-
 class _MiuixReaderSectionHeader extends StatelessWidget {
   const _MiuixReaderSectionHeader({required this.title, this.icon});
 
@@ -2982,6 +2896,7 @@ class _MiuixReaderSettingsView extends StatelessWidget {
     this.section,
     this.intro,
     this.showHeader = true,
+    this.category,
   });
 
   final String title;
@@ -2991,6 +2906,7 @@ class _MiuixReaderSettingsView extends StatelessWidget {
   final String? section;
   final Widget? intro;
   final bool showHeader;
+  final int? category;
 
   @override
   Widget build(BuildContext context) {
@@ -3167,7 +3083,9 @@ class _MiuixReaderSettingsView extends StatelessWidget {
           );
           if (showTopBar) {
             final sharedTitle = detail?.title ?? title;
-            final sharedIndex = _settingsCategories.indexOf(sharedTitle);
+            final sharedIndex = detail == null
+                ? category ?? _settingsCategories.indexOf(sharedTitle)
+                : _settingsCategories.indexOf(sharedTitle);
             final page = _MiuixReaderSurface(
               child: _MiuixRollingSettingsScaffold(
                 title: sharedTitle.tl,

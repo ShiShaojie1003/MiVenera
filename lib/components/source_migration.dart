@@ -28,8 +28,11 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
   final searchController = TextEditingController(text: comic.title);
   // 其他源默认全选
   final selectedSourceKeys = searchableSources
-      .where((source) => !acceptedLinks.any(
-          (link) => _sourceKeyFromPlatformId(link.platformId) == source.key))
+      .where(
+        (source) => !acceptedLinks.any(
+          (link) => _sourceKeyFromPlatformId(link.platformId) == source.key,
+        ),
+      )
       .map((source) => source.key)
       .toSet();
   var resultGroups = <_MigrationSearchGroup>[];
@@ -157,8 +160,14 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                             tilePadding: EdgeInsets.zero,
                             childrenPadding: const EdgeInsets.only(top: 8),
                             initiallyExpanded: true,
-                            backgroundColor: context.colorScheme.primaryContainer.withValues(alpha: 0.3),
-                            collapsedBackgroundColor: context.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                            backgroundColor: context
+                                .colorScheme
+                                .primaryContainer
+                                .withValues(alpha: 0.3),
+                            collapsedBackgroundColor: context
+                                .colorScheme
+                                .primaryContainer
+                                .withValues(alpha: 0.3),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -207,30 +216,45 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                       border: Border.all(
                                         color: selectedLinkedSource == link
                                             ? context.colorScheme.primary
-                                            : context.colorScheme.outlineVariant,
-                                        width: selectedLinkedSource == link ? 2 : 1,
+                                            : context
+                                                  .colorScheme
+                                                  .outlineVariant,
+                                        width: selectedLinkedSource == link
+                                            ? 2
+                                            : 1,
                                       ),
                                     ),
                                     child: Row(
                                       children: [
                                         // 封面
                                         ClipRRect(
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                           child: SizedBox(
                                             width: 48,
                                             height: 64,
-                                            child: link.comicCoverUri == null || link.comicCoverUri!.isEmpty
+                                            child:
+                                                link.comicCoverUri == null ||
+                                                    link.comicCoverUri!.isEmpty
                                                 ? Container(
-                                                    color: context.colorScheme.surfaceContainerHighest,
+                                                    color: context
+                                                        .colorScheme
+                                                        .surfaceContainerHighest,
                                                     child: Icon(
                                                       Icons.book,
-                                                      color: context.colorScheme.onSurfaceVariant,
+                                                      color: context
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
                                                     ),
                                                   )
                                                 : AnimatedImage(
                                                     image: CachedImageProvider(
                                                       link.comicCoverUri!,
-                                                      sourceKey: _sourceKeyFromPlatformId(link.platformId),
+                                                      sourceKey:
+                                                          _sourceKeyFromPlatformId(
+                                                            link.platformId,
+                                                          ),
                                                       cid: link.sourceComicId,
                                                     ),
                                                     fit: BoxFit.cover,
@@ -241,7 +265,8 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                         // 信息
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               // 标题
                                               Text(
@@ -255,13 +280,16 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                               ),
                                               const SizedBox(height: 4),
                                               // 作者
-                                              if (link.comicAuthor != null && link.comicAuthor!.isNotEmpty)
+                                              if (link.comicAuthor != null &&
+                                                  link.comicAuthor!.isNotEmpty)
                                                 Row(
                                                   children: [
                                                     Icon(
                                                       Icons.person_outline,
                                                       size: 14,
-                                                      color: context.colorScheme.onSurfaceVariant,
+                                                      color: context
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
                                                     ),
                                                     const SizedBox(width: 4),
                                                     Expanded(
@@ -269,10 +297,13 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                                         link.comicAuthor!,
                                                         style: TextStyle(
                                                           fontSize: 12,
-                                                          color: context.colorScheme.onSurfaceVariant,
+                                                          color: context
+                                                              .colorScheme
+                                                              .onSurfaceVariant,
                                                         ),
                                                         maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
                                                       ),
                                                     ),
                                                   ],
@@ -284,7 +315,9 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                                   Icon(
                                                     Icons.source,
                                                     size: 14,
-                                                    color: context.colorScheme.primary,
+                                                    color: context
+                                                        .colorScheme
+                                                        .primary,
                                                   ),
                                                   const SizedBox(width: 4),
                                                   Expanded(
@@ -292,11 +325,15 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                                       link.sourceName,
                                                       style: TextStyle(
                                                         fontSize: 12,
-                                                        color: context.colorScheme.primary,
-                                                        fontWeight: FontWeight.w500,
+                                                        color: context
+                                                            .colorScheme
+                                                            .primary,
+                                                        fontWeight:
+                                                            FontWeight.w500,
                                                       ),
                                                       maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                     ),
                                                   ),
                                                 ],
@@ -314,7 +351,9 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                         else
                                           Icon(
                                             Icons.radio_button_unchecked,
-                                            color: context.colorScheme.outlineVariant,
+                                            color: context
+                                                .colorScheme
+                                                .outlineVariant,
                                             size: 24,
                                           ),
                                       ],
@@ -323,13 +362,16 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                 ),
                             ],
                           ),
-                        if (acceptedLinks.isNotEmpty) const SizedBox(height: 16),
+                        if (acceptedLinks.isNotEmpty)
+                          const SizedBox(height: 16),
                         if (acceptedLinks.isNotEmpty)
                           Row(
                             children: [
                               Expanded(child: Divider()),
                               Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
                                 child: Text(
                                   'OR'.tl,
                                   style: TextStyle(
@@ -341,7 +383,8 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                               Expanded(child: Divider()),
                             ],
                           ),
-                        if (acceptedLinks.isNotEmpty) const SizedBox(height: 16),
+                        if (acceptedLinks.isNotEmpty)
+                          const SizedBox(height: 16),
                         // 其他源 - 搜索后迁移
                         Text(
                           acceptedLinks.isNotEmpty
@@ -367,18 +410,9 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                           },
                         ),
                         const SizedBox(height: 12),
-                        TextField(
+                        AppSearchField(
                           controller: searchController,
-                          decoration: InputDecoration(
-                            labelText: 'Search by title'.tl,
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.search),
-                              onPressed: isSearching
-                                  ? null
-                                  : () => runSearch(setState, context),
-                            ),
-                          ),
+                          hintText: 'Search by title'.tl,
                           onSubmitted: (_) => runSearch(setState, context),
                         ),
                         const SizedBox(height: 12),
@@ -497,7 +531,9 @@ void showSourceMigrationDialog(BuildContext context, FavoriteItem comic) {
                                 await SourceMigrationTaskManager.instance
                                     .migrateSingle(
                                       source: comic,
-                                      target: favoriteItemFromComic(targetComic),
+                                      target: favoriteItemFromComic(
+                                        targetComic,
+                                      ),
                                       migrateHistory: migrateHistory,
                                       replaceFavorite: replaceFavorite,
                                     );
@@ -816,11 +852,7 @@ class _StableMigrationSourceFilterChip extends StatelessWidget {
             child: selected ? const Icon(Icons.check, size: 16) : null,
           ),
           if (isLinked) ...[
-            Icon(
-              Icons.link,
-              size: 14,
-              color: context.colorScheme.primary,
-            ),
+            Icon(Icons.link, size: 14, color: context.colorScheme.primary),
             const SizedBox(width: 4),
           ],
           Text(label),

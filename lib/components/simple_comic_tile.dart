@@ -155,6 +155,7 @@ class SimpleComicTile extends StatelessWidget {
     if (heroID != null) {
       child = MiuixSharedHero(
         tag: MiuixSharedTags.comicCover(heroID!),
+        keepSourceSurface: true,
         child: child,
       );
     }

@@ -68,7 +68,9 @@ void main() {
   }
 
   for (final locale in ['en-US', 'zh-CN', 'zh-TW']) {
-    testWidgets('crash history is searchable and opens in $locale', (tester) async {
+    testWidgets('crash history is searchable and opens in $locale', (
+      tester,
+    ) async {
       appdata.settings['language'] = locale;
       await open(tester, locale == 'en-US' ? 1100 : 390);
       await tester.enterText(find.byType(TextField).first, switch (locale) {
@@ -77,12 +79,19 @@ void main() {
         _ => 'detailed diagnostics',
       });
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-result-Crashes & unexpected exits')));
+      await tester.tap(
+        find.byKey(
+          const ValueKey('settings-result-Crashes & unexpected exits'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Diagnostics & debugging'.tl), findsOneWidget);
       await openSection(tester, 'Crashes & unexpected exits');
       expect(find.byType(CrashHistoryPage), findsOneWidget);
-      expect(find.text('No crashes or unexpected exits recorded'.tl), findsOneWidget);
+      expect(
+        find.text('No crashes or unexpected exits recorded'.tl),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -96,32 +105,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('portable mode is searchable and opt-in on Windows in $locale', (
-      tester,
-    ) async {
-      final dir = temporary.createTempSync('portable-');
-      final storage = App.portableStorage = PortableStorage(dir);
-      addTearDown(() => App.portableStorage = null);
-      appdata.settings['language'] = locale;
-      await open(tester, locale == 'en-US' ? 1080 : 510);
-      await search(tester, 'Portable mode');
-      final toggle = find.byType(SwitchListTile);
-      expect(toggle, findsOneWidget);
-      await tester.ensureVisible(toggle);
-      await tester.pumpAndSettle();
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(find.text('Start fresh'.tl), findsOneWidget);
-      await tester.tap(find.text('Copy existing data'.tl));
-      await tester.pumpAndSettle();
-      expect(storage.mode, PortableMode.copy);
-      expect(storage.active, isFalse);
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Confirm'.tl));
-      await tester.pumpAndSettle();
-      expect(storage.mode, PortableMode.system);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    testWidgets(
+      'portable mode is searchable and opt-in on Windows in $locale',
+      (tester) async {
+        final dir = temporary.createTempSync('portable-');
+        final storage = App.portableStorage = PortableStorage(dir);
+        addTearDown(() => App.portableStorage = null);
+        appdata.settings['language'] = locale;
+        await open(tester, locale == 'en-US' ? 1080 : 510);
+        await search(tester, 'Portable mode');
+        final toggle = find.byType(SwitchListTile);
+        expect(toggle, findsOneWidget);
+        await tester.ensureVisible(toggle);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(find.text('Start fresh'.tl), findsOneWidget);
+        await tester.tap(find.text('Copy existing data'.tl));
+        await tester.pumpAndSettle();
+        expect(storage.mode, PortableMode.copy);
+        expect(storage.active, isFalse);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Confirm'.tl));
+        await tester.pumpAndSettle();
+        expect(storage.mode, PortableMode.system);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets('search locates the changelog in About in $locale', (
       tester,
@@ -329,9 +340,8 @@ void main() {
         App.rootContext,
         Builder(
           builder: (context) => TextButton(
-            onPressed: () => context.to(
-              () => const Scaffold(body: Text('inner page')),
-            ),
+            onPressed: () =>
+                context.to(() => const Scaffold(body: Text('inner page'))),
             child: const Text('open inner'),
           ),
         ),
@@ -401,12 +411,22 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('settings-category-4')));
           await tester.pumpAndSettle();
-          final searchField = find.byType(TextField).first;
+          final appSearch = find.byType(AppSearchField);
+          expect(appSearch, findsOneWidget);
           expect(find.byType(TextField), findsOneWidget);
-          final searchSurface = find
-              .ancestor(of: searchField, matching: find.byType(Material))
-              .first;
+          final searchField = find.byType(TextField).first;
           final field = tester.widget<TextField>(searchField);
+          expect(
+            find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: appSearch,
+              matching: find.byType(MiuixSearchHeroSurface),
+            ),
+            findsOneWidget,
+          );
           expect(
             tester.getRect(searchField).right,
             lessThanOrEqualTo(
@@ -418,17 +438,10 @@ void main() {
             greaterThan(tester.getRect(find.text('Settings')).bottom),
           );
           expect(field.focusNode!.hasFocus, isFalse);
-          expect(field.decoration!.filled, isTrue);
-          expect(
-            field.decoration!.fillColor,
-            isNot(tester.widget<Material>(searchSurface).color),
-          );
-          expect(
-            (field.decoration!.enabledBorder ?? field.decoration!.border)!
-                .borderSide
-                .style,
-            BorderStyle.solid,
-          );
+          expect(field.decoration!.filled, isFalse);
+          expect(field.decoration!.fillColor, Colors.transparent);
+          expect(field.decoration!.prefixIcon, isNull);
+          expect(field.decoration!.suffixIcon, isNull);
           expect(tester.takeException(), isNull);
         },
       );
@@ -445,9 +458,18 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(searchField).focusNode!.hasFocus, isTrue);
+    final appSearch = find.byType(AppSearchField);
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
 
     await tester.enterText(searchField, 'Language');
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.clear)),
+      findsOneWidget,
+    );
     final result = find.byKey(const ValueKey('settings-result-Language'));
     expect(result, findsOneWidget);
     expect(
@@ -518,6 +540,40 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets('general settings search uses the shared transparent field', (
+    tester,
+  ) async {
+    await open(tester, 390);
+    final appSearch = find.byType(AppSearchField);
+    expect(appSearch, findsOneWidget);
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.search)),
+      findsOneWidget,
+    );
+    final searchField = find.byType(TextField).first;
+    final field = tester.widget<TextField>(searchField);
+    expect(field.decoration!.filled, isFalse);
+    expect(field.decoration!.fillColor, Colors.transparent);
+    expect(field.decoration!.prefixIcon, isNull);
+    expect(field.decoration!.suffixIcon, isNull);
+
+    await tester.enterText(searchField, 'Language');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-result-Language')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: appSearch, matching: find.byIcon(Icons.clear)),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
+    expect(find.byKey(const ValueKey('settings-category-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('settings use the available pane width inside a wide window', (
     tester,

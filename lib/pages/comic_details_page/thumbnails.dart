@@ -106,7 +106,8 @@ class _ComicThumbnailsState extends State<_ComicThumbnails> {
                       children: [
                         Expanded(
                           child: InkWell(
-                            onTap: () => state.read(null, index + 1),
+                            onTap: () =>
+                                state.readFrom(context, null, index + 1),
                             borderRadius: const BorderRadius.all(
                               Radius.circular(12),
                             ),

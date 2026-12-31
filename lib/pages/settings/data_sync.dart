@@ -166,6 +166,7 @@ class _DataSyncSettingsState extends State<DataSyncSettings> {
   Widget build(BuildContext context) {
     return _SettingsPageView(
       title: widget.storageOnly ? 'Downloads & storage' : 'Sync & data',
+      category: widget.storageOnly ? 9 : 3,
       description: widget.storageOnly
           ? 'Downloads, cache and saved files'
           : 'WebDAV, backups and data management',

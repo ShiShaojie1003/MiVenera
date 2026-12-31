@@ -37,6 +37,15 @@ abstract mixin class _ComicPageActions {
 
   void revealChapters();
 
+  /// Bounds and image for a cover-to-reader route transition. The details page
+  /// owns the source geometry so the root-reader route can animate from the
+  /// exact on-screen cover rather than guessing a thumbnail position.
+  Rect? get readerCoverRect;
+  Rect? rectForReadingSource(BuildContext context);
+  bool get readerCoverAvailable;
+  ImageProvider get readerCoverImage;
+  void setReaderCoverTransitionHidden(bool hidden);
+
   bool isOpeningReader = false;
 
   /// Whether this comic's chapter list is currently rendered with same-title
@@ -362,11 +371,23 @@ abstract mixin class _ComicPageActions {
     unawaited(_openReader(ep: ep, page: page, group: group));
   }
 
+  void readFrom(BuildContext sourceContext, [int? ep, int? page, int? group]) {
+    unawaited(
+      _openReader(
+        ep: ep,
+        page: page,
+        group: group,
+        sourceContext: sourceContext,
+      ),
+    );
+  }
+
   Future<void> _openReader({
     int? ep,
     int? page,
     int? group,
     bool resume = false,
+    BuildContext? sourceContext,
   }) async {
     if (isOpeningReader) return;
     isOpeningReader = true;
@@ -436,20 +457,74 @@ abstract mixin class _ComicPageActions {
       progress.title = details.title;
       progress.subtitle = details.subTitle ?? '';
       progress.cover = details.cover;
-      await App.rootContext.to(
-        () => Reader(
-          type: details.comicType,
-          cid: details.id,
-          name: details.title,
-          chapters: details.chapters,
-          initialChapter: ep,
-          initialPage: page,
-          initialChapterGroup: group,
-          history: progress,
-          author: details.findAuthor() ?? '',
-          tags: details.plainTags,
-        ),
+      final screen = Offset.zero & MediaQuery.sizeOf(context);
+      final topBarHeight = (MediaQuery.paddingOf(context).top + 52.0)
+          .clamp(0.0, screen.height)
+          .toDouble();
+      final visibleBelowTopBar = Rect.fromLTRB(
+        screen.left,
+        screen.top + topBarHeight,
+        screen.right,
+        screen.bottom,
       );
+      final coverRect = this.readerCoverRect;
+      Rect? visibleCoverRect;
+      if (coverRect != null && readerCoverAvailable) {
+        final clipped = coverRect.intersect(visibleBelowTopBar);
+        if (clipped.width > 24 && clipped.height > 24) {
+          visibleCoverRect = clipped;
+        }
+      }
+      Rect? buttonRect;
+      if (sourceContext != null) {
+        buttonRect = rectForReadingSource(sourceContext);
+      }
+      final Rect? clippedButtonRect = buttonRect == null
+          ? null
+          : buttonRect.intersect(screen);
+      final Rect? sourceRect =
+          visibleCoverRect ??
+          (clippedButtonRect != null &&
+                  clippedButtonRect.width > 8 &&
+                  clippedButtonRect.height > 8
+              ? clippedButtonRect
+              : sourceContext == null
+              ? coverRect
+              : buttonRect);
+      final useCoverImage = visibleCoverRect != null;
+      final animateCover =
+          sourceRect != null && !MiuixMotion.reduceMotionOf(context);
+      if (animateCover && useCoverImage) {
+        setReaderCoverTransitionHidden(true);
+      }
+      final readerCoverImage = this.readerCoverImage;
+      try {
+        await App.rootContext.to(
+          () => Reader(
+            type: details.comicType,
+            cid: details.id,
+            name: details.title,
+            chapters: details.chapters,
+            initialChapter: ep,
+            initialPage: page,
+            initialChapterGroup: group,
+            history: progress,
+            author: details.findAuthor() ?? '',
+            tags: details.plainTags,
+          ),
+          transition: animateCover
+              ? MiuixReaderCoverPageTransitionsBuilder(
+                  sourceRect: sourceRect,
+                  sourceRadius: useCoverImage ? 14.0 : 12.0,
+                  coverImage: useCoverImage ? readerCoverImage : null,
+                )
+              : null,
+        );
+      } finally {
+        if (animateCover && useCoverImage && mounted) {
+          setReaderCoverTransitionHidden(false);
+        }
+      }
       if (mounted) onReadEnd();
     } finally {
       isOpeningReader = false;
@@ -457,8 +532,8 @@ abstract mixin class _ComicPageActions {
     }
   }
 
-  void continueRead() {
-    unawaited(_openReader(resume: true));
+  void continueRead({BuildContext? sourceContext}) {
+    unawaited(_openReader(resume: true, sourceContext: sourceContext));
   }
 
   void onReadEnd();
@@ -691,18 +766,27 @@ abstract mixin class _ComicPageActions {
         text: 'Change cover'.tl,
         onClick: () async {
           try {
-            final selected = await selectFile(ext: ComicCoverStore.imageExtensions);
+            final selected = await selectFile(
+              ext: ComicCoverStore.imageExtensions,
+            );
             if (selected != null) {
-              await ComicCoverStore.setFile(comic.sourceKey, comic.id, selected);
+              await ComicCoverStore.setFile(
+                comic.sourceKey,
+                comic.id,
+                selected,
+              );
             }
           } catch (e, s) {
             Log.error('Comic cover', e, s);
-            if (context.mounted) context.showMessage(message: 'Failed to set the cover'.tl);
+            if (context.mounted)
+              context.showMessage(message: 'Failed to set the cover'.tl);
           }
         },
       ),
       if (ComicCoverStore.reference(comic.sourceKey, comic.id) != null ||
-          (_isCollection && ComicCollectionStore.find(comic.id)?.customCover.isNotEmpty == true))
+          (_isCollection &&
+              ComicCollectionStore.find(comic.id)?.customCover.isNotEmpty ==
+                  true))
         MenuEntry(
           icon: Icons.restart_alt,
           text: 'Restore default cover'.tl,

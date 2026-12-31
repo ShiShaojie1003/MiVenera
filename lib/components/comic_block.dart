@@ -94,10 +94,7 @@ void showBlockDialog({
                         // part after the namespace), so the entry also matches
                         // comics that carry the tag without a namespace.
                         text: translate
-                            ? item
-                                .split(':')
-                                .last
-                                .translateTagIfNeed
+                            ? item.split(':').last.translateTagIfNeed
                             : item,
                         isSelected: picked.contains(item),
                         onTap: () {
@@ -182,7 +179,9 @@ class MatchedBlockingRules extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final words = comics.expand(matchingBlockedWords).toSet();
-    final tags = comics.expand((item) => matchingBlockedTags(item.tags)).toSet();
+    final tags = comics
+        .expand((item) => matchingBlockedTags(item.tags))
+        .toSet();
     final style = Theme.of(context).textTheme.titleSmall;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -243,7 +242,8 @@ Iterable<String> matchingBlockedWords(Comic item) sync* {
 /// compared against the value half of `namespace:value`, which is the form the
 /// block dialog stores; an entry typed with a namespace is compared whole, for
 /// users who want to pin a rule to one namespace.
-String? blockedTagOf(List<String>? tags) => matchingBlockedTags(tags).firstOrNull;
+String? blockedTagOf(List<String>? tags) =>
+    matchingBlockedTags(tags).firstOrNull;
 
 Iterable<String> matchingBlockedTags(List<String>? tags) sync* {
   if (tags == null || tags.isEmpty) return;

@@ -61,6 +61,7 @@ class _AboutSettingsState extends State<AboutSettings> {
     return _SettingsPageView(
       title: 'About & help',
       description: 'Version information, help and troubleshooting',
+      category: 7,
       section: section,
       onOpenSection: _openSection,
       intro: Padding(

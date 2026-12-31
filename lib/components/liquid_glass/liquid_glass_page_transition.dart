@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart'
+    show GlassPageTransitionClip;
 import 'package:venera/components/liquid_glass/liquid_glass_quality_policy.dart';
 import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 
@@ -8,13 +10,13 @@ import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 /// liquid-glass rim glow while the page moves.
 ///
 /// The motion itself is still produced by [MiuixPageTransitionsBuilder] — the
-/// single source of truth for the slide, the covered-page parallax and the
-/// Android predictive-back gesture. This builder only paints a non-clipping
-/// rim along the moving page edges (no `ClipRRect`/saveLayer, no second
-/// BackdropFilter) whose opacity follows `sin(π · t)` so it peaks mid-flight
-/// and vanishes at rest. That keeps the transition cheap enough for the pages
-/// where the prompt allows selective glass (settings secondary/tertiary
-/// pages) without touching the rest of the app.
+/// single source of truth for the slide, covered-page parallax and Android
+/// predictive-back gesture. This builder optionally applies the upstream
+/// [GlassPageTransitionClip] with the same route animation (no second route or
+/// gesture detector), then paints a non-clipping rim along the moving page
+/// edges (no extra BackdropFilter) whose opacity follows `sin(π · t)` so it
+/// peaks mid-flight and vanishes at rest. It remains scoped to settings
+/// secondary/tertiary pages, leaving all other routes unchanged.
 ///
 /// The rim is skipped when Reduce Motion is on or the quality policy resolves
 /// to [LiquidGlassTier.solid].
@@ -22,6 +24,7 @@ class MiuixLiquidGlassPageTransitionsBuilder extends PageTransitionsBuilder {
   const MiuixLiquidGlassPageTransitionsBuilder({
     this.cornerRadius = 28.0,
     this.maxRimOpacity = 0.5,
+    this.transitionCornerRadius,
   });
 
   /// Corner radius of the glass rim while the page is moving.
@@ -29,6 +32,13 @@ class MiuixLiquidGlassPageTransitionsBuilder extends PageTransitionsBuilder {
 
   /// Peak opacity of the rim highlight.
   final double maxRimOpacity;
+
+  /// Optional upstream glass card clip applied during this route transition.
+  /// Null preserves the Miuix route's existing unclipped edge behavior.
+  /// The route's own [animation] remains the sole progress source, including
+  /// Android predictive back progress; this does not add a second route or
+  /// gesture detector.
+  final double? transitionCornerRadius;
 
   @override
   Widget buildTransitions<T>(
@@ -66,12 +76,20 @@ class MiuixLiquidGlassPageTransitionsBuilder extends PageTransitionsBuilder {
         ],
       );
     }
+    final clipped = transitionCornerRadius == null
+        ? decorated
+        : GlassPageTransitionClip(
+            cornerRadius: transitionCornerRadius,
+            primaryAnimation: animation,
+            secondaryAnimation: secondaryAnimation,
+            child: decorated,
+          );
     return const MiuixPageTransitionsBuilder().buildTransitions(
       route,
       context,
       animation,
       secondaryAnimation,
-      decorated,
+      clipped,
     );
   }
 }
@@ -104,8 +122,9 @@ class MiuixGlassPageRimPainter extends CustomPainter {
       rect.deflate(0.5),
       Radius.circular(r),
     );
-    final highlight = (dark ? Colors.white : Colors.white)
-        .withValues(alpha: dark ? strength : strength * 0.9);
+    final highlight = (dark ? Colors.white : Colors.white).withValues(
+      alpha: dark ? strength : strength * 0.9,
+    );
     final faint = Colors.white.withValues(alpha: strength * 0.25);
     final paint = Paint()
       ..style = PaintingStyle.stroke

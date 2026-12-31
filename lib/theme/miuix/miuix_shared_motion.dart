@@ -68,6 +68,7 @@ class MiuixSharedHero extends StatelessWidget {
     this.backgroundColor,
     this.flightChild,
     this.surfaceBuilder,
+    this.keepSourceSurface = false,
   });
 
   final Object tag;
@@ -88,6 +89,16 @@ class MiuixSharedHero extends StatelessWidget {
   /// search transition uses this so the circular action, the pull preview and
   /// the search field all reuse one glass surface at every progress value.
   final Widget Function(BuildContext context, double progress)? surfaceBuilder;
+
+  /// Whether the flight keeps painting the outgoing (from) hero's visual for
+  /// the whole transition instead of swapping to the incoming hero's subtree.
+  ///
+  /// Cover images are painted by stateful image widgets. Swapping to the
+  /// destination's freshly mounted image widget starts a second decode and can
+  /// show a blank tile for several frames even though the tapped cover was
+  /// already on screen. Keeping the outgoing, already-decoded visual removes
+  /// that gap; the destination cover continues loading underneath the flight.
+  final bool keepSourceSurface;
 
   final Color? backgroundColor;
 
@@ -137,22 +148,26 @@ class MiuixSharedHero extends StatelessWidget {
             final activeContext = pushing ? toContext : fromContext;
             final activeAnimation =
                 ModalRoute.of(activeContext)?.animation ?? animation;
+            final keepSourceSurface =
+                fromHero?.keepSourceSurface == true ||
+                toHero?.keepSourceSurface == true;
+            final outgoing = _flightSurface(fromHero, toHero, child);
             return _MiuixSharedHeroShuttle(
               animation: activeAnimation,
               sourceRadius: sourceRadius,
               destinationRadius: destinationRadius,
-              sourceSurface: _flightSurface(
-                sourceHero,
-                destinationHero,
-                child,
-              ),
-              destinationSurface: _flightSurface(
-                destinationHero,
-                sourceHero,
-                child,
-              ),
-              sourceBackground: sourceHero?.backgroundColor,
-              destinationBackground: destinationHero?.backgroundColor,
+              sourceSurface: keepSourceSurface
+                  ? outgoing
+                  : _flightSurface(sourceHero, destinationHero, child),
+              destinationSurface: keepSourceSurface
+                  ? outgoing
+                  : _flightSurface(destinationHero, sourceHero, child),
+              sourceBackground: keepSourceSurface
+                  ? fromHero?.backgroundColor ?? toHero?.backgroundColor
+                  : sourceHero?.backgroundColor,
+              destinationBackground: keepSourceSurface
+                  ? fromHero?.backgroundColor ?? toHero?.backgroundColor
+                  : destinationHero?.backgroundColor,
               fallbackBackground: fallbackBackground,
               surfaceBuilder: surfaceBuilder,
             );

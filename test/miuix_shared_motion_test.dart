@@ -68,22 +68,21 @@ void main() {
                         reverseTransitionDuration: const Duration(
                           milliseconds: 400,
                         ),
-                        pageBuilder:
-                            (context, animation, secondaryAnimation) =>
-                                Scaffold(
-                                  body: Center(
-                                    child: MiuixSharedHero(
-                                      tag: 'interruptible',
-                                      borderRadius: destinationRadius,
-                                      backgroundColor: destinationColor,
-                                      child: const SizedBox(
-                                        key: destinationKey,
-                                        width: 120,
-                                        height: 120,
-                                      ),
-                                    ),
+                        pageBuilder: (context, animation, secondaryAnimation) =>
+                            Scaffold(
+                              body: Center(
+                                child: MiuixSharedHero(
+                                  tag: 'interruptible',
+                                  borderRadius: destinationRadius,
+                                  backgroundColor: destinationColor,
+                                  child: const SizedBox(
+                                    key: destinationKey,
+                                    width: 120,
+                                    height: 120,
                                   ),
                                 ),
+                              ),
+                            ),
                         transitionsBuilder:
                             (context, animation, secondaryAnimation, child) =>
                                 child,
@@ -146,27 +145,99 @@ void main() {
     },
   );
 
-  testWidgets('default Hero keeps Flutter offstage placeholder instead of duplicating source', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: MiuixSharedHero(
-            tag: 'placeholder',
-            child: SizedBox(
-              key: ValueKey('hero-source-content'),
-              width: 42,
-              height: 42,
+  testWidgets(
+    'cover hero keeps the outgoing loaded image visible throughout push and pop',
+    (tester) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      const sourceKey = ValueKey('hero-loaded-cover');
+      const destinationKey = ValueKey('hero-destination-cover');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          home: Scaffold(
+            body: Center(
+              child: MiuixSharedHero(
+                tag: 'cover-flight',
+                keepSourceSurface: true,
+                child: GestureDetector(
+                  key: sourceKey,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    navigatorKey.currentState!.push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          body: Center(
+                            child: MiuixSharedHero(
+                              tag: 'cover-flight',
+                              keepSourceSurface: true,
+                              borderRadius: 14,
+                              child: const SizedBox(
+                                key: destinationKey,
+                                width: 140,
+                                height: 190,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const SizedBox(width: 70, height: 96),
+                ),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    final hero = tester.widget<Hero>(find.byType(Hero));
-    expect(hero.placeholderBuilder, isNull);
-    expect(tester.takeException(), isNull);
-  });
+      );
+
+      await tester.tap(find.byKey(sourceKey));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      // Mid-flight must paint the already-loaded outgoing visual, not the
+      // destination's fresh state (which may still be decoding).
+      expect(find.byKey(sourceKey), findsOneWidget);
+      expect(find.byKey(destinationKey), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(destinationKey), findsOneWidget);
+
+      navigatorKey.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      // On pop the detail cover was on screen: keep it visible while closing.
+      expect(find.byKey(destinationKey), findsOneWidget);
+      expect(find.byKey(sourceKey), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(sourceKey), findsOneWidget);
+      expect(find.byKey(destinationKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'default Hero keeps Flutter offstage placeholder instead of duplicating source',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: MiuixSharedHero(
+              tag: 'placeholder',
+              child: SizedBox(
+                key: ValueKey('hero-source-content'),
+                width: 42,
+                height: 42,
+              ),
+            ),
+          ),
+        ),
+      );
+      final hero = tester.widget<Hero>(find.byType(Hero));
+      expect(hero.placeholderBuilder, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('disabled shared Hero does not create a Hero', (tester) async {
     await tester.pumpWidget(

@@ -117,34 +117,32 @@ class _AppbarState extends State<Appbar> {
       );
     }
     if (isLiquidGlassStyle) {
-      // Single liquid-glass top bar surface instead of a BackdropFilter blur
-      // band stacked over scrolling content.
+      // A full-width glass platter's shader rim reads as a rectangular frame
+      // on this edge-to-edge bar. Use the same progressive blur + tint fade as
+      // the main pages instead: it blends into the body with no bottom edge.
+      // The bar itself is no longer refractive, but keep its controls in the
+      // solid scope so circular glass buttons do not add a second shader pass.
       final body = Padding(
         padding: EdgeInsets.only(top: context.padding.top),
-        child: row,
+        child: InheritedGlassSurfaceStyle(
+          surfaceStyle: GlassSurfaceStyle.solid,
+          child: row,
+        ),
       );
-      return Material(
-        color: Colors.transparent,
-        elevation: widget.style == AppbarStyle.shadow
-            ? 2 * _scrollUnderProgress
-            : 0,
-        child: SizedBox(
-          height: _kAppBarHeight + context.padding.top,
-          width: double.infinity,
-          child: MiuixLiquidGlassSurface(
-            role: LiquidGlassRole.topBar,
-            radius: 0,
-            blurSigma: 14,
-            solidFallback: (context) => Material(
-              color: backgroundColor,
-              elevation: 0,
-              child: body,
+      return SizedBox(
+        height: _kAppBarHeight + context.padding.top,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: MiuixGradientBarBackdrop(
+                color: backgroundColor,
+                progress: _scrollUnderProgress,
+              ),
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: body,
-            ),
-          ),
+            Material(type: MaterialType.transparency, child: body),
+          ],
         ),
       );
     }
@@ -310,22 +308,30 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
       final glassColor =
           Theme.of(context).appBarTheme.backgroundColor ??
           context.colorScheme.surface;
+      // The shader rim on an edge-to-edge platter draws a visible rectangle
+      // around the comic-details header. Paint the same progressive blur/tint
+      // fade used by the main pages so the bar dissolves into the body instead
+      // of ending on a border. Keep interactive controls in the solid scope.
+      final glassBody = InheritedGlassSurfaceStyle(
+        surfaceStyle: GlassSurfaceStyle.solid,
+        child: body,
+      );
       return SizedBox.expand(
-        child: MiuixLiquidGlassSurface(
-          role: LiquidGlassRole.topBar,
-          radius: radius,
-          blurSigma: 14,
-          solidFallback: (context) => Material(
-            color: glassColor,
-            elevation: style == AppbarStyle.shadow && shrinkOffset != 0 ? 2 : 0,
-            borderRadius: BorderRadius.circular(radius),
-            child: body,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            borderRadius: BorderRadius.circular(radius),
-            child: body,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: MiuixGradientBarBackdrop(
+                color: glassColor,
+                progress: shrinkOffset == 0 ? 0.0 : 1.0,
+              ),
+            ),
+            Material(
+              type: MaterialType.transparency,
+              borderRadius: BorderRadius.circular(radius),
+              child: glassBody,
+            ),
+          ],
         ),
       );
     }
@@ -1539,19 +1545,17 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     // shared glass pill so the circle button keeps morphing into it.
     // The field lives inside the shared search hero surface, so the circular
     // toolbar action, the pull preview, the flight shuttle and this persistent
-    // field are the same glass pill at every stage of the morph.
-    final field = TextField(
-      focusNode: focusNode,
+    // field are the same glass pill at every stage of the morph, with the
+    // same leading glyph, centred text and inline clear button.
+    final field = _SearchFieldRow(
       controller: editingController,
-      decoration: InputDecoration(
-        hintText: "Search".tl,
-        border: InputBorder.none,
-        isCollapsed: true,
-      ),
+      hintText: "Search".tl,
+      height: MiuixSearchHeroSurface.heightDefault,
+      focusNode: focusNode,
+      onChanged: onChanged,
       onSubmitted: (text) {
         controller.onSearch?.call(text);
       },
-      onChanged: onChanged,
     );
     return Container(
       height: _kAppBarHeight + topPadding,
@@ -1563,21 +1567,6 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
           const SizedBox(width: 8),
           const BackButton(),
           Expanded(child: _buildSearchSurface(context, field)),
-          ListenableBuilder(
-            listenable: editingController,
-            builder: (context, child) {
-              return editingController.text.isEmpty
-                  ? const SizedBox()
-                  : IconButton(
-                      iconSize: 20,
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        editingController.clear();
-                        onChanged?.call("");
-                      },
-                    );
-            },
-          ),
           if (action != null) action!,
           const SizedBox(width: 8),
         ],
@@ -1598,6 +1587,7 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
         valueListenable: motion.listenableOf(MiuixMotionChannel.globalSearch),
         builder: (context, state, _) => MiuixSearchHeroSurface(
           progress: state.visualProgress.clamp(0.0, 1.0).toDouble(),
+          padding: EdgeInsets.zero,
           child: field,
         ),
       );
@@ -1609,9 +1599,16 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
       backgroundColor: Theme.of(
         context,
       ).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
-      surfaceBuilder: (context, progress) =>
-          MiuixSearchHeroSurface(progress: progress, child: field),
-      child: MiuixSearchHeroSurface(progress: 1.0, child: field),
+      surfaceBuilder: (context, progress) => MiuixSearchHeroSurface(
+        progress: progress,
+        padding: EdgeInsets.zero,
+        child: field,
+      ),
+      child: MiuixSearchHeroSurface(
+        progress: 1.0,
+        padding: EdgeInsets.zero,
+        child: field,
+      ),
     );
   }
 
@@ -1702,8 +1699,17 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.paddingOf(context).top;
-    // Same flat Miuix look as the pinned sliver bar: plain surface, no
-    // divider under the row.
+    // Same flat header and shared glass pill as the pinned sliver bar: plain
+    // surface, no divider under the row and no duplicate clear button outside
+    // the pill.
+    final field = _SearchFieldRow(
+      controller: _editingController,
+      hintText: "Search".tl,
+      height: MiuixSearchHeroSurface.heightDefault,
+      onSubmitted: (text) {
+        _controller.onSearch?.call(text);
+      },
+    );
     return Container(
       height: _kAppBarHeight + topPadding,
       width: double.infinity,
@@ -1714,33 +1720,11 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
           const SizedBox(width: 8),
           const BackButton(),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: TextField(
-                controller: _editingController,
-                decoration: InputDecoration(
-                  hintText: "Search".tl,
-                  border: InputBorder.none,
-                ),
-                onSubmitted: (text) {
-                  _controller.onSearch?.call(text);
-                },
-              ),
+            child: MiuixSearchHeroSurface(
+              progress: 1.0,
+              padding: EdgeInsets.zero,
+              child: field,
             ),
-          ),
-          ListenableBuilder(
-            listenable: _editingController,
-            builder: (context, child) {
-              return _editingController.text.isEmpty
-                  ? const SizedBox()
-                  : IconButton(
-                      iconSize: 20,
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _editingController.clear();
-                      },
-                    );
-            },
           ),
           if (widget.action != null) widget.action!,
           const SizedBox(width: 8),

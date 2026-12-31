@@ -258,51 +258,14 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget buildSearchField() => Padding(
     padding: EdgeInsets.fromLTRB(
       enableTwoViews ? 12 : (isMiuixStyle ? 16 : 20),
-      isMiuixStyle && !enableTwoViews ? 8 : 4,
+      4,
       enableTwoViews ? 12 : (isMiuixStyle ? 16 : 20),
       0,
     ),
-    child: TextField(
+    child: AppSearchField(
       controller: _searchController,
       focusNode: _searchFocus,
-      style: const TextStyle(fontSize: 14),
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        hintText: 'Search settings'.tl,
-        prefixIcon: const Icon(Icons.search, size: 20),
-        filled: true,
-        fillColor: isMiuixStyle && !enableTwoViews
-            ? colors.surfaceContainerLow
-            : colors.surfaceContainerHighest,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(
-            isMiuixStyle ? (enableTwoViews ? 16 : 22) : 10,
-          ),
-          borderSide: enableTwoViews
-              ? BorderSide(color: colors.outlineVariant)
-              : (isMiuixStyle
-                    ? BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.45),
-                        width: 0.7,
-                      )
-                    : BorderSide.none),
-        ),
-        suffixIcon: _searchQuery.isEmpty
-            ? null
-            : IconButton(
-                tooltip: 'Clear'.tl,
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                },
-              ),
-      ),
+      hintText: 'Search settings'.tl,
       onChanged: (value) => setState(() => _searchQuery = value),
     ),
   );
@@ -552,6 +515,13 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildMiuixCategoryRow(int id) {
+    final titleStyle = TextStyle(
+      fontSize: 16,
+      height: 1.22,
+      fontWeight: FontWeight.w600,
+      color: colors.onSurface,
+    );
+    final title = _settingsCategories[id].tl;
     return Semantics(
       button: true,
       label: _settingsCategories[id].tl,
@@ -575,15 +545,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         tag: MiuixSharedTags.settingsCategory(id),
                         borderRadius: 0,
                         backgroundColor: Colors.transparent,
-                        child: Text(
-                          _settingsCategories[id].tl,
-                          style: TextStyle(
-                            fontSize: 16,
-                            height: 1.22,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurface,
+                        flightChild: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: titleStyle,
                           ),
                         ),
+                        child: Text(title, style: titleStyle),
                       ),
                       const SizedBox(height: 3),
                       Text(
