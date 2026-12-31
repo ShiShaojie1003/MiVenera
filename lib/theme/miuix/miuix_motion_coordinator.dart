@@ -29,6 +29,7 @@ enum MiuixMotionChannel {
   routeTransition,
   predictiveBack,
   sideSheet,
+  sideRail,
   popup,
   bottomBar,
   readerToolbar,
@@ -531,6 +532,19 @@ class MiuixMotionCoordinator {
         source: MiuixMotionSource.gesture,
         reduceMotion: reduceMotion,
       ),
+    );
+  }
+
+  /// Places the channel at [progress] immediately, cancelling any running
+  /// animation. Only the liquid glass motion adapter uses this for its
+  /// explicit `snapTo` contract; normal motion always retargets through
+  /// [springTo] / [animateTo].
+  void snap(MiuixMotionLease lease, double progress) {
+    if (!_valid(lease)) return;
+    final ch = _channel(lease.channel);
+    ch._applyImmediate(
+      progress.clamp(0.0, 1.0).toDouble(),
+      MiuixMotionLeasePhase.idle,
     );
   }
 
