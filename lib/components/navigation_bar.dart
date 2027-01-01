@@ -80,13 +80,14 @@ abstract final class MiuixTopPullSearchDefaults {
   /// This is intentionally larger than a small overscroll bounce, so pulling
   /// merely to restore an expanded title or reveal the bottom capsule never
   /// launches search by accident.
-  static const double triggerDistance = 96.0;
+  static const double triggerDistance = MiuixSearchPullGeometry.triggerDistance;
 
   /// Hard minimum finger travel required before any release may open search.
   ///
   /// A fast flick shorter than this distance always springs back, even when
   /// its release velocity is very high.
-  static const double minCommitDistance = 96.0;
+  static const double minCommitDistance =
+      MiuixSearchPullGeometry.triggerDistance;
 
   /// Upward release speed (px/s) that marks a pull as a reversal.
   ///
@@ -481,6 +482,17 @@ class _MiuixRollingHeaderScrollListenerState
       _topPullEligible =
           notification.dragDetails != null &&
           notification.metrics.pixels <= 0.0;
+      // If the previous release is still springing the preview closed, a new
+      // pull continues from the painted frame instead of snapping the pill
+      // back to the button at zero. This makes the rebound interruptible.
+      if (_topPullEligible && search.host is _PanePullSearchHost) {
+        final active = (search.host as _PanePullSearchHost).activeProgress;
+        if (active > 0.0 && active < 1.0) {
+          _topPullDistance =
+              active * MiuixTopPullSearchDefaults.triggerDistance;
+          _topPullVelocity = 0.0;
+        }
+      }
       return;
     }
     if (notification is ScrollEndNotification) {
@@ -918,6 +930,20 @@ class _PanePullSearchHost implements MiuixTopPullSearchHost {
 
   final NaviPaneState state;
 
+  /// Painted progress of a preview still owned by this pane (including a
+  /// cancelled drag's spring-back). Zero when no preview is active.
+  double get activeProgress {
+    final adapter = state._topPullAdapter;
+    final lease = adapter?.lease;
+    if (lease == null || !lease.isActive) return 0.0;
+    final snapshot = state._motion.stateOf(MiuixMotionChannel.globalSearch);
+    if (snapshot.phase != MiuixMotionLeasePhase.dragging &&
+        snapshot.phase != MiuixMotionLeasePhase.settling) {
+      return 0.0;
+    }
+    return snapshot.visualProgress.clamp(0.0, 1.0).toDouble();
+  }
+
   @override
   void onPullUpdate(double distance, double velocity) {
     if (!state.mounted) return;
@@ -1070,6 +1096,43 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   /// per-frame layout lookup.
   Rect _searchButtonRect = Rect.zero;
   Rect _searchExpandedRect = Rect.zero;
+  double _searchExpandedLeft = 0.0;
+  double _searchExpandedRight = 0.0;
+  double _lastTopBarWidth = 0.0;
+
+  /// Anchors attached to the real top-bar / search action so the drag captures
+  /// the on-screen button bounds instead of assuming toolbar arithmetic.
+  final GlobalKey _miuixTopBarMeasureKey = GlobalKey(
+    debugLabel: 'miuix-top-bar-measure',
+  );
+  final GlobalKey _miuixSearchActionMeasureKey = GlobalKey(
+    debugLabel: 'miuix-search-action-measure',
+  );
+
+  void _refreshTopPullRects() {
+    final topBox = _miuixTopBarMeasureKey.currentContext?.findRenderObject();
+    final buttonBox = _miuixSearchActionMeasureKey.currentContext
+        ?.findRenderObject();
+    if (topBox is RenderBox &&
+        buttonBox is RenderBox &&
+        topBox.hasSize &&
+        buttonBox.hasSize) {
+      final local = topBox.globalToLocal(buttonBox.localToGlobal(Offset.zero));
+      final measured = local & buttonBox.size;
+      if (measured.width > 0 && measured.height > 0) {
+        _searchButtonRect = measured;
+      }
+    }
+    if (_searchButtonRect.width > 0 &&
+        _searchExpandedRight > _searchExpandedLeft) {
+      _searchExpandedRect = Rect.fromLTRB(
+        _searchExpandedLeft,
+        _searchButtonRect.top,
+        _searchExpandedRight,
+        _searchButtonRect.top + _searchButtonRect.height,
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -1084,11 +1147,18 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   void _updateTopPullPreview(double distance, double velocity) {
     if (!mounted) return;
     _handoffPreviewHidden = false;
+    _refreshTopPullRects();
     final adapter = _ensureTopPullAdapter();
-    final target = (distance / MiuixTopPullSearchDefaults.triggerDistance)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    adapter.setInteractiveValue(target, velocity: velocity);
+    final target = MiuixSearchPullGeometry.progressForDistance(distance);
+    // The gesture layer reports finger speed in logical pixels per second;
+    // the shared motion channel stores progress per second. Converting here
+    // keeps the interactive velocity scale consistent with the spring settle
+    // and the handoff token.
+    final progressVelocity =
+        (velocity / MiuixTopPullSearchDefaults.triggerDistance)
+            .clamp(-6.0, 6.0)
+            .toDouble();
+    adapter.setInteractiveValue(target, velocity: progressVelocity);
     final lease = adapter.lease;
     if (lease != null) {
       _topPullTransactionId = lease.transactionId;
@@ -1113,14 +1183,14 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
     final coordinator = _motion;
     final distance = _topPullLastDistance;
     final velocity = _topPullLastVelocity;
-    final progress = (distance / MiuixTopPullSearchDefaults.triggerDistance)
-        .clamp(0.0, 1.0)
-        .toDouble();
+    final progress = MiuixSearchPullGeometry.progressForDistance(distance);
+    // A downward release carries positive progress velocity, so the spring
+    // briefly continues in the drag direction before rebounding to zero.
+    // An upward reversal carries negative velocity and retracts immediately.
     final releaseVelocity =
-        (-velocity / MiuixTopPullSearchDefaults.triggerDistance).clamp(
-          -4.0,
-          0.0,
-        );
+        (velocity / MiuixTopPullSearchDefaults.triggerDistance)
+            .clamp(-6.0, 6.0)
+            .toDouble();
     final commit =
         widget.onTopPullSearch != null &&
         MiuixTopPullSearchDefaults.shouldCommit(
@@ -1132,12 +1202,21 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
       // preview to zero: the search page's Hero continues the same
       // transaction from this exact progress, so no frame flashes back to the
       // search circle.
+      final geometry = MiuixSearchPullGeometry.resolve(
+        progress: progress,
+        sourceRect: _searchButtonRect,
+        destinationRect: _searchExpandedRect,
+      );
       final token = coordinator.handoff(
         lease,
         nextOwner: MiuixSharedTags.search,
         sourceRect: _searchButtonRect,
         destinationRect: _searchExpandedRect,
-        surface: MiuixSearchHeroSurface(progress: progress),
+        configuration: geometry,
+        surface: MiuixSearchHeroSurface(
+          progress: progress,
+          pullGeometry: geometry,
+        ),
       );
       widget.onTopPullSearch!.call();
       // If the shell rejected the push (duplicate route, edit mode guard) no
@@ -1417,6 +1496,9 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
 
   double? animationTarget;
 
+  int _railCachedForm = -1;
+  Widget? _railCachedMainView;
+
   void onRebuild(BuildContext context) {
     double target = targetFormContext(context);
     if (controller.value != target || animationTarget != target) {
@@ -1427,7 +1509,14 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
           controller.stop();
         }
       }
-      controller.animateTo(target);
+      final forward = target > controller.value;
+      controller.animateTo(
+        target,
+        duration: forward
+            ? MiuixMotion.sideSheetOpen
+            : MiuixMotion.sideSheetClose,
+        curve: forward ? MiuixMotion.emphasised : MiuixMotion.exit,
+      );
       animationTarget = target;
     }
   }
@@ -1435,6 +1524,10 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     onRebuild(context);
+    // A parent rebuild (page change, theme, settings) invalidates the cached
+    // main view; rail ticks below reuse it until the layout form crosses 2.
+    _railCachedForm = -1;
+    _railCachedMainView = null;
     // Aspect-scoped reads: the shell must not rebuild on every keyboard
     // inset frame (#107), so avoid a full MediaQuery.of subscription here.
     // Keep Android portrait content full width beside back-gesture regions.
@@ -1464,6 +1557,11 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
         animation: controller,
         builder: (context, child) {
           final value = controller.value;
+          final layoutForm = value < 2.0 ? 0 : 1;
+          if (_railCachedForm != layoutForm || _railCachedMainView == null) {
+            _railCachedForm = layoutForm;
+            _railCachedMainView = buildMainView();
+          }
           Widget content = Stack(
             children: [
               Positioned(
@@ -1477,7 +1575,7 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
                     _kFoldedSideBarWidth * ((value - 1).clamp(0, 1)) +
                     (_kSideBarWidth - _kFoldedSideBarWidth) *
                         ((value - 2).clamp(0, 1)),
-                child: buildMainView(),
+                child: _railCachedMainView!,
               ),
             ],
           );
@@ -1687,6 +1785,7 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
             MiuixRollingHeaderDefaults.titleFontSize;
 
         return SizedBox(
+          key: _miuixTopBarMeasureKey,
           height: barHeight + titleExtent,
           width: double.infinity,
           child: AnimatedBuilder(
@@ -1854,13 +1953,26 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
     final top = (barHeight - 42.0) / 2;
     final expandedLeft = 16 + safe.left;
     final expandedRight = width - 16 - safe.right;
-    _searchButtonRect = Rect.fromLTWH(buttonLeft, top, 42.0, 42.0);
-    _searchExpandedRect = Rect.fromLTWH(
-      expandedLeft,
-      top,
-      math.max(42.0, expandedRight - expandedLeft),
-      42.0,
-    );
+    if (width != _lastTopBarWidth) {
+      // Rotation/window resize invalidates the measured button anchor; the
+      // next pointer update re-measures the new layout.
+      _lastTopBarWidth = width;
+      _searchButtonRect = Rect.zero;
+      _searchExpandedRect = Rect.zero;
+    }
+    if (_searchButtonRect.width <= 0) {
+      _searchButtonRect = Rect.fromLTWH(buttonLeft, top, 42.0, 42.0);
+    }
+    _searchExpandedLeft = expandedLeft;
+    _searchExpandedRight = expandedRight;
+    if (_searchExpandedRect.width <= 0) {
+      _searchExpandedRect = Rect.fromLTRB(
+        expandedLeft,
+        _searchButtonRect.top,
+        expandedRight,
+        _searchButtonRect.top + _searchButtonRect.height,
+      );
+    }
     final coordinator = _motion;
     return Positioned.fill(
       child: IgnorePointer(
@@ -1873,20 +1985,25 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
               return const SizedBox.shrink();
             }
             final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
-            final left = buttonLeft + (expandedLeft - buttonLeft) * p;
-            final right =
-                (buttonLeft + 42.0) + (expandedRight - (buttonLeft + 42.0)) * p;
-            final previewWidth = math.max(42.0, right - left);
+            final geometry = MiuixSearchPullGeometry.resolve(
+              progress: p,
+              sourceRect: _searchButtonRect,
+              destinationRect: _searchExpandedRect,
+            );
+            if (geometry.searchWidth <= 0 || geometry.searchHeight <= 0) {
+              return const SizedBox.shrink();
+            }
             return Stack(
               children: [
                 Positioned(
-                  left: left,
-                  top: top,
-                  width: previewWidth,
-                  height: MiuixSearchHeroSurface.heightDefault,
+                  left: geometry.searchLeft,
+                  top: geometry.searchTop,
+                  width: geometry.searchWidth,
+                  height: geometry.searchHeight,
                   child: MiuixSearchHeroSurface(
                     key: const ValueKey('miuix_top_pull_search_preview'),
                     progress: p,
+                    pullGeometry: geometry,
                   ),
                 ),
               ],
@@ -1920,7 +2037,12 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
       );
       return ValueListenableBuilder<MiuixMotionState>(
         valueListenable: _motion.listenableOf(MiuixMotionChannel.globalSearch),
-        child: searchAction,
+        child: SizedBox(
+          key: _miuixSearchActionMeasureKey,
+          width: MiuixSearchHeroSurface.heightDefault,
+          height: MiuixSearchHeroSurface.heightDefault,
+          child: searchAction,
+        ),
         builder: (context, state, child) {
           if (_sourceSuppressedFor(state)) {
             return const SizedBox(
@@ -3498,154 +3620,159 @@ class _NaviMainViewState extends State<_NaviMainView>
           bottom: mediaQuery.padding.bottom + 76,
         ),
       );
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _handlePageSwipePointerDown,
-              onPointerMove: _handlePageSwipePointerMove,
-              onPointerUp: _handlePageSwipePointerUp,
-              onPointerCancel: _handlePageSwipePointerCancel,
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleContentScroll,
-                child: MediaQuery(
-                  data: contentMediaQuery,
-                  child: _MiuixOverlayScope(
-                    active: true,
-                    child: ColoredBox(color: colors.surface, child: rawContent),
-                  ),
-                ),
-              ),
+      final pageContent = Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _handlePageSwipePointerDown,
+        onPointerMove: _handlePageSwipePointerMove,
+        onPointerUp: _handlePageSwipePointerUp,
+        onPointerCancel: _handlePageSwipePointerCancel,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _handleContentScroll,
+          child: MediaQuery(
+            data: contentMediaQuery,
+            child: _MiuixOverlayScope(
+              active: true,
+              child: ColoredBox(color: colors.surface, child: rawContent),
             ),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: AnimatedBuilder(
-              animation: state
-                  .miuixHeaderCollapseFor(state.currentPage)
-                  .visuals,
-              // The foreground window is independent of the band height and
-              // keeps the full action-row + title extent so the rolling title
-              // never gets clipped while the band shrinks.
-              child: state.buildMiuixTop(),
-              builder: (context, child) {
-                final header = state.miuixHeaderCollapseFor(state.currentPage);
-                // Pages with a floating capsule row paint the full gradient
-                // backdrop behind that row inside [MiuixCollapsingHeaderBar],
-                // so the fade continues below the capsules while they stay
-                // sharp above it. Home keeps the standard overlay backdrop
-                // with its fade tail extended during overscroll.
-                final hasPillRow = state.currentMiuixHeaderExtent > 0;
-                final bandExtent =
-                    MiuixGradientBarDefaults.barHeight + header.contentTopInset;
-                return MiuixGradientTopBar(
-                  color: colors.surface,
-                  topInset: topInset,
-                  extent: bandExtent,
-                  progress: header.blurProgress,
-                  showBackdrop: !hasPillRow,
-                  overhang: hasPillRow
-                      ? 0.0
-                      : MiuixGradientBarDefaults.overhang,
-                  childHeight:
-                      MiuixGradientBarDefaults.barHeight +
-                      MiuixRollingHeaderDefaults.titleExtent,
-                  child: child!,
-                );
-              },
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: AnimatedBuilder(
-                      animation: _bottomBarController,
-                      builder: (context, child) {
-                        final progress = _bottomBarController.value
-                            .clamp(0.0, 1.0)
-                            .toDouble();
-                        // Once mostly out of view the capsule must not keep
-                        // stealing taps from the page or exposing semantics.
-                        final away = progress > 0.5;
-                        return IgnorePointer(
-                          key: const ValueKey('miuix-nav-capsule-ignore'),
-                          ignoring: away,
-                          child: ExcludeSemantics(
-                            key: const ValueKey('miuix-nav-capsule-semantics'),
-                            excluding: away,
-                            child: Transform.translate(
-                              key: const ValueKey('miuix-nav-capsule-motion'),
-                              offset: Offset(0, progress * bottomBarTravel),
-                              child: Opacity(
-                                key: const ValueKey(
-                                  'miuix-nav-capsule-opacity',
-                                ),
-                                opacity: 1.0 - 0.35 * progress,
-                                child: child,
-                              ),
-                            ),
+        ),
+      );
+      final topLayer = Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        child: AnimatedBuilder(
+          animation: state.miuixHeaderCollapseFor(state.currentPage).visuals,
+          // The foreground window is independent of the band height and
+          // keeps the full action-row + title extent so the rolling title
+          // never gets clipped while the band shrinks.
+          child: state.buildMiuixTop(),
+          builder: (context, child) {
+            final header = state.miuixHeaderCollapseFor(state.currentPage);
+            // Pages with a floating capsule row paint the full gradient
+            // backdrop behind that row inside [MiuixCollapsingHeaderBar],
+            // so the fade continues below the capsules while they stay
+            // sharp above it. Home keeps the standard overlay backdrop
+            // with its fade tail extended during overscroll.
+            final hasPillRow = state.currentMiuixHeaderExtent > 0;
+            final bandExtent =
+                MiuixGradientBarDefaults.barHeight + header.contentTopInset;
+            return MiuixGradientTopBar(
+              color: colors.surface,
+              topInset: topInset,
+              extent: bandExtent,
+              progress: header.blurProgress,
+              showBackdrop: !hasPillRow,
+              overhang: hasPillRow ? 0.0 : MiuixGradientBarDefaults.overhang,
+              childHeight:
+                  MiuixGradientBarDefaults.barHeight +
+                  MiuixRollingHeaderDefaults.titleExtent,
+              child: child!,
+            );
+          },
+        ),
+      );
+      final bottomLayer = Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: AnimatedBuilder(
+                  animation: _bottomBarController,
+                  builder: (context, child) {
+                    final progress = _bottomBarController.value
+                        .clamp(0.0, 1.0)
+                        .toDouble();
+                    // Once mostly out of view the capsule must not keep
+                    // stealing taps from the page or exposing semantics.
+                    final away = progress > 0.5;
+                    return IgnorePointer(
+                      key: const ValueKey('miuix-nav-capsule-ignore'),
+                      ignoring: away,
+                      child: ExcludeSemantics(
+                        key: const ValueKey('miuix-nav-capsule-semantics'),
+                        excluding: away,
+                        child: Transform.translate(
+                          key: const ValueKey('miuix-nav-capsule-motion'),
+                          offset: Offset(0, progress * bottomBarTravel),
+                          child: Opacity(
+                            key: const ValueKey('miuix-nav-capsule-opacity'),
+                            opacity: 1.0 - 0.35 * progress,
+                            child: child,
                           ),
-                        );
-                      },
-                      // The capsule's glass is one surface: in Liquid Glass
-                      // mode `GlassTabBar.bottom` owns its own glass layer, so
-                      // it is rendered directly without an outer surface. In
-                      // Miuix mode the adaptive MiuixLiquidGlassSurface keeps
-                      // its existing BackdropFilter solid fallback.
-                      child: isLiquidGlassStyle
-                          ? state.buildMiuixBottom()
-                          : MiuixLiquidGlassSurface(
-                              key: const ValueKey('miuix-nav-capsule-blur'),
-                              role: LiquidGlassRole.bottomBar,
-                              radius: _kMiuixCapsuleCornerRadius,
-                              blurSigma: _kMiuixCapsuleBlurSigma,
-                              activity: _bottomBarController,
-                              solidFallback: (context) => Stack(
-                                // Keep the panel shadow visible outside the capsule.
-                                clipBehavior: Clip.none,
-                                children: [
-                                  // A real-time blur covers only the small capsule
-                                  // area instead of capturing the whole page.
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        child: BackdropFilter(
-                                          filter: ui.ImageFilter.blur(
-                                            sigmaX: _kMiuixCapsuleBlurSigma,
-                                            sigmaY: _kMiuixCapsuleBlurSigma,
-                                            tileMode: ui.TileMode.mirror,
-                                          ),
-                                          child: const SizedBox.expand(),
-                                        ),
+                        ),
+                      ),
+                    );
+                  },
+                  // The capsule's glass is one surface: in Liquid Glass
+                  // mode `GlassTabBar.bottom` owns its own glass layer, so
+                  // it is rendered directly without an outer surface. In
+                  // Miuix mode the adaptive MiuixLiquidGlassSurface keeps
+                  // its existing BackdropFilter solid fallback.
+                  child: isLiquidGlassStyle
+                      ? state.buildMiuixBottom()
+                      : MiuixLiquidGlassSurface(
+                          key: const ValueKey('miuix-nav-capsule-blur'),
+                          role: LiquidGlassRole.bottomBar,
+                          radius: _kMiuixCapsuleCornerRadius,
+                          blurSigma: _kMiuixCapsuleBlurSigma,
+                          activity: _bottomBarController,
+                          solidFallback: (context) => Stack(
+                            // Keep the panel shadow visible outside the capsule.
+                            clipBehavior: Clip.none,
+                            children: [
+                              // A real-time blur covers only the small capsule
+                              // area instead of capturing the whole page.
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: BackdropFilter(
+                                      filter: ui.ImageFilter.blur(
+                                        sigmaX: _kMiuixCapsuleBlurSigma,
+                                        sigmaY: _kMiuixCapsuleBlurSigma,
+                                        tileMode: ui.TileMode.mirror,
                                       ),
+                                      child: const SizedBox.expand(),
                                     ),
                                   ),
-                                  state.buildMiuixBottom(),
-                                ],
+                                ),
                               ),
-                              child: state.buildMiuixBottom(),
-                            ),
-                    ),
-                  ),
+                              state.buildMiuixBottom(),
+                            ],
+                          ),
+                          child: state.buildMiuixBottom(),
+                        ),
                 ),
               ),
             ),
           ),
+        ),
+      );
+      final overlay = Positioned.fill(
+        child: Stack(children: [topLayer, bottomLayer]),
+      );
+      if (isLiquidGlassStyle) {
+        // Hoist the shared Pass-1 frost/backdrop read of the floating Liquid
+        // Glass chrome above the full navigation tree. The document remains
+        // outside the group; only the top/bottom surfaces opt in.
+        return GlassBackdropGroup.hoisted(
+          backdrop: Positioned.fill(child: pageContent),
+          overlay: overlay,
+        );
+      }
+      return Stack(
+        children: [
+          Positioned.fill(child: pageContent),
+          topLayer,
+          bottomLayer,
         ],
       );
     }

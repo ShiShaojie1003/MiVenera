@@ -269,12 +269,15 @@ class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
           onTap: () async {
             final comic = await showRandomComicDrawDialog(context);
             if (!mounted || comic == null) return;
+            final coverImage = findImageProvider(comic);
+            MiuixComicCoverFlight.precacheUnawaited(context, coverImage);
             to(
               () => ComicPage(
                 id: comic.id,
                 sourceKey: comic.sourceKey,
                 cover: comic.cover,
                 title: comic.title,
+                coverImage: coverImage,
               ),
             );
           },

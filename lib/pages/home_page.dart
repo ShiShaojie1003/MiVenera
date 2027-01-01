@@ -1190,6 +1190,11 @@ class _HistoryState extends State<_History> {
                       width: tileSize.width,
                       height: tileSize.height,
                       onTap: () {
+                        final coverImage = findImageProvider(history[index]);
+                        MiuixComicCoverFlight.precacheUnawaited(
+                          context,
+                          coverImage,
+                        );
                         context.to(
                           () => ComicPage(
                             id: history[index].id,
@@ -1197,6 +1202,7 @@ class _HistoryState extends State<_History> {
                             cover: history[index].cover,
                             title: history[index].title,
                             heroID: heroID,
+                            coverImage: coverImage,
                           ),
                         );
                       },
@@ -1651,6 +1657,11 @@ class _LocalState extends State<_Local> {
                           width: tileSize.width,
                           height: tileSize.height,
                           onTap: () {
+                            final coverImage = findImageProvider(local[index]);
+                            MiuixComicCoverFlight.precacheUnawaited(
+                              context,
+                              coverImage,
+                            );
                             context.to(
                               () => ComicPage(
                                 id: local[index].id,
@@ -1658,6 +1669,7 @@ class _LocalState extends State<_Local> {
                                 cover: local[index].cover,
                                 title: local[index].title,
                                 heroID: heroID,
+                                coverImage: coverImage,
                               ),
                             );
                           },
@@ -2190,15 +2202,24 @@ class _CollectionsState extends State<_Collections> {
                       heroID: heroID,
                       width: _homeComicTileSize(context).width,
                       height: _homeComicTileSize(context).height,
-                      onTap: () => App.mainNavigatorKey?.currentContext?.to(
-                        () => ComicPage(
-                          id: collection.id,
-                          sourceKey: collection.sourceKey,
-                          cover: collection.displayCover,
-                          title: collection.displayName,
-                          heroID: heroID,
-                        ),
-                      ),
+                      onTap: () {
+                        final comic = _collectionAsComic(collection);
+                        final coverImage = findImageProvider(comic);
+                        MiuixComicCoverFlight.precacheUnawaited(
+                          context,
+                          coverImage,
+                        );
+                        App.mainNavigatorKey?.currentContext?.to(
+                          () => ComicPage(
+                            id: collection.id,
+                            sourceKey: collection.sourceKey,
+                            cover: collection.displayCover,
+                            title: collection.displayName,
+                            heroID: heroID,
+                            coverImage: coverImage,
+                          ),
+                        );
+                      },
                     ).paddingHorizontal(8).paddingVertical(2);
                   },
                 ),

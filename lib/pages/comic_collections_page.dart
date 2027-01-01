@@ -114,13 +114,19 @@ class _ComicCollectionsPageState extends State<ComicCollectionsPage>
     _reload();
   }
 
-  void _open(ComicCollection collection) {
+  void _open(
+    ComicCollection collection, {
+    Object? heroID,
+    ImageProvider? coverImage,
+  }) {
     App.mainNavigatorKey?.currentContext?.to(
       () => ComicPage(
         id: collection.id,
         sourceKey: collection.sourceKey,
         cover: collection.displayCover,
         title: collection.displayName,
+        heroID: heroID,
+        coverImage: coverImage,
       ),
     );
   }
@@ -447,7 +453,14 @@ class _ComicCollectionsPageState extends State<ComicCollectionsPage>
                     return;
                   }
                   final collection = ComicCollectionStore.find(comic.id);
-                  if (collection != null) _open(collection);
+                  if (collection != null) {
+                    final coverImage = findImageProvider(comic);
+                    MiuixComicCoverFlight.precacheUnawaited(
+                      context,
+                      coverImage,
+                    );
+                    _open(collection, heroID: heroID, coverImage: coverImage);
+                  }
                 },
                 menuBuilder: (comic) {
                   final collection = ComicCollectionStore.find(comic.id);

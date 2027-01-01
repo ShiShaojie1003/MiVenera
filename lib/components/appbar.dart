@@ -116,18 +116,19 @@ class _AppbarState extends State<Appbar> {
         ),
       );
     }
-    if (isLiquidGlassStyle) {
-      // A full-width glass platter's shader rim reads as a rectangular frame
-      // on this edge-to-edge bar. Use the same progressive blur + tint fade as
-      // the main pages instead: it blends into the body with no bottom edge.
-      // The bar itself is no longer refractive, but keep its controls in the
-      // solid scope so circular glass buttons do not add a second shader pass.
+    if (isMiuixStyle) {
+      // Use the same progressive blur + tint fade as the main pages for the
+      // Miuix top bar too. A solid BlurEffect bar leaves a hard horizontal
+      // seam at its bottom edge on comic details and other pushed pages.
+      final controls = isLiquidGlassStyle
+          ? InheritedGlassSurfaceStyle(
+              surfaceStyle: GlassSurfaceStyle.solid,
+              child: row,
+            )
+          : row;
       final body = Padding(
         padding: EdgeInsets.only(top: context.padding.top),
-        child: InheritedGlassSurfaceStyle(
-          surfaceStyle: GlassSurfaceStyle.solid,
-          child: row,
-        ),
+        child: controls,
       );
       return SizedBox(
         height: _kAppBarHeight + context.padding.top,
@@ -304,18 +305,20 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
       child: row,
     );
 
-    if (isLiquidGlassStyle) {
+    if (isMiuixStyle) {
       final glassColor =
           Theme.of(context).appBarTheme.backgroundColor ??
           context.colorScheme.surface;
-      // The shader rim on an edge-to-edge platter draws a visible rectangle
-      // around the comic-details header. Paint the same progressive blur/tint
-      // fade used by the main pages so the bar dissolves into the body instead
-      // of ending on a border. Keep interactive controls in the solid scope.
-      final glassBody = InheritedGlassSurfaceStyle(
-        surfaceStyle: GlassSurfaceStyle.solid,
-        child: body,
-      );
+      // Keep the comic-details top bar borderless and visually continuous with
+      // the body in both Miuix and Liquid Glass modes. The backdrop fades to
+      // transparent instead of ending on a solid rectangle; interactive
+      // controls stay in a solid scope for Liquid Glass to avoid nesting.
+      final controls = isLiquidGlassStyle
+          ? InheritedGlassSurfaceStyle(
+              surfaceStyle: GlassSurfaceStyle.solid,
+              child: body,
+            )
+          : body;
       return SizedBox.expand(
         child: Stack(
           fit: StackFit.expand,
@@ -323,13 +326,13 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
             IgnorePointer(
               child: MiuixGradientBarBackdrop(
                 color: glassColor,
-                progress: shrinkOffset == 0 ? 0.0 : 1.0,
+                progress: overlapsContent ? 1.0 : 0.0,
               ),
             ),
             Material(
               type: MaterialType.transparency,
               borderRadius: BorderRadius.circular(radius),
-              child: glassBody,
+              child: controls,
             ),
           ],
         ),
@@ -1406,6 +1409,8 @@ class SliverSearchBar extends StatefulWidget {
     this.heroTag,
     this.heroEnabled = true,
     this.motion,
+    this.handoffSourceRect,
+    this.handoffDestinationRect,
   });
 
   final SearchBarController controller;
@@ -1428,6 +1433,11 @@ class SliverSearchBar extends StatefulWidget {
   /// Coordinator whose `globalSearch` channel drives this field's surface
   /// progress during a handoff-driven push. Null renders a settled field.
   final MiuixMotionCoordinator? motion;
+
+  /// Real bounds of the top-pull preview at handoff. Used to continue the
+  /// exact same damped geometry in the pushed page.
+  final Rect? handoffSourceRect;
+  final Rect? handoffDestinationRect;
 
   @override
   State<SliverSearchBar> createState() => _SliverSearchBarState();
@@ -1496,6 +1506,8 @@ class _SliverSearchBarState extends State<SliverSearchBar>
         heroTag: widget.heroTag,
         heroEnabled: widget.heroEnabled,
         motion: widget.motion,
+        handoffSourceRect: widget.handoffSourceRect,
+        handoffDestinationRect: widget.handoffDestinationRect,
       ),
     );
   }
@@ -1520,6 +1532,9 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
 
   final MiuixMotionCoordinator? motion;
 
+  final Rect? handoffSourceRect;
+  final Rect? handoffDestinationRect;
+
   const _SliverSearchBarDelegate({
     required this.editingController,
     required this.controller,
@@ -1530,6 +1545,8 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     this.heroTag,
     this.heroEnabled = true,
     this.motion,
+    this.handoffSourceRect,
+    this.handoffDestinationRect,
   });
 
   static const _kAppBarHeight = 52.0;
@@ -1585,11 +1602,28 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     if (motion != null) {
       return ValueListenableBuilder<MiuixMotionState>(
         valueListenable: motion.listenableOf(MiuixMotionChannel.globalSearch),
-        builder: (context, state, _) => MiuixSearchHeroSurface(
-          progress: state.visualProgress.clamp(0.0, 1.0).toDouble(),
-          padding: EdgeInsets.zero,
-          child: field,
-        ),
+        builder: (context, state, _) {
+          final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
+          final sourceRect = handoffSourceRect;
+          final destinationRect = handoffDestinationRect;
+          final geometry =
+              sourceRect != null &&
+                  destinationRect != null &&
+                  sourceRect.width > 0 &&
+                  destinationRect.width > 0
+              ? MiuixSearchPullGeometry.resolve(
+                  progress: p,
+                  sourceRect: sourceRect,
+                  destinationRect: destinationRect,
+                )
+              : null;
+          return MiuixSearchHeroSurface(
+            progress: p,
+            pullGeometry: geometry,
+            padding: EdgeInsets.zero,
+            child: field,
+          );
+        },
       );
     }
     return MiuixSharedHero(
@@ -1599,11 +1633,11 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
       backgroundColor: Theme.of(
         context,
       ).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
-      surfaceBuilder: (context, progress) => MiuixSearchHeroSurface(
-        progress: progress,
-        padding: EdgeInsets.zero,
-        child: field,
-      ),
+      // The flight keeps the lightweight glyph surface; the actual TextField
+      // is mounted by the destination only after the flight completes. This
+      // avoids a second text field/icon fading in mid-flight.
+      surfaceBuilder: (context, progress) =>
+          MiuixSearchHeroSurface(progress: progress),
       child: MiuixSearchHeroSurface(
         progress: 1.0,
         padding: EdgeInsets.zero,
@@ -1629,7 +1663,9 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
         focusNode != oldDelegate.focusNode ||
         heroTag != oldDelegate.heroTag ||
         heroEnabled != oldDelegate.heroEnabled ||
-        motion != oldDelegate.motion;
+        motion != oldDelegate.motion ||
+        handoffSourceRect != oldDelegate.handoffSourceRect ||
+        handoffDestinationRect != oldDelegate.handoffDestinationRect;
   }
 }
 

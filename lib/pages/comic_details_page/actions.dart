@@ -372,13 +372,12 @@ abstract mixin class _ComicPageActions {
   }
 
   void readFrom(BuildContext sourceContext, [int? ep, int? page, int? group]) {
+    // Capture the tapped item's real bounds synchronously. Loading chapters
+    // and details can take several frames; looking the widget up afterwards
+    // would use a stale or moved rect.
+    final triggerRect = rectForReadingSource(sourceContext);
     unawaited(
-      _openReader(
-        ep: ep,
-        page: page,
-        group: group,
-        sourceContext: sourceContext,
-      ),
+      _openReader(ep: ep, page: page, group: group, triggerRect: triggerRect),
     );
   }
 
@@ -387,9 +386,14 @@ abstract mixin class _ComicPageActions {
     int? page,
     int? group,
     bool resume = false,
-    BuildContext? sourceContext,
+    Rect? triggerRect,
   }) async {
     if (isOpeningReader) return;
+    // Snapshot both possible anchors before the first await. The tapped
+    // chapter/button rect wins; cover rect is only the fallback for entry points
+    // without a trigger (for example a menu action).
+    final capturedButtonRect = triggerRect;
+    final capturedCoverRect = readerCoverRect;
     isOpeningReader = true;
     update();
     try {
@@ -467,37 +471,51 @@ abstract mixin class _ComicPageActions {
         screen.right,
         screen.bottom,
       );
-      final coverRect = this.readerCoverRect;
       Rect? visibleCoverRect;
-      if (coverRect != null && readerCoverAvailable) {
-        final clipped = coverRect.intersect(visibleBelowTopBar);
+      if (capturedCoverRect != null && readerCoverAvailable) {
+        final clipped = capturedCoverRect.intersect(visibleBelowTopBar);
         if (clipped.width > 24 && clipped.height > 24) {
           visibleCoverRect = clipped;
         }
       }
-      Rect? buttonRect;
-      if (sourceContext != null) {
-        buttonRect = rectForReadingSource(sourceContext);
-      }
-      final Rect? clippedButtonRect = buttonRect == null
-          ? null
-          : buttonRect.intersect(screen);
-      final Rect? sourceRect =
-          visibleCoverRect ??
-          (clippedButtonRect != null &&
-                  clippedButtonRect.width > 8 &&
-                  clippedButtonRect.height > 8
-              ? clippedButtonRect
-              : sourceContext == null
-              ? coverRect
-              : buttonRect);
-      final useCoverImage = visibleCoverRect != null;
+      final Rect? capturedButtonClipped = capturedButtonRect?.intersect(screen);
+      final bool hasButtonAnchor =
+          capturedButtonClipped != null &&
+          capturedButtonClipped.width > 8 &&
+          capturedButtonClipped.height > 8;
+      // Priority: the tapped chapter/read button, then the visible cover, then
+      // a centred fallback. The button path expands a solid reader surface and
+      // fades the page in instead of clipping the reader UI to a tiny button.
+      final Rect sourceRect = hasButtonAnchor
+          ? capturedButtonClipped
+          : visibleCoverRect ??
+                Rect.fromCenter(
+                  center: screen.center,
+                  width: math.min(72, screen.width),
+                  height: math.min(72, screen.height),
+                );
+      final bool useCoverImage = !hasButtonAnchor && visibleCoverRect != null;
       final animateCover =
-          sourceRect != null && !MiuixMotion.reduceMotionOf(context);
+          !MiuixMotion.reduceMotionOf(context) &&
+          sourceRect.width > 0 &&
+          sourceRect.height > 0;
       if (animateCover && useCoverImage) {
         setReaderCoverTransitionHidden(true);
       }
       final readerCoverImage = this.readerCoverImage;
+      if (useCoverImage) {
+        MiuixComicCoverFlight.precacheUnawaited(context, readerCoverImage);
+      }
+      // Always install the expansion builder. Falling back to the default
+      // route transition when `animateCover` was false (for example after a
+      // fast stale details check) layered the old horizontal page slide over
+      // the button/cover expansion. The builder itself no-ops for Reduce
+      // Motion, so one transition implementation owns every entry.
+      final readerTransition = MiuixReaderCoverPageTransitionsBuilder(
+        sourceRect: sourceRect,
+        sourceRadius: useCoverImage ? 14.0 : 12.0,
+        coverImage: useCoverImage ? readerCoverImage : null,
+      );
       try {
         await App.rootContext.to(
           () => Reader(
@@ -512,13 +530,8 @@ abstract mixin class _ComicPageActions {
             author: details.findAuthor() ?? '',
             tags: details.plainTags,
           ),
-          transition: animateCover
-              ? MiuixReaderCoverPageTransitionsBuilder(
-                  sourceRect: sourceRect,
-                  sourceRadius: useCoverImage ? 14.0 : 12.0,
-                  coverImage: useCoverImage ? readerCoverImage : null,
-                )
-              : null,
+          transition: readerTransition,
+          allowSnapshotting: false,
         );
       } finally {
         if (animateCover && useCoverImage && mounted) {
@@ -533,7 +546,10 @@ abstract mixin class _ComicPageActions {
   }
 
   void continueRead({BuildContext? sourceContext}) {
-    unawaited(_openReader(resume: true, sourceContext: sourceContext));
+    final triggerRect = sourceContext == null
+        ? null
+        : rectForReadingSource(sourceContext);
+    unawaited(_openReader(resume: true, triggerRect: triggerRect));
   }
 
   void onReadEnd();

@@ -138,6 +138,7 @@ class ComicPage extends StatefulWidget {
     this.cover,
     this.title,
     this.heroID,
+    this.coverImage,
   });
 
   final String id;
@@ -149,6 +150,11 @@ class ComicPage extends StatefulWidget {
   final String? title;
 
   final Object? heroID;
+
+  /// Exact provider used by the source cover tile. Keeping it here means the
+  /// detail page and the Hero flight resolve the same image cache key and do
+  /// not trigger a second decode/fade.
+  final ImageProvider? coverImage;
 
   @override
   State<ComicPage> createState() => _ComicPageState();
@@ -179,9 +185,22 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   @override
   Rect? rectForReadingSource(BuildContext context) {
-    final renderObject = context.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
-    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    // A Builder/InkWell context can resolve to a non-RenderBox or a child
+    // render object (for example a small text paragraph inside a wide button).
+    // Walk upward to the first live RenderBox so the expansion starts from the
+    // button's real visual bounds even when chapters load asynchronously.
+    RenderObject? renderObject = context.findRenderObject();
+    while (renderObject != null) {
+      if (renderObject is RenderBox &&
+          renderObject.attached &&
+          renderObject.hasSize &&
+          renderObject.size.width > 0 &&
+          renderObject.size.height > 0) {
+        return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+      }
+      renderObject = renderObject.parent;
+    }
+    return null;
   }
 
   @override
@@ -202,13 +221,20 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     return _coverUrl.isNotEmpty;
   }
 
+  ImageProvider? get _coverImageOverride =>
+      _coverRefreshVersion == 0 ? widget.coverImage : null;
+
+  ImageProvider _detailCoverProvider() =>
+      _coverImageOverride ??
+      comicDetailCoverProvider(
+        sourceKey: comic.sourceKey,
+        id: comic.id,
+        cover: _coverUrl,
+        localComic: _localComic,
+      );
+
   @override
-  ImageProvider get readerCoverImage => comicDetailCoverProvider(
-    sourceKey: comic.sourceKey,
-    id: comic.id,
-    cover: _coverUrl,
-    localComic: _localComic,
-  );
+  ImageProvider get readerCoverImage => _detailCoverProvider();
 
   @override
   void setReaderCoverTransitionHidden(bool hidden) {
@@ -318,6 +344,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       sourceKey: widget.sourceKey,
       cid: _id,
       heroID: widget.heroID,
+      coverImage: _coverImageOverride,
     );
   }
 
@@ -1129,15 +1156,14 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   Widget _buildDetailsCover(double width) {
     Widget cover = AnimatedImage(
       key: ValueKey(_coverRefreshVersion),
-      image: comicDetailCoverProvider(
-        sourceKey: comic.sourceKey,
-        id: comic.id,
-        cover: _coverUrl,
-        localComic: _localComic,
-      ),
+      image: _detailCoverProvider(),
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      // The provider is already decoded by the list flight; keep the handoff
+      // frame cheap and avoid fading the destination cover from empty.
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.low,
     );
     // Same marker the list tiles carry, for the page the user actually opens to
     // check before filing a comic a second time (#279).
@@ -1177,10 +1203,11 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       ),
     );
     if (widget.heroID != null) {
-      content = MiuixSharedHero(
+      content = MiuixComicCoverFlight(
         tag: MiuixSharedTags.comicCover(widget.heroID!),
+        image: _detailCoverProvider(),
         borderRadius: 14,
-        keepSourceSurface: true,
+        aspectRatio: 0.72,
         child: content,
       );
     }
@@ -1909,6 +1936,8 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
               (item) =>
                   item.sourceKey == comic.sourceKey && item.comicId == comic.id,
             );
+            final coverImage = findImageProvider(comic);
+            MiuixComicCoverFlight.precacheUnawaited(context, coverImage);
             context.to(
               () => ComicPage(
                 id: member.comicId,
@@ -1916,6 +1945,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 cover: member.cachedCover,
                 title: member.label,
                 heroID: heroID,
+                coverImage: coverImage,
               ),
             );
           },
@@ -2246,6 +2276,7 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
     required this.sourceKey,
     required this.cid,
     this.heroID,
+    this.coverImage,
   });
 
   final String? cover;
@@ -2257,6 +2288,8 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
   final String cid;
 
   final Object? heroID;
+
+  final ImageProvider? coverImage;
 
   @override
   Widget build(BuildContext context) {
@@ -2338,15 +2371,23 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
   }
 
   Widget buildImage(BuildContext context, double width) {
+    final provider =
+        coverImage ??
+        (cover != null
+            ? comicDetailCoverProvider(
+                sourceKey: sourceKey,
+                id: cid,
+                cover: cover!,
+                localComic: LocalManager().find(
+                  cid,
+                  ComicType.fromKey(sourceKey),
+                ),
+              )
+            : null);
     Widget child;
-    if (cover != null) {
+    if (provider != null) {
       child = AnimatedImage(
-        image: comicDetailCoverProvider(
-          sourceKey: sourceKey,
-          id: cid,
-          cover: cover!,
-          localComic: LocalManager().find(cid, ComicType.fromKey(sourceKey)),
-        ),
+        image: provider,
         width: double.infinity,
         height: double.infinity,
         fit: BoxFit.cover,
@@ -2366,9 +2407,11 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
       child: child,
     );
     if (heroID != null) {
-      content = MiuixSharedHero(
+      content = MiuixComicCoverFlight(
         tag: MiuixSharedTags.comicCover(heroID!),
+        image: provider,
         borderRadius: 14,
+        aspectRatio: 0.72,
         child: content,
       );
     }

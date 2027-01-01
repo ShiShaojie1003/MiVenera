@@ -51,6 +51,14 @@ abstract final class MiuixMotion {
     damping: 38.0,
   );
 
+  /// Slightly under-damped spring used by docked/side-panel progress.
+  /// It starts quickly, settles smoothly and leaves only a small overshoot.
+  static const SpringDescription sideSheetSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 460.0,
+    damping: 34.0,
+  );
+
   static const Tolerance springTolerance = Tolerance(
     distance: 0.001,
     velocity: 0.02,
@@ -104,6 +112,10 @@ class MiuixCancelableMotionController {
 
   Animation<double> get animation => _controller;
   double get value => _controller.value;
+
+  /// Current progress velocity in units/second. Read before retargeting so a
+  /// spring/curve handoff can continue from the painted frame.
+  double get velocity => _controller.velocity;
   double get target => _target;
   bool get isAnimating => _controller.isAnimating;
   MiuixMotionDirection get direction => _direction;
@@ -205,6 +217,12 @@ class MiuixCancelableMotionController {
         _tickerFuture = null;
         _phase = MiuixMotionPhase.idle;
         _direction = MiuixMotionDirection.idle;
+        if (!_disposed) {
+          // A spring simulation completes a hair inside its tolerance. Pin
+          // the final frame to the exact endpoint so surfaces never rest at
+          // 0.9997 instead of 1.0.
+          _controller.value = normalized;
+        }
       }
     });
     return future;
@@ -306,7 +324,8 @@ class MiuixMotionTrack {
     final status = animation.status;
 
     if (reduceMotion) {
-      _target = status == AnimationStatus.reverse ||
+      _target =
+          status == AnimationStatus.reverse ||
               status == AnimationStatus.dismissed
           ? 0.0
           : 1.0;
@@ -323,7 +342,8 @@ class MiuixMotionTrack {
       _value = raw;
       _segmentRaw = raw;
       _segmentValue = raw;
-      _target = status == AnimationStatus.reverse ||
+      _target =
+          status == AnimationStatus.reverse ||
               status == AnimationStatus.dismissed
           ? 0.0
           : 1.0;
@@ -335,7 +355,8 @@ class MiuixMotionTrack {
 
     if (!_initialized) {
       _status = status;
-      _target = status == AnimationStatus.reverse ||
+      _target =
+          status == AnimationStatus.reverse ||
               status == AnimationStatus.dismissed
           ? 0.0
           : 1.0;
@@ -350,7 +371,8 @@ class MiuixMotionTrack {
       // point required for an interruptible animation.
       _segmentValue = _value;
       _segmentRaw = raw;
-      _target = status == AnimationStatus.reverse ||
+      _target =
+          status == AnimationStatus.reverse ||
               status == AnimationStatus.dismissed
           ? 0.0
           : 1.0;
@@ -385,9 +407,7 @@ class MiuixMotionTrack {
       x = span <= 0.0005 ? 1.0 : ((raw - _segmentRaw) / span).clamp(0.0, 1.0);
     } else {
       final span = _segmentRaw;
-      x = span <= 0.0005
-          ? 1.0
-          : ((_segmentRaw - raw) / span).clamp(0.0, 1.0);
+      x = span <= 0.0005 ? 1.0 : ((_segmentRaw - raw) / span).clamp(0.0, 1.0);
     }
     final eased = _segmentCurve.transform(x);
     _value = _segmentValue + (_target - _segmentValue) * eased;

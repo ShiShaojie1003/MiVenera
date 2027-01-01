@@ -120,6 +120,7 @@ class MiuixLiquidGlassMotionAdapter extends ChangeNotifier
       lease,
       value.clamp(0.0, 1.0).toDouble(),
       velocityPxPerSecond: velocity,
+      velocityProgressPerSecond: velocity,
     );
   }
 

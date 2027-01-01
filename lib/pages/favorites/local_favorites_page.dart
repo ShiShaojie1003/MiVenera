@@ -1186,6 +1186,8 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                   });
                 } else if (appdata.settings["onClickFavorite"] ==
                     "viewDetail") {
+                  final coverImage = findImageProvider(c);
+                  MiuixComicCoverFlight.precacheUnawaited(context, coverImage);
                   App.mainNavigatorKey?.currentContext?.to(
                     () => ComicPage(
                       id: c.id,
@@ -1193,6 +1195,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                       cover: c.cover,
                       title: c.title,
                       heroID: heroID,
+                      coverImage: coverImage,
                     ),
                   );
                 } else {

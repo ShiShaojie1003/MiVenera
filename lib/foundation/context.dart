@@ -20,6 +20,7 @@ extension Navigation on BuildContext {
     Duration? transitionDuration,
     Duration? reverseTransitionDuration,
     String? label,
+    bool allowSnapshotting = true,
   }) {
     return Navigator.of(this).push<T>(
       AppPageRoute(
@@ -28,6 +29,7 @@ extension Navigation on BuildContext {
         customTransitionDuration: transitionDuration,
         customReverseTransitionDuration: reverseTransitionDuration,
         label: label,
+        allowSnapshotting: allowSnapshotting,
       ),
     );
   }

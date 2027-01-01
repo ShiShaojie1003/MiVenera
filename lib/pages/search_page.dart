@@ -15,6 +15,7 @@ import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_search_pull_geometry.dart';
 import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
 import 'package:venera/utils/app_links.dart';
 import 'package:venera/utils/ext.dart';
@@ -58,6 +59,8 @@ class _SearchPageState extends State<SearchPage> {
   /// Painted progress the handoff started from. The search surface continues
   /// from this value to 1.0 as the route animation advances.
   double _searchHandoffProgress = 0.0;
+  Rect _searchSourceRect = Rect.zero;
+  Rect _searchDestinationRect = Rect.zero;
 
   /// Takes over the search transition handed to this route.
   ///
@@ -83,6 +86,8 @@ class _SearchPageState extends State<SearchPage> {
     _searchMotion = coordinator;
     _searchLease = lease;
     _searchHandoffProgress = token.progress.clamp(0.0, 1.0).toDouble();
+    _searchSourceRect = token.sourceRect;
+    _searchDestinationRect = token.destinationRect;
   }
 
   /// Commits or cancels the search transaction once the route settles.
@@ -479,17 +484,59 @@ class _SearchPageState extends State<SearchPage> {
       heroTag: MiuixSharedTags.search,
       heroEnabled: !handoff,
       motion: _searchMotion,
+      handoffSourceRect: _searchSourceRect.width > 0 ? _searchSourceRect : null,
+      handoffDestinationRect: _searchDestinationRect.width > 0
+          ? _searchDestinationRect
+          : null,
     );
+    final contentSlivers = <Widget>[];
     if (suggestions.isNotEmpty) {
-      yield buildSuggestions(context);
+      contentSlivers.add(buildSuggestions(context));
     } else {
-      yield buildSearchTarget();
-      yield SliverAnimatedPaintExtent(
-        duration: const Duration(milliseconds: 200),
-        child: buildSearchOptions(),
+      contentSlivers.add(buildSearchTarget());
+      contentSlivers.add(
+        SliverAnimatedPaintExtent(
+          duration: const Duration(milliseconds: 200),
+          child: buildSearchOptions(),
+        ),
       );
-      yield _SearchHistory(search);
+      contentSlivers.add(_SearchHistory(search));
     }
+    final content = MultiSliver(children: contentSlivers);
+    final routeAnimation = _routeAnimation;
+    if (routeAnimation == null) {
+      yield content;
+      return;
+    }
+    // The field above is one continuous surface; the rest of the search page
+    // reveals on the route progress (not on a paginated threshold) so no
+    // content is destroyed/recreated halfway through the push. The child
+    // slivers are built once and only the sliver wrappers update per frame.
+    yield AnimatedBuilder(
+      animation: routeAnimation,
+      child: content,
+      builder: (context, child) {
+        final t = routeAnimation.value.clamp(0.0, 1.0).toDouble();
+        // A pull handoff already painted part of the search surface before
+        // this route existed. Reveal the content from that same progress so
+        // the field and the slivers below it merge continuously instead of
+        // restarting the fade when the route animation begins at zero.
+        final base = _searchHandoffProgress.clamp(0.0, 1.0).toDouble();
+        final progress = (base + (1.0 - base) * t).clamp(0.0, 1.0).toDouble();
+        final geometry = MiuixSearchPullGeometry.forContent(
+          progress: progress,
+          sourceRect: _searchSourceRect,
+          destinationRect: _searchDestinationRect,
+        );
+        return SliverOpacity(
+          opacity: geometry.contentOpacity.clamp(0.0, 1.0).toDouble(),
+          sliver: SliverPadding(
+            padding: EdgeInsets.only(top: geometry.contentOffset),
+            sliver: child!,
+          ),
+        );
+      },
+    );
   }
 
   Widget buildSearchTarget() {
@@ -1126,11 +1173,16 @@ class _SearchHeaderDragRegionState extends State<_SearchHeaderDragRegion> {
 /// The route's gesture API is reused so the transition, the shared Hero and
 /// the settle spring all follow one [MiuixMotionTrack].
 class _SearchPageExitDrag {
-  _SearchPageExitDrag._(this._route, this._navigator);
+  _SearchPageExitDrag._(this._route, this._navigator, this._startProgress);
 
   final AppPageRoute<dynamic> _route;
 
   final NavigatorState _navigator;
+
+  /// Route progress when this drag started. A second drag can interrupt a
+  /// cancelled drag's spring while it is still partway closed, so travel must
+  /// continue from the painted progress instead of assuming a full-open page.
+  final double _startProgress;
 
   static _SearchPageExitDrag? active;
 
@@ -1142,9 +1194,9 @@ class _SearchPageExitDrag {
     final route = ModalRoute.of(context);
     if (route is! AppPageRoute || !route.isCurrent) return;
     final navigator = Navigator.of(context);
-    active = _SearchPageExitDrag._(route, navigator);
-    route.handleStartBackGesture(progress: 1.0);
-    navigator.didStartUserGesture();
+    final start = (route.animation?.value ?? 1.0).clamp(0.02, 1.0).toDouble();
+    active = _SearchPageExitDrag._(route, navigator, start);
+    route.handleStartBackGesture(progress: start);
   }
 
   /// [dy] is the upward distance travelled so far (px, >= 0).
@@ -1158,10 +1210,8 @@ class _SearchPageExitDrag {
     // exactly 0 mid-drag would mark the route dismissed before the commit pop
     // runs and the spring settle would finalize it a second time. The commit
     // spring still takes it to 0 on release.
-    final progress = (1.0 - dy / _SearchPageExitDrag.exitDistance).clamp(
-      0.02,
-      1.0,
-    );
+    final progress = (_startProgress - dy / _SearchPageExitDrag.exitDistance)
+        .clamp(0.02, 1.0);
     route.handleUpdateBackGestureProgress(progress: progress);
   }
 
@@ -1172,8 +1222,9 @@ class _SearchPageExitDrag {
       _navigator.didStopUserGesture();
       return;
     }
-    final commit =
-        dy >= _SearchPageExitDrag.exitDistance * 0.55 || velocity >= 900.0;
+    final progress = (_startProgress - dy / _SearchPageExitDrag.exitDistance)
+        .clamp(0.02, 1.0);
+    final commit = progress <= 0.45 || velocity >= 900.0;
     if (commit) {
       route.handleCommitBackGesture();
     } else {

@@ -36,7 +36,8 @@ class SimpleComicTile extends StatelessWidget {
       width: double.infinity,
       height: double.infinity,
       fit: BoxFit.cover,
-      filterQuality: FilterQuality.medium,
+      filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
       borderRadius: BorderRadius.circular(8),
     );
   }
@@ -153,9 +154,11 @@ class SimpleComicTile extends StatelessWidget {
     );
 
     if (heroID != null) {
-      child = MiuixSharedHero(
+      child = MiuixComicCoverFlight(
         tag: MiuixSharedTags.comicCover(heroID!),
-        keepSourceSurface: true,
+        image: findImageProvider(comic),
+        borderRadius: 8,
+        aspectRatio: width / height,
         child: child,
       );
     }
@@ -165,6 +168,8 @@ class SimpleComicTile extends StatelessWidget {
       onTap:
           onTap ??
           () {
+            final provider = findImageProvider(comic);
+            MiuixComicCoverFlight.precacheUnawaited(context, provider);
             context.to(
               () => ComicPage(
                 id: comic.id,
@@ -172,6 +177,7 @@ class SimpleComicTile extends StatelessWidget {
                 cover: comic.cover,
                 title: comic.title,
                 heroID: heroID,
+                coverImage: provider,
               ),
             );
           },

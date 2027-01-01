@@ -237,9 +237,7 @@ class MiuixSideSheetRoute<T> extends PageRoute<T>
               0,
               leftSide ? 0 : MediaQuery.paddingOf(context).right,
               MediaQuery.viewInsetsOf(context).bottom +
-                  (addBottomPadding
-                      ? MediaQuery.paddingOf(context).bottom
-                      : 0),
+                  (addBottomPadding ? MediaQuery.paddingOf(context).bottom : 0),
             ),
             child: useSurfaceTintColor
                 ? ColoredBox(
@@ -383,12 +381,13 @@ class _MiuixDockedSidebarLayoutState extends State<MiuixDockedSidebarLayout>
   void didUpdateWidget(covariant MiuixDockedSidebarLayout oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.showSidebar == widget.showSidebar) return;
-    _controller.animateTo(
+    // A spring preserves the release velocity when the toggle is reversed
+    // mid-flight. It starts from the painted value and ends at the exact target,
+    // with only a small settle overshoot.
+    _controller.springTo(
       widget.showSidebar ? 1.0 : 0.0,
-      duration: widget.showSidebar
-          ? MiuixMotion.sideSheetOpen
-          : MiuixMotion.sideSheetClose,
-      curve: widget.showSidebar ? MiuixMotion.emphasised : MiuixMotion.exit,
+      velocity: _controller.velocity,
+      spring: MiuixMotion.sideSheetSpring,
       reduceMotion: miuixReduceMotion(context),
     );
   }

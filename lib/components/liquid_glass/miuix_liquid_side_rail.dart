@@ -65,8 +65,12 @@ abstract final class MiuixSideRailMetrics {
   }
 
   /// Refraction strength hint in `[0.4, 1.0]` for the glass material.
-  static double refractionFor(double progress) =>
-      0.4 + 0.6 * clamp(progress);
+  static double refractionFor(double progress) => 0.4 + 0.6 * clamp(progress);
+
+  /// Glass blur intensity shared with label/width progress. The folded rail
+  /// stays lighter; expanding increases frost without changing the quality
+  /// tier or restarting surface identity.
+  static double blurSigmaFor(double progress) => 11.0 + 7.0 * clamp(progress);
 }
 
 /// Liquid-glass presentation of the Miuix side rail.
@@ -108,7 +112,7 @@ class MiuixLiquidSideRail extends StatelessWidget {
         role: LiquidGlassRole.sideRail,
         radius: MiuixSideRailMetrics.cornerRadiusFor(p),
         width: width,
-        blurSigma: 18,
+        blurSigma: MiuixSideRailMetrics.blurSigmaFor(p),
         qualityOverride: qualityOverride,
         solidFallback: solidFallback,
         child: RepaintBoundary(child: child),

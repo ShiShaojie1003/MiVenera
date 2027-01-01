@@ -113,6 +113,15 @@ void main() {
       find.byKey(const ValueKey('miuix-reader-cover-flight')),
       findsNothing,
     );
+    final expandBounds = tester.getRect(
+      find.byKey(const ValueKey('miuix-reader-expand-bounds')),
+    );
+    // The button itself is 320x52; at this frame the surface has expanded
+    // beyond it but has not yet reached the full 400x800 screen.
+    expect(expandBounds.width, greaterThan(buttonRect.width));
+    expect(expandBounds.width, lessThan(400));
+    expect(expandBounds.height, greaterThan(buttonRect.height));
+    expect(expandBounds.height, lessThan(800));
     expect(tester.getCenter(find.text('TEXT-ONLY READER')).dx, 200);
     await tester.pumpAndSettle();
     expect(find.text('TEXT-ONLY READER'), findsOneWidget);

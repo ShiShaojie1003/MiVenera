@@ -366,6 +366,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
     this.blur = blurDefault,
     this.enabled = true,
     this.padding,
+    this.pullGeometry,
   });
 
   /// Diameter of the collapsed action circle and height of the expanded pill.
@@ -412,15 +413,22 @@ class MiuixSearchHeroSurface extends StatelessWidget {
   /// Overrides the content padding of an expanded surface.
   final EdgeInsetsGeometry? padding;
 
+  /// Optional geometry from the top-pull gesture. When present, the surface
+  /// reads blur, tint and corner values from this same snapshot instead of
+  /// deriving a second set of values from [progress].
+  final MiuixSearchPullGeometry? pullGeometry;
+
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0).toDouble();
+    final geometry = pullGeometry;
+    final backgroundProgress = geometry?.backgroundTintProgress ?? p;
+    final blurProgress = geometry?.backgroundBlurProgress ?? p;
     final colors = AppGlassColors.of(context);
     final interactive = enabled && onTap != null;
-    final showField = child != null && p >= 0.5;
+    final effectiveRadius = geometry?.cornerRadius ?? radius ?? height / 2;
     final hintOpacity = ((p - 0.2) / 0.35).clamp(0.0, 1.0).toDouble();
     final iconPad = 10.5 + ((p - 0.0) * 5.5);
-    final effectiveRadius = radius ?? height / 2;
     final icon = Icon(
       Icons.search,
       size: iconSize,
@@ -429,7 +437,11 @@ class MiuixSearchHeroSurface extends StatelessWidget {
 
     Widget content;
     EdgeInsetsGeometry effectivePadding;
-    if (showField) {
+    if (child != null) {
+      // Keep the real field mounted for the whole morph instead of replacing
+      // a glyph/hint at progress 0.5. There is therefore only one search
+      // icon, one text style and one clear button, and no swap frame that
+      // could flash or ghost two surfaces.
       content = child!;
       effectivePadding = padding ?? expandedPadding;
     } else {
@@ -437,7 +449,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
       content = Row(
         children: [
           icon,
-          if (child == null && hintOpacity > 0.0) ...[
+          if (hintOpacity > 0.0) ...[
             const SizedBox(width: 10),
             Expanded(
               child: ClipRect(
@@ -465,7 +477,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Padding(padding: effectivePadding, child: content),
     );
-    if (interactive && !showField) {
+    if (interactive && child == null) {
       // The ripple fills the whole glass surface so a tap anywhere on the
       // circular action is accepted, not only on the glyph.
       contentBox = InkWell(
@@ -486,9 +498,34 @@ class MiuixSearchHeroSurface extends StatelessWidget {
         child: contentBox,
       );
     }
+    // A light/dark wash grows with the shared pull progress. It is painted
+    // inside the surface (same clip) so the expanded field visibly settles
+    // into a white (light) or black (dark) frosted pill without a second
+    // full-screen BackdropFilter. Use the Miuix dark token so this follows the
+    // app appearance rather than only the Material brightness.
+    final washColor = colors.dark ? Colors.black : Colors.white;
+    final washProgress = MiuixSearchEasing.easeOut(
+      backgroundProgress.clamp(0.0, 1.0).toDouble(),
+    );
+    final washAlpha = 0.62 * washProgress;
     final Widget body = Material(
       type: MaterialType.transparency,
-      child: contentBox,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (washAlpha > 0.001)
+            IgnorePointer(
+              key: const ValueKey('miuix-search-background-wash'),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: washColor.withValues(alpha: washAlpha),
+                  borderRadius: BorderRadius.circular(effectiveRadius),
+                ),
+              ),
+            ),
+          contentBox,
+        ],
+      ),
     );
 
     final Widget surfaceBody;
@@ -508,7 +545,7 @@ class MiuixSearchHeroSurface extends StatelessWidget {
         width: width,
         height: height,
         radius: effectiveRadius,
-        blurSigma: blur,
+        blurSigma: blur * (0.35 + 0.65 * blurProgress.clamp(0.0, 1.0)),
         animating: p > 0.001 && p < 0.999,
         // The solid/reduced-transparency fallback must stay truly flat:
         // AppGlassSurface only skips its BackdropFilter when blur is zero.
@@ -530,7 +567,9 @@ class MiuixSearchHeroSurface extends StatelessWidget {
         width: width,
         height: height,
         radius: effectiveRadius,
-        blur: isLiquidGlassStyle ? 0 : blur,
+        blur: isLiquidGlassStyle
+            ? 0
+            : blur * (0.35 + 0.65 * blurProgress.clamp(0.0, 1.0)),
         padding: EdgeInsets.zero,
         child: body,
       );

@@ -204,7 +204,9 @@ class MiuixMotionLease {
   bool get isHandedOff => _handedOff;
 
   bool get isActive =>
-      !_released && !_handedOff && identical(_coordinator.activeLeaseOf(channel), this);
+      !_released &&
+      !_handedOff &&
+      identical(_coordinator.activeLeaseOf(channel), this);
 
   double get progress => _coordinator.stateOf(channel).visualProgress;
 
@@ -460,19 +462,19 @@ class MiuixMotionCoordinator {
                 source == MiuixMotionSource.predictiveBack ||
                 source == MiuixMotionSource.hero) &&
             midMotion);
-    final tx = transactionId ??
-        (continuing ? pending.transactionId : Object());
+    final tx = transactionId ?? (continuing ? pending.transactionId : Object());
     final previous = ch.lease;
     previous?._released = true;
     ch._stopTicker();
     if (continuing && tx == pending.transactionId) {
       ch.handoffConsumed = true;
     }
-    final start = (continuing
-            ? pending.progress
-            : (takingOver ? current.visualProgress : initialProgress))
-        .clamp(0.0, 1.0)
-        .toDouble();
+    final start =
+        (continuing
+                ? pending.progress
+                : (takingOver ? current.visualProgress : initialProgress))
+            .clamp(0.0, 1.0)
+            .toDouble();
     ch._ensureController()?.value = start;
     final lease = MiuixMotionLease._(this, channel, tx, owner, source);
     ch.lease = lease;
@@ -515,6 +517,7 @@ class MiuixMotionCoordinator {
     MiuixMotionLease lease,
     double progress, {
     double? velocityPxPerSecond,
+    double? velocityProgressPerSecond,
   }) {
     if (!_valid(lease)) return;
     final ch = _channel(lease.channel);
@@ -528,6 +531,7 @@ class MiuixMotionCoordinator {
         visualProgress: value,
         rawProgress: value,
         velocityPxPerSecond: velocityPxPerSecond ?? 0.0,
+        velocityProgressPerSecond: velocityProgressPerSecond ?? 0.0,
         directGesture: true,
         source: MiuixMotionSource.gesture,
         reduceMotion: reduceMotion,
@@ -634,7 +638,9 @@ class MiuixMotionCoordinator {
     Object? configuration,
   }) {
     if (!_valid(lease)) {
-      throw StateError('handoff() requires the active lease of ${lease.channel}');
+      throw StateError(
+        'handoff() requires the active lease of ${lease.channel}',
+      );
     }
     final ch = _channel(lease.channel);
     ch._stopTicker();
@@ -764,8 +770,9 @@ class MiuixMotionScope extends StatefulWidget {
   /// When omitted the scope creates and disposes its own.
   final MiuixMotionCoordinator? coordinator;
 
-  static MiuixMotionCoordinator? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_MiuixMotionScope>()?.coordinator;
+  static MiuixMotionCoordinator? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_MiuixMotionScope>()
+      ?.coordinator;
 
   static MiuixMotionCoordinator of(BuildContext context) {
     final coordinator = maybeOf(context);
@@ -782,8 +789,7 @@ class _MiuixMotionScopeState extends State<MiuixMotionScope>
   MiuixMotionCoordinator? _owned;
 
   MiuixMotionCoordinator get _coordinator =>
-      widget.coordinator ??
-      (_owned ??= MiuixMotionCoordinator(vsync: this));
+      widget.coordinator ?? (_owned ??= MiuixMotionCoordinator(vsync: this));
 
   @override
   void didChangeDependencies() {
@@ -800,10 +806,7 @@ class _MiuixMotionScopeState extends State<MiuixMotionScope>
   @override
   Widget build(BuildContext context) {
     _coordinator.reduceMotion = MiuixMotion.reduceMotionOf(context);
-    return _MiuixMotionScope(
-      coordinator: _coordinator,
-      child: widget.child,
-    );
+    return _MiuixMotionScope(coordinator: _coordinator, child: widget.child);
   }
 }
 

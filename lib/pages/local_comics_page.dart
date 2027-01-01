@@ -437,6 +437,11 @@ class _LocalComicsPageState extends State<LocalComicsPage>
                     // Unified entry: open the comic detail page (same as online
                     // comics). The detail page loads local data first so it opens
                     // instantly and can be read offline.
+                    final coverImage = findImageProvider(comic);
+                    MiuixComicCoverFlight.precacheUnawaited(
+                      context,
+                      coverImage,
+                    );
                     context.to(
                       () => ComicPage(
                         id: comic.id,
@@ -444,6 +449,7 @@ class _LocalComicsPageState extends State<LocalComicsPage>
                         cover: comic.cover,
                         title: comic.title,
                         heroID: heroID,
+                        coverImage: coverImage,
                       ),
                     );
                   }

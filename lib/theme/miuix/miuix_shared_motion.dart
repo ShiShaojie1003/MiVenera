@@ -114,8 +114,10 @@ class MiuixSharedHero extends StatelessWidget {
       transitionOnUserGestures: true,
       curve: MiuixMotion.emphasised,
       reverseCurve: MiuixMotion.exit,
-      createRectTween: (begin, end) =>
-          MaterialRectArcTween(begin: begin, end: end),
+      // Keep the shared element on a direct rect lerp. The previous arc tween
+      // introduced a needless curved trajectory and made large cover flights
+      // harder to keep continuous with the route progress.
+      createRectTween: (begin, end) => RectTween(begin: begin, end: end),
       // With no custom placeholder let Flutter keep the source child offstage
       // (preserving its state) for the duration of the flight. Rebuilding the
       // source child here painted it again under the moving shuttle, which

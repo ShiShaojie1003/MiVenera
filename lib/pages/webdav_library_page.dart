@@ -216,11 +216,7 @@ class _WebdavLibraryPageState extends State<WebdavLibraryPage> {
     if (error != null) {
       return [
         SliverFillRemaining(
-          child: NetworkError(
-            message: error!,
-            retry: _load,
-            withAppbar: false,
-          ),
+          child: NetworkError(message: error!, retry: _load, withAppbar: false),
         ),
       ];
     }
@@ -250,19 +246,16 @@ class _WebdavLibraryPageState extends State<WebdavLibraryPage> {
           ),
         ),
       SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, i) {
-            final a = _archiveEntries[i];
-            return ListTile(
-              leading: const Icon(Icons.archive_outlined),
-              title: Text(a.name),
-              subtitle: a.size != null ? Text(_humanSize(a.size!)) : null,
-              trailing: const Icon(Icons.download_outlined),
-              onTap: () => _importArchive(a),
-            );
-          },
-          childCount: _archiveEntries.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, i) {
+          final a = _archiveEntries[i];
+          return ListTile(
+            leading: const Icon(Icons.archive_outlined),
+            title: Text(a.name),
+            subtitle: a.size != null ? Text(_humanSize(a.size!)) : null,
+            trailing: const Icon(Icons.download_outlined),
+            onTap: () => _importArchive(a),
+          );
+        }, childCount: _archiveEntries.length),
       ),
       SliverPadding(padding: EdgeInsets.only(bottom: context.padding.bottom)),
     ];
@@ -271,12 +264,15 @@ class _WebdavLibraryPageState extends State<WebdavLibraryPage> {
   void _openComic(Comic comic, int heroID) {
     final sourceKey = _config?.sourceKey;
     if (sourceKey == null) return;
+    final coverImage = findImageProvider(comic);
+    MiuixComicCoverFlight.precacheUnawaited(context, coverImage);
     context.to(
       () => ComicPage(
         id: comic.id,
         sourceKey: sourceKey,
         title: comic.title,
         heroID: heroID,
+        coverImage: coverImage,
       ),
     );
   }

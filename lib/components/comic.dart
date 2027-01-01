@@ -235,11 +235,9 @@ class ComicTile extends StatelessWidget {
         size: size,
       );
 
-  void _onTap() {
-    if (onTap != null) {
-      onTap!();
-      return;
-    }
+  void _openDetails(BuildContext context) {
+    final provider = findImageProvider(comic);
+    MiuixComicCoverFlight.precacheUnawaited(context, provider);
     App.mainNavigatorKey?.currentContext?.to(
       () => ComicPage(
         id: comic.id,
@@ -247,8 +245,17 @@ class ComicTile extends StatelessWidget {
         cover: comic.cover,
         title: comic.title,
         heroID: heroID,
+        coverImage: provider,
       ),
     );
+  }
+
+  void _onTap(BuildContext context) {
+    if (onTap != null) {
+      onTap!();
+      return;
+    }
+    _openDetails(context);
   }
 
   void _onLongPressed(context) {
@@ -324,6 +331,8 @@ class ComicTile extends StatelessWidget {
           icon: Icons.chrome_reader_mode_outlined,
           text: 'Details'.tl,
           onClick: () {
+            final provider = findImageProvider(comic);
+            MiuixComicCoverFlight.precacheUnawaited(context, provider);
             navigatorContext.to(
               () => ComicPage(
                 id: comic.id,
@@ -331,6 +340,7 @@ class ComicTile extends StatelessWidget {
                 cover: comic.cover,
                 title: comic.title,
                 heroID: heroID,
+                coverImage: provider,
               ),
             );
           },
@@ -747,6 +757,8 @@ class ComicTile extends StatelessWidget {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
     );
   }
 
@@ -816,9 +828,11 @@ class ComicTile extends StatelessWidget {
         );
 
         if (heroID != null) {
-          image = MiuixSharedHero(
+          image = MiuixComicCoverFlight(
             tag: MiuixSharedTags.comicCover(heroID!),
-            keepSourceSurface: true,
+            image: findImageProvider(comic),
+            borderRadius: 8,
+            aspectRatio: 0.72,
             child: image,
           );
         }
@@ -831,7 +845,7 @@ class ComicTile extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: _onTap,
+              onTap: () => _onTap(context),
               onLongPress: enableLongPressed
                   ? () => _onLongPressed(context)
                   : null,
@@ -902,16 +916,18 @@ class ComicTile extends StatelessWidget {
         );
 
         if (heroID != null) {
-          image = MiuixSharedHero(
+          image = MiuixComicCoverFlight(
             tag: MiuixSharedTags.comicCover(heroID!),
-            keepSourceSurface: true,
+            image: findImageProvider(comic),
+            borderRadius: 8,
+            aspectRatio: 0.72,
             child: image,
           );
         }
 
         return InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: _onTap,
+          onTap: () => _onTap(context),
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
           onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
           child: Column(
