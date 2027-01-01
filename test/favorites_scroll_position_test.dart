@@ -447,40 +447,37 @@ void main() {
     );
   }
 
-  testWidgets('full swipe removes a card immediately during a large refresh', (
-    tester,
-  ) async {
-    seed(501);
-    await openPage(tester);
-    await scrollDown(tester);
-    final pendingRead = holdDatabaseReads();
-    favorites.updateInfo(_folder, favorites.getFolderComics(_folder).first);
-    final card = find.byType(SwipeActionTile).hitTestable().at(1);
-    final cardKey = tester.widget(card).key!;
-    final tile = tester.widget<ComicTile>(
-      find.descendant(of: card, matching: find.byType(ComicTile)),
-    );
-    await tester.timedDrag(
-      card,
-      Offset(-tester.getSize(card).width * .9, 0),
-      const Duration(milliseconds: 400),
-    );
-    await tester.pump();
-    for (var i = 0; i < 30; i++) {
-      await tester.pump(const Duration(milliseconds: 25));
-    }
-    expect(favorites.comicExists(_folder, tile.comic.id, type), isFalse);
-    expect(find.byKey(cardKey), findsNothing);
-    expect(tester.takeException(), isNull);
-    expect(favorites.folderComics(_folder), 500);
-    await tester.tap(find.text('Undo'));
-    pendingRead.complete();
-    await settleIO(tester);
-    expect(favorites.comicExists(_folder, tile.comic.id, type), isTrue);
-    expect(tester.takeException(), isNull);
-    await closePage(tester);
-    await tester.pump(const Duration(seconds: 3));
-  });
+  testWidgets(
+    'horizontal swipe on Favorites switches folders instead of removing a comic',
+    (tester) async {
+      seed(501);
+      await openPage(tester);
+      await scrollDown(tester);
+      final pendingRead = holdDatabaseReads();
+      favorites.updateInfo(_folder, favorites.getFolderComics(_folder).first);
+      final card = find.byType(ComicTile).hitTestable().at(1);
+      final tile = tester.widget<ComicTile>(card);
+      await tester.timedDrag(
+        card,
+        Offset(-tester.getSize(card).width * .9, 0),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pump();
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      // Left swipe no longer cancels a favorite; the card and its membership
+      // remain intact while the folder pager owns the gesture.
+      expect(favorites.comicExists(_folder, tile.comic.id, type), isTrue);
+      expect(favorites.folderComics(_folder), 501);
+      expect(tester.takeException(), isNull);
+      pendingRead.complete();
+      await settleIO(tester);
+      expect(tester.takeException(), isNull);
+      await closePage(tester);
+      await tester.pump(const Duration(seconds: 3));
+    },
+  );
 
   for (final action in ['menu', 'batch']) {
     testWidgets(

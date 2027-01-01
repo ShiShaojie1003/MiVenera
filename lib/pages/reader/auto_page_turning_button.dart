@@ -38,6 +38,16 @@ class _ReaderAutoPageTurningButtonState
   final _menuController = MenuController();
   LocalHistoryEntry? _historyEntry;
 
+  @override
+  void initState() {
+    super.initState();
+    appdata.settings.addListener(_handleSettingsChanged);
+  }
+
+  void _handleSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onOpen() {
     final route = ModalRoute.of(context);
     if (route == null) return;
@@ -59,6 +69,7 @@ class _ReaderAutoPageTurningButtonState
 
   @override
   void dispose() {
+    appdata.settings.removeListener(_handleSettingsChanged);
     _onClose();
     super.dispose();
   }
@@ -168,14 +179,16 @@ class _ReaderAutoPageTurningButtonState
         ),
       ],
       builder: (context, controller, child) {
-        Widget button = IconButton(
+        void onPressed() {
+          controller.close();
+          widget.onPressed();
+        }
+
+        final Widget iconButton = IconButton(
           isSelected: widget.isSelected,
           icon: const Icon(Icons.timer_outlined),
           selectedIcon: const Icon(Icons.timer),
-          onPressed: () {
-            controller.close();
-            widget.onPressed();
-          },
+          onPressed: onPressed,
           onLongPress: controller.open,
           style: isMiuixStyle
               ? readerGlassIconButtonStyle(
@@ -186,11 +199,25 @@ class _ReaderAutoPageTurningButtonState
                 )
               : null,
         );
-        if (isMiuixStyle) {
+        Widget button;
+        if (isLiquidGlassStyle) {
+          // Keep auto turning on the same package-backed glass control as the
+          // night mode and neighboring actions. This also gives the selected
+          // indicator one consistent tint in light and dark themes.
+          button = ReaderGlassCircleButton(
+            icon: widget.isSelected ? Icons.timer : Icons.timer_outlined,
+            selected: widget.isSelected,
+            onPressed: onPressed,
+            onLongPress: controller.open,
+            semanticLabel: widget.tooltip,
+          );
+        } else if (isMiuixStyle) {
           button = ReaderGlassIconButtonFrame(
             selected: widget.isSelected,
-            child: button,
+            child: iconButton,
           );
+        } else {
+          button = iconButton;
         }
         return Tooltip(
           message:

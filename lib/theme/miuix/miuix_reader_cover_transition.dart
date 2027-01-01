@@ -120,7 +120,11 @@ class _MiuixReaderCoverTransitionState
             .visualProgress(widget.animation, reduceMotion: reduceMotion)
             .clamp(0.0, 1.0)
             .toDouble();
-        if (progress <= 0.0001) return const SizedBox.shrink();
+        // Keep the transition surface mounted at the exact source frame.
+        // Returning SizedBox.shrink() here unmounted the reader during an
+        // interrupted predictive-back cancel, so the next frame rebuilt its
+        // images and could flash. The same stable stack now handles progress
+        // zero and the route can be reversed at any time.
 
         // Small press phase at the start: the source button surface dips
         // down by about four percent, then releases into the expansion. The
@@ -174,8 +178,12 @@ class _MiuixReaderCoverTransitionState
                 fit: StackFit.expand,
                 children: [
                   ColoredBox(color: surfaceColor),
-                  if (pageOpacity > 0.001)
-                    IgnorePointer(ignoring: pageOpacity < 1.0, child: child),
+                  // Keep the destination subtree mounted for the whole
+                  // flight. Offstage/Opacity-style conditional mounting made
+                  // a quick cancel dispose image readers and caused a blank
+                  // frame on re-entry. IgnorePointer keeps the source surface
+                  // interactive only after it is fully visible.
+                  IgnorePointer(ignoring: pageOpacity < 1.0, child: child),
                   // Blend the solid surface over the already-laid-out page
                   // instead of wrapping the whole reader in Opacity. A
                   // non-opaque full-screen Opacity would allocate and rasterize

@@ -102,11 +102,12 @@ class MiuixComicCoverFlight extends StatelessWidget {
             final sourceHero = pushing ? fromHero : toHero;
             final destinationHero = pushing ? toHero : fromHero;
             final provider = fromHero?.image ?? toHero?.image ?? image;
-            final activeContext = pushing ? toContext : fromContext;
-            final activeAnimation =
-                ModalRoute.of(activeContext)?.animation ?? animation;
+            // The Hero-provided animation is the same curved progress Flutter
+            // uses for the rect tween. Reusing the route animation here added
+            // a second curve to the radius/image and made the corners appear
+            // to cut early during a reverse. Keep one progress source.
             return _MiuixComicCoverShuttle(
-              animation: activeAnimation,
+              animation: animation,
               image: provider,
               sourceRadius: sourceHero?.borderRadius ?? borderRadius,
               destinationRadius: destinationHero?.borderRadius ?? borderRadius,
@@ -171,6 +172,11 @@ class _MiuixComicCoverShuttleState extends State<_MiuixComicCoverShuttle> {
           final progress = _track.update(
             widget.animation,
             reduceMotion: MiuixMotion.reduceMotionOf(context),
+            // Hero already applies its push/reverse curve to this animation.
+            // Reading it directly keeps radius and image bounds phase-locked
+            // to the actual rect tween and makes a mid-flight reverse
+            // continuous.
+            direct: true,
           );
           final radius =
               lerpDouble(

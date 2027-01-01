@@ -211,9 +211,18 @@ class _SectionTitle extends StatelessWidget {
 /// Shown when no folder is selected: every top-level folder and network
 /// favorite as a card.
 class _FavoritesOverview extends StatefulWidget {
-  const _FavoritesOverview({required this.favPage});
+  const _FavoritesOverview({
+    required this.favPage,
+    this.hostedFixedBar = false,
+  });
 
   final _FavoritesPageState favPage;
+
+  /// True while the overview is a page of the Liquid Glass folder pager whose
+  /// capsule bar is hosted once above the pager instead of inside this scroll
+  /// view. The overview then reserves the bar row with a transparent leading
+  /// sliver instead of building its own pinned bar.
+  final bool hostedFixedBar;
 
   @override
   State<_FavoritesOverview> createState() => _FavoritesOverviewState();
@@ -258,12 +267,17 @@ class _FavoritesOverviewState extends State<_FavoritesOverview> {
         _miuixOverviewMenuEntries(favPage),
       );
     }
+    final hostedFixedBar = widget.hostedFixedBar;
     return MiuixRollingHeaderScrollListener(
       child: SmoothCustomScrollView(
-        scrollbarTopPadding: context.padding.top + 56,
+        scrollbarTopPadding: hostedFixedBar
+            ? context.padding.top + _kMiuixFavoritesBarHeight
+            : context.padding.top + 56,
         slivers: [
           if (miuix)
-            _miuixFavoritesBarSliver(context, favPage: favPage)
+            hostedFixedBar
+                ? _miuixFavoritesTopInsetSliver(context)
+                : _miuixFavoritesBarSliver(context, favPage: favPage)
           else
             SliverAppbar(
               style: context.width < changePoint

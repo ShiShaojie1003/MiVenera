@@ -34,36 +34,66 @@ class _MiuixFavoritesBar extends StatelessWidget {
     // (the glass folder button opens the selector drawer instead).
     final showSidebarButton =
         (layout?.canDock ?? false) && !(layout?.docked ?? false);
+    final selectedIndex = isOverview
+        ? 0
+        : (favPage.folder == null ? 0 : roots.indexOf(favPage.folder!) + 1);
+    final filterControl = isLiquidGlassStyle
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: AppLiquidSegmentedTabs(
+              key: const ValueKey('liquid-glass-favorites-segmented-control'),
+              segments: [
+                AppLiquidSegment(label: "All".tl, id: 'all'),
+                for (final root in roots)
+                  AppLiquidSegment(label: _localFolderTitle(root), id: root),
+              ],
+              selectedIndex: selectedIndex.clamp(0, roots.length).toInt(),
+              continuousPosition: favPage.folderPageContinuousPosition,
+              onSelected: (index) {
+                if (index == 0) {
+                  favPage.setFolder(false, null);
+                } else if (index - 1 < roots.length) {
+                  favPage.setFolder(false, roots[index - 1]);
+                }
+              },
+              height: _kMiuixFavoritesBarHeight,
+            ),
+          )
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            // The enclosing Padding supplies the safe-area, leading inset and
+            // trailing gap for both the legacy chips and the segmented control.
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                AppGlassChip(
+                  key: const ValueKey('miuix_favorites_chip_all'),
+                  label: "All".tl,
+                  height: 38,
+                  selected: isOverview,
+                  onTap: () => favPage.setFolder(false, null),
+                ),
+                for (final root in roots) ...[
+                  const SizedBox(width: 8),
+                  AppGlassChip(
+                    key: ValueKey('miuix_favorites_chip_$root'),
+                    label: _localFolderTitle(root),
+                    height: 38,
+                    selected: !favPage.isNetwork && favPage.folder == root,
+                    onTap: () => favPage.setFolder(false, root),
+                  ),
+                ],
+              ],
+            ),
+          );
     return SizedBox(
       height: _kMiuixFavoritesBarHeight,
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            child: Padding(
               padding: EdgeInsets.only(left: 12 + padding.left, right: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  AppGlassChip(
-                    key: const ValueKey('miuix_favorites_chip_all'),
-                    label: "All".tl,
-                    height: 38,
-                    selected: isOverview,
-                    onTap: () => favPage.setFolder(false, null),
-                  ),
-                  for (final root in roots) ...[
-                    const SizedBox(width: 8),
-                    AppGlassChip(
-                      key: ValueKey('miuix_favorites_chip_$root'),
-                      label: _localFolderTitle(root),
-                      height: 38,
-                      selected: !favPage.isNetwork && favPage.folder == root,
-                      onTap: () => favPage.setFolder(false, root),
-                    ),
-                  ],
-                ],
-              ),
+              child: filterControl,
             ),
           ),
           if (showSidebarButton) ...[
@@ -150,6 +180,27 @@ Widget _miuixFavoritesBarSliver(
     delegate: _MiuixFavoritesBarDelegate(
       favPage: favPage,
       topInset: MediaQuery.paddingOf(context).top,
+    ),
+  );
+}
+
+/// Transparent leading sliver for folder pages hosted beneath the fixed
+/// Liquid Glass filter bar in the folder pager.
+///
+/// The bar itself stays still in the pager's Stack while only its capsule
+/// indicator follows the page swipe; pages reserve exactly the bar row here
+/// (mirroring Explore/Categories) so their content starts below the pills and
+/// can scroll behind them. [MiuixHeaderPendingInset] removes the pending
+/// collapse distance when the shared header is already collapsed.
+Widget _miuixFavoritesTopInsetSliver(BuildContext context) {
+  return SliverToBoxAdapter(
+    child: MiuixHeaderPendingInset(
+      builder: (context, pending) => SizedBox(
+        height:
+            MediaQuery.paddingOf(context).top +
+            _kMiuixFavoritesBarHeight -
+            pending,
+      ),
     ),
   );
 }

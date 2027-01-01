@@ -1099,6 +1099,7 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   double _searchExpandedLeft = 0.0;
   double _searchExpandedRight = 0.0;
   double _lastTopBarWidth = 0.0;
+  bool _topPullRectMeasuredInFrame = false;
 
   /// Anchors attached to the real top-bar / search action so the drag captures
   /// the on-screen button bounds instead of assuming toolbar arithmetic.
@@ -1147,7 +1148,21 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   void _updateTopPullPreview(double distance, double velocity) {
     if (!mounted) return;
     _handoffPreviewHidden = false;
-    _refreshTopPullRects();
+    // Scroll notifications may contain both a ScrollUpdateNotification and
+    // an OverscrollNotification for one pointer sample. Measuring GlobalKeys
+    // twice forces two layout-to-global conversions in the same frame and
+    // contributes to the dropped-frame spikes seen during a pull. Refresh at
+    // most once per raster frame while retaining the real anchor geometry.
+    // `currentFrameTimeStamp` is only valid inside a frame callback (pointer
+    // events can arrive between frames), so gate on the post-frame boundary
+    // instead of reading the frame clock outside a frame.
+    if (!_topPullRectMeasuredInFrame) {
+      _topPullRectMeasuredInFrame = true;
+      _refreshTopPullRects();
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _topPullRectMeasuredInFrame = false;
+      });
+    }
     final adapter = _ensureTopPullAdapter();
     final target = MiuixSearchPullGeometry.progressForDistance(distance);
     // The gesture layer reports finger speed in logical pixels per second;
@@ -2945,6 +2960,10 @@ class _NaviMainViewState extends State<_NaviMainView>
   double _fromOffset = 0.0;
   double _toOffset = 0.0;
   Duration _slideDuration = _pageSwitchDuration;
+  // Normal taps keep the established timing. A finger release carries a
+  // bounded velocity hint so a quick swipe settles sooner and feels inertial
+  // without overshooting the tiled rail.
+  double _slideReleaseVelocity = 0.0;
 
   @override
   void initState() {
@@ -3174,6 +3193,9 @@ class _NaviMainViewState extends State<_NaviMainView>
       return;
     }
     if (progress >= 0.22 || directionalVelocity >= 500) {
+      _slideReleaseVelocity = (directionalVelocity / width)
+          .clamp(0.0, 3.0)
+          .toDouble();
       state.updatePage(target);
     } else {
       _cancelDragSlide();
@@ -3235,7 +3257,10 @@ class _NaviMainViewState extends State<_NaviMainView>
     setState(() {
       animate = _prepareSlide(target);
     });
-    if (animate) _startSlide();
+    if (animate) {
+      _startSlide(releaseVelocity: _slideReleaseVelocity);
+      _slideReleaseVelocity = 0.0;
+    }
   }
 
   /// Brings the floating capsule back to its resting position.
@@ -3419,8 +3444,19 @@ class _NaviMainViewState extends State<_NaviMainView>
     return distance > 0.001;
   }
 
-  void _startSlide() {
-    _slideController.duration = _slideDuration;
+  void _startSlide({double releaseVelocity = 0.0}) {
+    final velocity = releaseVelocity.clamp(0.0, 3.0).toDouble();
+    // Preserve the existing curve and tile geometry while letting a fast
+    // release carry a little more momentum. The duration never drops below
+    // 180ms, so a 120Hz frame sequence still has enough samples to remain
+    // visually smooth.
+    final scale = (1.0 - velocity * 0.045).clamp(0.78, 1.0).toDouble();
+    _slideController.duration = Duration(
+      milliseconds: math.max(
+        180,
+        (_slideDuration.inMilliseconds * scale).round(),
+      ),
+    );
     _slideController.forward(from: 0);
   }
 

@@ -283,7 +283,15 @@ class _MotionChannel {
     if (controller == null || _coordinator.isDisposed) return;
     final current = state;
     if (current.phase != MiuixMotionLeasePhase.settling) return;
-    _set(current.copyWith(visualProgress: controller.value));
+    final value = controller.value.clamp(0.0, 1.0).toDouble();
+    _set(
+      current.copyWith(
+        visualProgress: value,
+        rawProgress: value,
+        velocityPxPerSecond: controller.velocity,
+        velocityProgressPerSecond: controller.velocity,
+      ),
+    );
   }
 
   void _stopTicker() {
@@ -357,11 +365,14 @@ class _MotionChannel {
     final future = controller.animateWith(simulation);
     future.whenCompleteOrCancel(() {
       if (_coordinator.isDisposed || token != _animationToken) return;
-      final settled = _controller?.value ?? normalized;
+      // Pin the endpoint. SpringSimulation completes inside its tolerance and
+      // leaving that tiny error in the channel makes the next handoff begin
+      // from 0.999x, which is visible on a glass edge at high refresh rates.
+      _controller?.value = normalized;
       _set(
         state.copyWith(
-          visualProgress: settled,
-          rawProgress: settled,
+          visualProgress: normalized,
+          rawProgress: normalized,
           phase: MiuixMotionLeasePhase.idle,
           velocityPxPerSecond: 0.0,
           velocityProgressPerSecond: 0.0,

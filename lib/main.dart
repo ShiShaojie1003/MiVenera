@@ -4,6 +4,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
@@ -161,7 +162,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (App.isOhos) unawaited(readOhosNativeDiagnostics());
     syncOhosStartupTheme();
-    syncReaderNightModeWithSystem(rebuild: false);
+    syncReaderNightModeWithSystem();
     super.initState();
   }
 
@@ -251,9 +252,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// When "follow system" is enabled, keep the reader night mode in sync with
   /// the system dark/light setting: on in dark mode, off in light mode.
   ///
-  /// [rebuild] must be false when called during `initState` (the first build
-  /// hasn't happened yet, and forcing one then is illegal).
-  void syncReaderNightModeWithSystem({bool rebuild = true}) {
+  /// Writing the setting already notifies every listening page (the reader
+  /// scaffold and its night-mode / auto page-turning buttons included), while
+  /// MaterialApp rebuilds the whole tree through its own theme change. The old
+  /// whole-tree [forceRebuild] here marked every element dirty at the same
+  /// time the animated theme update was notifying inherited widgets, which
+  /// could leave the tree half-updated and surface the global "page could not
+  /// be displayed" error widget during system dark-mode switches.
+  ///
+  /// The settings write is deferred when a frame is already being built or
+  /// laid out, so a platform brightness callback that lands inside a frame can
+  /// never call `setState` on listeners during the build phase.
+  void syncReaderNightModeWithSystem() {
     if (appdata.settings['readerNightModeFollowSystem'] != true) {
       return;
     }
@@ -263,22 +273,45 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if ((appdata.settings['readerNightMode'] == true) == isDark) {
       return;
     }
-    appdata.settings['readerNightMode'] = isDark;
-    appdata.saveData(deferredInitCompleter.isCompleted);
-    if (rebuild) {
-      App.forceRebuild();
+    void apply() {
+      if (!mounted) return;
+      if ((appdata.settings['readerNightMode'] == true) == isDark) {
+        return;
+      }
+      appdata.settings['readerNightMode'] = isDark;
+      appdata.saveData(deferredInitCompleter.isCompleted);
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    } else {
+      apply();
     }
   }
 
   void forceRebuild() {
     syncOhosStartupTheme();
-    void rebuild(Element el) {
-      el.markNeedsBuild();
-      el.visitChildren(rebuild);
+    void apply() {
+      if (!mounted) return;
+      void rebuild(Element el) {
+        el.markNeedsBuild();
+        el.visitChildren(rebuild);
+      }
+
+      (context as Element).visitChildren(rebuild);
+      setState(() {});
     }
 
-    (context as Element).visitChildren(rebuild);
-    setState(() {});
+    // Marking the whole tree dirty is only safe between frames; defer when a
+    // caller fires during the persistent build phase instead of tripping
+    // `setState() called during build`.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    } else {
+      apply();
+    }
   }
 
   @override

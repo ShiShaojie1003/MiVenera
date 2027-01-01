@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_reorderable_grid_view/entities/reorderable_animation_config.dart';
@@ -123,6 +124,28 @@ class _FavoritesPageState extends State<FavoritesPage> {
   /// a narrow window always uses the drawer.
   bool sidebarHidden = false;
 
+  /// Fractional page index of the local folder pager. The Liquid Glass capsule
+  /// row listens to this so its indicator follows a horizontal folder swipe in
+  /// the same frame as the folder page, matching Discover/Categories.
+  final ValueNotifier<double> folderPagePosition = ValueNotifier(0.0);
+
+  /// Whether each top-level folder page wants the fixed folder bar shown.
+  /// Local folder pages hide it while searching or multi-selecting, when the
+  /// page's own compact mode bar takes its place. Missing entries default to
+  /// visible (the overview always shows the bar).
+  final Map<String, bool> _folderBarVisibility = {};
+
+  PageController? _folderPageController;
+  int? _folderPageCount;
+
+  /// Reports a folder page's bar visibility so the fixed bar follows the
+  /// searching / multi-select state of the active page.
+  void _setFolderBarVisible(String folder, bool visible) {
+    if (!mounted) return;
+    if ((_folderBarVisibility[folder] ?? true) == visible) return;
+    setState(() => _folderBarVisibility[folder] = visible);
+  }
+
   @override
   void initState() {
     var restored = restoreFavoriteFolder(
@@ -137,7 +160,61 @@ class _FavoritesPageState extends State<FavoritesPage> {
     }
     sidebarHidden = appdata.implicitData['favoriteSidebarHidden'] == true;
     if (folder != null && !isNetwork) _revealFolder(folder!);
+    final roots = _miuixFavoriteRoots();
+    if (!isNetwork && (folder == null || roots.contains(folder))) {
+      folderPagePosition.value =
+          (folder == null ? 0 : roots.indexOf(folder!) + 1).toDouble();
+    }
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _folderPageController?.removeListener(_handleFolderPageScroll);
+    _folderPageController?.dispose();
+    folderPagePosition.dispose();
+    super.dispose();
+  }
+
+  void _handleFolderPageScroll() {
+    final controller = _folderPageController;
+    if (!mounted || controller == null || !controller.hasClients) return;
+    final page = controller.page;
+    if (page == null) return;
+    if ((page - folderPagePosition.value).abs() > 0.0001) {
+      folderPagePosition.value = page;
+    }
+  }
+
+  /// The continuous position is only meaningful while the local folder pager
+  /// owns the current view; network and nested-folder pages use a single body.
+  ValueListenable<double>? get folderPageContinuousPosition {
+    final roots = _miuixFavoriteRoots();
+    final canPage =
+        isLiquidGlassStyle &&
+        !isNetwork &&
+        (folder == null || roots.contains(folder));
+    return canPage && _folderPageController != null ? folderPagePosition : null;
+  }
+
+  void _animateFolderPageTo(int target) {
+    final controller = _folderPageController;
+    if (controller == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      if (controller.page?.round() == target) return;
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (reduceMotion) {
+        controller.jumpToPage(target);
+      } else {
+        controller.animateToPage(
+          target,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   void setFolder(bool isNetwork, String? folder) {
@@ -151,6 +228,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
       'isNetwork': isNetwork,
     };
     _saveLayout();
+    final roots = _miuixFavoriteRoots();
+    if (!isNetwork && (folder == null || roots.contains(folder))) {
+      final target = folder == null ? 0 : roots.indexOf(folder) + 1;
+      _animateFolderPageTo(target);
+    }
   }
 
   /// Expands every ancestor of [folder] so the folder list shows it.
@@ -305,26 +387,102 @@ class _FavoritesPageState extends State<FavoritesPage> {
   VoidCallback? onTitleTap(BuildContext context) =>
       _FavoritesLayout.isDocked(context) ? null : () => showFolders(context);
 
-  Widget buildBody() {
-    if (folder == null) {
-      return _FavoritesOverview(favPage: this);
-    }
-    if (!isNetwork) {
-      return _LocalFavoritesPage(
-        folder: folder!,
-        key: PageStorageKey("local_$folder"),
-      );
-    } else {
-      var favoriteData = getFavoriteDataOrNull(folder!);
-      if (favoriteData == null) {
-        folder = null;
-        return buildBody();
-      } else {
-        return NetworkFavoritePage(
-          favoriteData,
-          key: PageStorageKey("network_$folder"),
+  Widget _buildFolderBody({
+    required bool network,
+    required String? folder,
+    bool hostedFixedBar = false,
+  }) {
+    if (!network) {
+      if (folder == null) {
+        return _FavoritesOverview(
+          favPage: this,
+          hostedFixedBar: hostedFixedBar,
         );
       }
+      return _LocalFavoritesPage(
+        folder: folder,
+        key: PageStorageKey("local_$folder"),
+        onBarVisibilityChanged: hostedFixedBar
+            ? (visible) => _setFolderBarVisible(folder, visible)
+            : null,
+      );
     }
+    final favoriteData = folder == null ? null : getFavoriteDataOrNull(folder);
+    if (favoriteData == null) return _FavoritesOverview(favPage: this);
+    return NetworkFavoritePage(
+      favoriteData,
+      key: PageStorageKey("network_$folder"),
+    );
+  }
+
+  Widget buildBody() {
+    final roots = _miuixFavoriteRoots();
+    final canPage =
+        isLiquidGlassStyle &&
+        !isNetwork &&
+        (folder == null || roots.contains(folder));
+    if (!canPage) {
+      return _buildFolderBody(network: isNetwork, folder: folder);
+    }
+    final entries = <String?>[null, ...roots];
+    final currentIndex = folder == null ? 0 : roots.indexOf(folder!) + 1;
+    var controller = _folderPageController;
+    if (controller == null || _folderPageCount != entries.length) {
+      final previous = controller;
+      if (previous != null) {
+        previous.removeListener(_handleFolderPageScroll);
+        WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+      }
+      controller = PageController(initialPage: currentIndex)
+        ..addListener(_handleFolderPageScroll);
+      _folderPageController = controller;
+      _folderPageCount = entries.length;
+      if ((folderPagePosition.value - currentIndex).abs() > 0.001) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) folderPagePosition.value = currentIndex.toDouble();
+        });
+      }
+    }
+    // Treat the folder pager like Explore/Categories' filter pager: a
+    // horizontal swipe reveals the shared floating bottom capsule even while
+    // the incoming folder is still loading its first frame.
+    final pager = MiuixFilterPager(
+      child: PageView.builder(
+        key: const PageStorageKey('favorite_folder_pager'),
+        controller: controller,
+        itemCount: entries.length,
+        onPageChanged: (index) {
+          final target = index == 0 ? null : roots[index - 1];
+          if (isNetwork || folder != target) {
+            setFolder(false, target);
+          }
+        },
+        itemBuilder: (context, index) => _buildFolderBody(
+          network: false,
+          folder: entries[index],
+          hostedFixedBar: true,
+        ),
+      ),
+    );
+    // Like Explore/Categories, the Liquid Glass capsule row floats above the
+    // pages instead of living in each page's scroll view, so swiping between
+    // folders moves only the selected capsule while the bar stays still.
+    final showBar =
+        folder == null || (_folderBarVisibility[folder] ?? true);
+    return Stack(
+      children: [
+        Positioned.fill(child: pager),
+        if (showBar)
+          Positioned(
+            top: context.padding.top,
+            left: 0,
+            right: 0,
+            child: _miuixCollapsingBar(
+              context,
+              _MiuixFavoritesBar(favPage: this),
+            ),
+          ),
+      ],
+    );
   }
 }

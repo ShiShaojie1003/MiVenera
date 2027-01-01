@@ -578,6 +578,9 @@ class _AppTabBarState extends State<AppTabBar> {
   /// HyperOS 4 style: a horizontally scrollable row of frosted glass pill
   /// chips with an optional circular glass trailing action.
   Widget buildMiuixTabBar(BuildContext context, Widget? _) {
+    if (isLiquidGlassStyle) {
+      return buildLiquidGlassTabBar(context);
+    }
     final hasTrailing = widget.trailing != null;
     final scrollable = SmoothScrollProvider(
       controller: scrollController,
@@ -639,6 +642,65 @@ class _AppTabBarState extends State<AppTabBar> {
     );
   }
 
+  /// Liquid Glass source/category switcher.
+  ///
+  /// The package segmented control owns the indicator drag, jelly stretch and
+  /// press lens. Only the selected index is bridged to TabController, so the
+  /// expensive glass layer is not rebuilt by the surrounding page animation.
+  Widget buildLiquidGlassTabBar(BuildContext context) {
+    final hasTrailing = widget.trailing != null;
+    final segments = [
+      for (final tab in widget.tabs)
+        AppLiquidSegment(
+          label: tab.text ?? '',
+          icon: tab.icon,
+          id: tab.key,
+          semanticLabel: tab.text,
+        ),
+    ];
+    if (segments.isEmpty) return const SizedBox.shrink();
+    final selectedIndex = _controller.index
+        .clamp(0, segments.length - 1)
+        .toInt();
+    final control = AppLiquidSegmentedTabs(
+      key: const ValueKey('liquid-glass-tab-segmented-control'),
+      segments: segments,
+      selectedIndex: selectedIndex,
+      position: _controller.animation,
+      onSelected: onTabClicked,
+      height: _kTabHeight,
+      scrollController: scrollController,
+    );
+    // Align gives the control loose width constraints so a short tab list
+    // shrinks the glass track to its content instead of leaving an empty tail.
+    Widget child = SizedBox(
+      key: scrollViewportKey,
+      height: _kTabHeight,
+      child: Align(alignment: Alignment.centerLeft, child: control),
+    );
+    if (hasTrailing) {
+      child = Row(
+        children: [
+          Expanded(child: child),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: widget.trailing,
+            ),
+          ),
+        ],
+      );
+    }
+    return SizedBox(
+      key: tabBarKey,
+      height: _kTabHeight,
+      width: double.infinity,
+      child: child,
+    );
+  }
+
   int? previousIndex;
 
   void onTabChanged() {
@@ -651,6 +713,13 @@ class _AppTabBarState extends State<AppTabBar> {
     }
     previousIndex = i;
     bucket.writeState(context, i);
+    // AppLiquidSegmentedTabs receives a stable selectedIndex alongside the
+    // TabController animation. Rebuild only when the settled index changes so
+    // tab colors and semantics stay current without rebuilding the glass track
+    // on every animation tick.
+    if (isLiquidGlassStyle) {
+      setState(() {});
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _controller.index != i) {
         return;

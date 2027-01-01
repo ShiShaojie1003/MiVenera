@@ -63,6 +63,7 @@ import 'related_sources_dialog.dart';
 
 part 'image.dart';
 part 'appbar.dart';
+part 'liquid_segmented_tabs.dart';
 part 'button.dart';
 part 'consts.dart';
 part 'flyout.dart';

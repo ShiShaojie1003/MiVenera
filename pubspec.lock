@@ -718,10 +718,10 @@ packages:
     dependency: "direct main"
     description:
       name: liquid_glass_widgets
-      sha256: dc3cf075315f9ffaa31b4ff68e0deaf4b6b688898280ba829463837720990fec
+      sha256: "19bd83bb6ce9c5868cb6411c03160f2604bdf52cb920eb59a661f9940a4404c7"
       url: "https://pub.flutter-io.cn"
     source: hosted
-    version: "1.35.0"
+    version: "1.36.0"
   local_auth:
     dependency: "direct main"
     description:

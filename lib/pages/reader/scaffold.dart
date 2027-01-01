@@ -18,6 +18,12 @@ class _ReaderScaffold extends StatefulWidget {
 class _ReaderScaffoldState extends State<_ReaderScaffold> {
   bool _isOpen = false;
 
+  // The reader chrome lives in its own OverlayEntry. Keep a small revision
+  // channel for controls whose state changes outside the overlay builder,
+  // such as night mode and auto page turning. This avoids stale selected
+  // glass buttons while keeping the main reader tree untouched.
+  final ValueNotifier<int> _chromeRevision = ValueNotifier<int>(0);
+
   static const kTopBarHeight = 56.0;
 
   static const kBottomBarHeight = 105.0;
@@ -129,6 +135,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       }
     });
     super.initState();
+    appdata.settings.addListener(_onReaderSettingsChanged);
     // Refresh the translation status badge as pages start/finish/fail; the
     // top bar lives in an OverlayEntry that a parent setState won't rebuild.
     ImageTranslationService.instance.addListener(_onTranslationStatusChanged);
@@ -142,8 +149,16 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   final _repairListeners = Map<ImagesDownloadTask, VoidCallback>.identity();
 
+  void _onReaderSettingsChanged() {
+    if (!mounted) return;
+    _chromeRevision.value++;
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    appdata.settings.removeListener(_onReaderSettingsChanged);
+    _chromeRevision.dispose();
     for (final entry in _repairListeners.entries) {
       entry.key.removeListener(entry.value);
     }
@@ -174,6 +189,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   bool? rotation;
 
   void update() {
+    if (!mounted) return;
+    _chromeRevision.value++;
     setState(() {});
   }
 
@@ -1277,7 +1294,12 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
   }
 
   Widget buildBottom() {
-    if (isMiuixStyle) return buildMiuixBottom();
+    if (isMiuixStyle) {
+      return ValueListenableBuilder<int>(
+        valueListenable: _chromeRevision,
+        builder: (context, _, __) => buildMiuixBottom(),
+      );
+    }
     // Use maxPage for display (excluding chapter comments page)
     final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
     var text = "E${context.reader.chapter} : P$displayPage";
@@ -1615,7 +1637,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               color: Colors.transparent,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheetContext).height *
+                  maxHeight:
+                      MediaQuery.sizeOf(sheetContext).height *
                       AppGlassMenuMetrics.heightFactor,
                 ),
                 child: SingleChildScrollView(
@@ -1636,8 +1659,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                             fontSize: 15,
                             fontWeight: FontWeight.w500,
                           ),
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop(entry),
+                          onTap: () => Navigator.of(sheetContext).pop(entry),
                         ),
                     ],
                   ),

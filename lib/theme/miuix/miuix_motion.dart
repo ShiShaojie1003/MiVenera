@@ -11,10 +11,19 @@ abstract final class MiuixMotion {
   static const Curve standard = Cubic(0.22, 1.0, 0.36, 1.0);
 
   /// Emphasised quick-response / long-settle curve for side sheets.
-  static const Curve emphasised = Cubic(0.16, 1.0, 0.30, 1.0);
+  // The old curve had an almost vertical first segment. At 60/90 Hz that
+  // turns a one-frame route sample into a visible jump, especially when a
+  // Hero and its page transition are both painting. This curve keeps the
+  // same quick HyperOS feel with a finite initial slope.
+  static const Curve emphasised = Cubic(0.18, 0.82, 0.28, 1.0);
+
+  /// Curve used for interactive handoffs and interrupted Hero flights.
+  /// It has no steep first frame, so a reverse can start at the exact painted
+  /// value without a perceptible velocity discontinuity.
+  static const Curve interactive = Cubic(0.20, 0.76, 0.30, 1.0);
 
   /// Symmetric ease-in used while dismissing side sheets and overlays.
-  static const Curve exit = Cubic(0.40, 0.0, 1.0, 1.0);
+  static const Curve exit = Cubic(0.28, 0.0, 0.58, 1.0);
 
   /// Curve for the floating bottom capsule hide/show motion.
   static const Curve capsule = Curves.easeOutCubic;
@@ -288,7 +297,10 @@ bool miuixReduceMotion(BuildContext context) =>
 /// coordinate unrelated animations.
 class MiuixMotionTrack {
   MiuixMotionTrack({
-    this.enterCurve = MiuixMotion.emphasised,
+    this.enterCurve = MiuixMotion.interactive,
+    // Exits keep an ease-in (zero initial slope) curve. Reusing the fast-out
+    // enter curve here made the first reverse frame jump by a large fraction
+    // of the remaining distance instead of continuing from the painted frame.
     this.exitCurve = MiuixMotion.exit,
   });
 

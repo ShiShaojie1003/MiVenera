@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -50,7 +49,11 @@ mixin MiuixPredictiveBackRouteMixin<T> on PageRoute<T>
 
   @override
   void handleUpdateBackGestureProgress({required double progress}) {
-    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    // Predictive-back callbacks can arrive several times inside one raster
+    // frame. currentSystemFrameTimeStamp is identical for those callbacks,
+    // which made the old velocity estimator report zero and removed release
+    // inertia. Wall-clock sampling is used only for the release velocity.
+    final now = Duration(microseconds: DateTime.now().microsecondsSinceEpoch);
     final lastAt = _lastGestureAt;
     if (lastAt != null) {
       final dt = (now - lastAt).inMicroseconds / 1000000.0;

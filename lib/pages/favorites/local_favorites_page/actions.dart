@@ -50,9 +50,9 @@ mixin _LocalFavoritesActions on SelectionMixin<_LocalFavoritesPage, Comic> {
     if (tasks.isNotEmpty) {
       LocalManager().addTasks(tasks);
       App.rootContext.showMessage(
-        message: "Added @c comics to download queue.".tlParams(
-          {"c": tasks.length},
-        ),
+        message: "Added @c comics to download queue.".tlParams({
+          "c": tasks.length,
+        }),
       );
     }
   }
@@ -261,9 +261,7 @@ mixin _LocalFavoritesActions on SelectionMixin<_LocalFavoritesPage, Comic> {
       StatefulBuilder(
         builder: (context, setState) {
           return PopUpWidgetScaffold(
-            title: isAllFolder
-                ? "All".tl
-                : (favPage.folder ?? "Unselected".tl),
+            title: isAllFolder ? "All".tl : (favPage.folder ?? "Unselected".tl),
             body: Padding(
               // The scaffold already clears the system inset; this is just
               // extra breathing room under the confirm button.
@@ -372,10 +370,12 @@ mixin _LocalFavoritesActions on SelectionMixin<_LocalFavoritesPage, Comic> {
                                 // comics' other folders.
                                 LocalFavoritesManager()
                                     .batchMoveFavoritesToFolder(
-                                  selectedLocalFolders.first,
-                                  comics,
-                                  fromFolders: isAllFolder ? null : scopeFolders,
-                                );
+                                      selectedLocalFolders.first,
+                                      comics,
+                                      fromFolders: isAllFolder
+                                          ? null
+                                          : scopeFolders,
+                                    );
                               } else {
                                 for (var f in selectedLocalFolders) {
                                   LocalFavoritesManager().batchMoveFavorites(
@@ -416,13 +416,14 @@ mixin _LocalFavoritesActions on SelectionMixin<_LocalFavoritesPage, Comic> {
                             showConfirmDialog(
                               context: App.rootContext,
                               title: "Move to folder".tl,
-                              content: (isAllFolder
-                                      ? "Move @c comics to \"@f\"? They will be removed from all other folders."
-                                      : "Move @c comics to \"@f\"? They will be removed from this folder and its subfolders.")
-                                  .tlParams({
-                                "c": comics.length,
-                                "f": selectedLocalFolders.first,
-                              }),
+                              content:
+                                  (isAllFolder
+                                          ? "Move @c comics to \"@f\"? They will be removed from all other folders."
+                                          : "Move @c comics to \"@f\"? They will be removed from this folder and its subfolders.")
+                                      .tlParams({
+                                        "c": comics.length,
+                                        "f": selectedLocalFolders.first,
+                                      }),
                               onConfirm: execute,
                             );
                           } else {
@@ -459,51 +460,9 @@ mixin _LocalFavoritesActions on SelectionMixin<_LocalFavoritesPage, Comic> {
   }
 
   void _deleteComicWithId() {
-    var toBeDeleted = selectedItems.keys
-        .map((e) => e as FavoriteItem)
-        .toList();
+    var toBeDeleted = selectedItems.keys.map((e) => e as FavoriteItem).toList();
     LocalFavoritesManager().batchDeleteComics(widget.folder, toBeDeleted);
     _removeMissingComicsFromView(toBeDeleted);
     _cancel();
-  }
-
-  /// Swipe-cancel a favorite from the list without opening the comic. In a
-  /// specific folder it removes the comic from that folder; in the aggregated
-  /// "All" view "cancel favorite" means a full unfavorite, so it removes the
-  /// comic from every folder it belongs to, and a folder shown with its
-  /// subfolders removes it from all of those. Either way an undo toast
-  /// restores the exact membership (mirrors the read-later swipe-delete
-  /// pattern).
-  void _removeFavoriteSwipe(FavoriteItem c) {
-    void showUndo(VoidCallback undo) {
-      if (!mounted) return;
-      showToast(
-        context: context,
-        message: "Removed from favorites".tl,
-        actionLabel: 'Undo'.tl,
-        onAction: undo,
-      );
-    }
-
-    if (isAggregated) {
-      // A folder shown with its subfolders only clears the comic there.
-      var scope = isAllFolder ? null : scopeFolders;
-      var folders = manager.find(c.id, c.type);
-      if (scope != null) folders.retainWhere(scope.contains);
-      manager.batchDeleteComicsInAllFolders(
-        [ComicID(c.type, c.id)],
-        inFolders: scope,
-      );
-      showUndo(() {
-        for (var f in folders) {
-          manager.addComic(f, c);
-        }
-      });
-    } else {
-      manager.deleteComicWithId(widget.folder, c.id, c.type);
-      showUndo(() => manager.addComic(widget.folder, c));
-    }
-    // A dismissed tile must disappear before the asynchronous reload finishes.
-    _removeMissingComicsFromView([c]);
   }
 }

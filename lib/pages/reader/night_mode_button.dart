@@ -28,6 +28,16 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
   LocalHistoryEntry? _historyEntry;
   bool _needsSave = false;
 
+  @override
+  void initState() {
+    super.initState();
+    appdata.settings.addListener(_handleSettingsChanged);
+  }
+
+  void _handleSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onOpen() {
     final route = ModalRoute.of(context);
     if (route == null) return;
@@ -56,6 +66,7 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
 
   @override
   void dispose() {
+    appdata.settings.removeListener(_handleSettingsChanged);
     _onClose();
     super.dispose();
   }
@@ -155,14 +166,16 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
       ],
       builder: (context, controller, child) {
         final active = appdata.settings['readerNightMode'] == true;
-        Widget button = IconButton(
+        void onPressed() {
+          controller.close();
+          widget.onPressed();
+        }
+
+        final Widget iconButton = IconButton(
           icon: Icon(
             active ? Icons.nightlight_round : Icons.nightlight_outlined,
           ),
-          onPressed: () {
-            controller.close();
-            widget.onPressed();
-          },
+          onPressed: onPressed,
           onLongPress: controller.open,
           style: isMiuixStyle
               ? readerGlassIconButtonStyle(
@@ -173,8 +186,26 @@ class _ReaderNightModeButtonState extends State<ReaderNightModeButton> {
                 )
               : null,
         );
-        if (isMiuixStyle) {
-          button = ReaderGlassIconButtonFrame(selected: active, child: button);
+        Widget button;
+        if (isLiquidGlassStyle) {
+          // Use the same liquid_glass_widgets GlassIconButton path as every
+          // other reader action. The previous frame wrapper was a matte
+          // surface in Liquid Glass mode, so night mode looked different from
+          // the neighboring controls and its selected state could lag behind.
+          button = ReaderGlassCircleButton(
+            icon: active ? Icons.nightlight_round : Icons.nightlight_outlined,
+            selected: active,
+            onPressed: onPressed,
+            onLongPress: controller.open,
+            semanticLabel: widget.tooltip,
+          );
+        } else if (isMiuixStyle) {
+          button = ReaderGlassIconButtonFrame(
+            selected: active,
+            child: iconButton,
+          );
+        } else {
+          button = iconButton;
         }
         return Tooltip(
           message: '${widget.tooltip}\n${"Long press to adjust intensity".tl}',

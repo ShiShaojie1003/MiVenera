@@ -109,9 +109,19 @@ List<FavoriteItem> searchLocalFavorites(
 }
 
 class _LocalFavoritesPage extends StatefulWidget {
-  const _LocalFavoritesPage({required this.folder, super.key});
+  const _LocalFavoritesPage({
+    required this.folder,
+    this.onBarVisibilityChanged,
+    super.key,
+  });
 
   final String folder;
+
+  /// Set while this folder page is hosted in the Liquid Glass folder pager
+  /// whose single capsule bar floats above the pages. Reports whether the
+  /// page wants that bar visible (hidden during search / multi-select, when
+  /// the page's own compact mode bar takes its place).
+  final ValueChanged<bool>? onBarVisibilityChanged;
 
   @override
   State<_LocalFavoritesPage> createState() => _LocalFavoritesPageState();
@@ -134,6 +144,28 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
 
   @override
   var selectedLocalFolders = <String>{};
+
+  /// Last bar visibility reported to [widget.onBarVisibilityChanged].
+  bool? _reportedFixedBarVisible;
+
+  /// Keeps the host's fixed capsule bar in sync with this page's search /
+  /// multi-select mode. Called right after the mode changes so the bar hides
+  /// and returns in the same frame as the page's compact mode bar.
+  void _syncFixedBarVisibility() {
+    if (!mounted) return;
+    final report = widget.onBarVisibilityChanged;
+    if (report == null) return;
+    final visible = !searchMode && !multiSelectMode;
+    if (_reportedFixedBarVisible == visible) return;
+    _reportedFixedBarVisible = visible;
+    report(visible);
+  }
+
+  @override
+  void exitSelectMode() {
+    super.exitSelectMode();
+    _syncFixedBarVisibility();
+  }
 
   @override
   late List<String> added = [];
@@ -428,6 +460,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
       searchMode = true;
       updateSearchResult();
     });
+    _syncFixedBarVisibility();
   }
 
   void _enterMultiSelectMode() {
@@ -437,6 +470,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
       lastSelectedIndex = null;
       multiSelectMode = true;
     });
+    _syncFixedBarVisibility();
   }
 
   List<MenuEntry> _menuEntries(BuildContext context) {
@@ -878,6 +912,17 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
     final isInitialLoading = isLoading && comics.isEmpty;
     final miuix = isMiuixStyle && fm.MiuixTheme.maybeOf(context) != null;
     final showMiuixBar = miuix && !searchMode && !multiSelectMode;
+    final fixedBarHosted = widget.onBarVisibilityChanged != null;
+    // Safety net for mode changes made by shared selection mixins whose
+    // callbacks cannot report synchronously; the direct handlers below
+    // already report in the same frame.
+    if (fixedBarHosted && _reportedFixedBarVisible != showMiuixBar) {
+      _reportedFixedBarVisible = showMiuixBar;
+      final report = widget.onBarVisibilityChanged!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) report(showMiuixBar);
+      });
+    }
     if (miuix) {
       // While searching or multi-selecting the filter row is hidden and the
       // menu only offers the pane's own actions; otherwise the folder actions
@@ -893,9 +938,15 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
         // Keep the loading viewport from overwriting the folder's saved offset.
         key: isInitialLoading ? const PageStorageKey('loading') : null,
         controller: scrollController,
-        scrollbarTopPadding: context.padding.top + 56,
+        scrollbarTopPadding: fixedBarHosted
+            ? context.padding.top +
+                  (showMiuixBar ? _kMiuixFavoritesBarHeight : 0)
+            : context.padding.top + 56,
         slivers: [
-          if (showMiuixBar) _miuixFavoritesBarSliver(context, favPage: favPage),
+          if (showMiuixBar)
+            fixedBarHosted
+                ? _miuixFavoritesTopInsetSliver(context)
+                : _miuixFavoritesBarSliver(context, favPage: favPage),
           if (!searchMode && !multiSelectMode && !miuix)
             SliverAppbar(
               style: context.width < changePoint
@@ -976,6 +1027,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                     setState(() {
                       searchMode = false;
                     });
+                    _syncFixedBarVisibility();
                   },
                 ),
               ),
@@ -1028,6 +1080,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                         setState(() {
                           searchMode = false;
                         });
+                        _syncFixedBarVisibility();
                       },
                     ),
                     Expanded(
@@ -1091,24 +1144,6 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
               comics: currentComics,
               selections: selectedItems,
               enableContextMenu: !multiSelectMode,
-              swipeActionBuilder: multiSelectMode
-                  ? null
-                  : (c) => (
-                      start: null,
-                      end: SwipePane(
-                        dismissOnFullSwipe: true,
-                        onFullSwipe: () =>
-                            _removeFavoriteSwipe(c as FavoriteItem),
-                        actions: [
-                          SwipeAction(
-                            icon: Icons.heart_broken_outlined,
-                            label: "Cancel favorite".tl,
-                            onPressed: () =>
-                                _removeFavoriteSwipe(c as FavoriteItem),
-                          ),
-                        ],
-                      ),
-                    ),
               menuBuilder: (c) {
                 return [
                   if (!isAggregated)
@@ -1145,6 +1180,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                           multiSelectMode = false;
                         }
                       });
+                      _syncFixedBarVisibility();
                     },
                   ),
                   MenuEntry(
@@ -1184,6 +1220,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                       multiSelectMode = false;
                     }
                   });
+                  _syncFixedBarVisibility();
                 } else if (appdata.settings["onClickFavorite"] ==
                     "viewDetail") {
                   final coverImage = findImageProvider(c);
@@ -1239,6 +1276,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
                     multiSelectMode = false;
                   }
                 });
+                _syncFixedBarVisibility();
               },
             ),
         ],
@@ -1257,6 +1295,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage>
             keyword = "";
             updateComics();
           });
+          _syncFixedBarVisibility();
         } else if (parent != null) {
           // Back goes up one folder before it leaves the page.
           favPage.setFolder(false, parent);

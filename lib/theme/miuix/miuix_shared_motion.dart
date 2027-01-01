@@ -147,15 +147,16 @@ class MiuixSharedHero extends StatelessWidget {
             // the destination route, for a pop the source (popped) route. A
             // push diverted into a pop keeps the original destination route,
             // whose animation is now running in reverse.
-            final activeContext = pushing ? toContext : fromContext;
-            final activeAnimation =
-                ModalRoute.of(activeContext)?.animation ?? animation;
+            // The Hero-provided animation is the same curved progress Flutter
+            // uses for the rect tween. Reusing the route animation here added
+            // a second curve to the radius/image and made the corners appear
+            // to cut early during a reverse. Keep one progress source.
             final keepSourceSurface =
                 fromHero?.keepSourceSurface == true ||
                 toHero?.keepSourceSurface == true;
             final outgoing = _flightSurface(fromHero, toHero, child);
             return _MiuixSharedHeroShuttle(
-              animation: activeAnimation,
+              animation: animation,
               sourceRadius: sourceRadius,
               destinationRadius: destinationRadius,
               sourceSurface: keepSourceSurface
@@ -240,6 +241,11 @@ class _MiuixSharedHeroShuttleState extends State<_MiuixSharedHeroShuttle> {
           final progress = _track.update(
             widget.animation,
             reduceMotion: MiuixMotion.reduceMotionOf(context),
+            // Hero already applies its push/reverse curve to this animation.
+            // Reading it directly keeps radius and image bounds phase-locked
+            // to the actual rect tween and makes a mid-flight reverse
+            // continuous.
+            direct: true,
           );
           final status = widget.animation.status;
           final reverse =

@@ -198,7 +198,7 @@ void main() {
     });
 
     testWidgets(
-      'AppTabBar renders glass pills without BackdropFilter and switches tabs',
+      'AppTabBar renders a GlassContainer capsule track and switches tabs',
       (tester) async {
         final controller = TabController(length: 3, vsync: const TestVSync());
         addTearDown(controller.dispose);
@@ -219,7 +219,7 @@ void main() {
         await tester.pump();
 
         expect(find.byType(AppGlassSurface), findsNothing);
-        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.byType(GlassContainer), findsOneWidget);
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Manga'), findsOneWidget);
 

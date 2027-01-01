@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart'
     show
         AppGlassChip,
+        AppLiquidSegmentedTabs,
+        AppSearchField,
         MiuixRollingHeaderDefaults,
         NaviObserver,
         NaviPane,
@@ -469,6 +471,84 @@ void main() {
     expect(showSidebar, findsNothing);
     expect(find.byTooltip('Hide folder list').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await settleWrites(tester);
+  });
+
+  testWidgets('Liquid Glass folder strip follows horizontal folder paging', (
+    tester,
+  ) async {
+    appdata.settings[kSystemStyleKey] = 'liquidGlass';
+    manager.createFolder('Reading');
+    manager.createFolder('Art');
+    await openOverlayPage(tester, dark: false);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AppLiquidSegmentedTabs), findsOneWidget);
+    expect(find.byType(PageView), findsOneWidget);
+
+    final track = find.byKey(const ValueKey('liquid-segmented-track'));
+    final indicator = find.byKey(
+      const ValueKey('liquid-segmented-selected-indicator'),
+    );
+    expect(track, findsOneWidget);
+    expect(indicator, findsOneWidget);
+    final barBefore = tester.getRect(track);
+    final indicatorBefore = tester.getRect(indicator);
+
+    // A partial horizontal swipe moves the page and the selected capsule,
+    // while the capsule bar itself stays fixed in place like Discover and
+    // Categories.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    // The first move crosses the drag slop and starts the page scroll; the
+    // following moves advance the page without releasing the finger.
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(const Offset(-35, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(track), barBefore);
+    final indicatorMid = tester.getRect(indicator);
+    expect(indicatorMid.left, greaterThan(indicatorBefore.left + 1));
+    expect(indicatorMid.top, indicatorBefore.top);
+    // Carry the drag past half a page so the release commits the next folder.
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(const Offset(-35, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(track), barBefore);
+    expect(appdata.implicitData['favoriteFolder'], selected('Reading'));
+    await settleWrites(tester);
+  });
+
+  testWidgets('fixed Liquid Glass folder bar hides while searching a folder', (
+    tester,
+  ) async {
+    appdata.settings[kSystemStyleKey] = 'liquidGlass';
+    manager.createFolder('Reading');
+    appdata.implicitData['favoriteFolder'] = selected('Reading');
+    await openOverlayPage(tester, dark: false);
+    await tester.pump(const Duration(milliseconds: 200));
+    final track = find.byKey(const ValueKey('liquid-segmented-track'));
+    expect(track, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(sharedMoreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(track, findsNothing);
+    expect(find.byType(AppSearchField), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(track, findsOneWidget);
     await settleWrites(tester);
   });
 
