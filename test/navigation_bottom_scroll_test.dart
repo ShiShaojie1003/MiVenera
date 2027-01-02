@@ -79,9 +79,7 @@ Widget _buildApp({required _TapLog log, required bool reduceMotion}) {
       ),
     ],
     paneActions: const [],
-    pageBuilder: (index) => index == 1
-        ? _NestedTabsProbePage(index: index)
-        : index == 3
+    pageBuilder: (index) => index == 1 || index == 3
         ? _NestedTabsProbePage(index: index, filterPager: true)
         : _NavProbePage(index: index, log: log),
     observer: NaviObserver(),
@@ -590,6 +588,63 @@ void main() {
       expect(_barDy(tester), 0.0);
       expect(_barIgnoresPointer(tester), isFalse);
       expect(tester.state<NaviPaneState>(find.byType(NaviPane)).currentPage, 3);
+      expect(_nestedList(3, 'b'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'filter pager edge swipe continues into the adjacent main pages without wrapping',
+    (tester) async {
+      final log = _TapLog();
+      await _pumpPane(tester, log);
+      final pane = tester.state<NaviPaneState>(find.byType(NaviPane));
+
+      // Favorites (page 1), first filter page: swiping right continues back
+      // to Home instead of bouncing on the first folder chip.
+      await tester.tap(_barIcon(Icons.favorite_outline));
+      await tester.pumpAndSettle();
+      expect(_nestedList(1, 'a'), findsOneWidget);
+      await tester.drag(_nestedList(1, 'a'), const Offset(260, 0));
+      await tester.pumpAndSettle();
+      expect(pane.currentPage, 0);
+      expect(_list(0), findsOneWidget);
+
+      // Swiping inside the pager still moves only the filter capsule until
+      // the pager reaches its last page...
+      await tester.tap(_barIcon(Icons.favorite_outline));
+      await tester.pumpAndSettle();
+      expect(_nestedList(1, 'a'), findsOneWidget);
+      await tester.drag(_nestedList(1, 'a'), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(pane.currentPage, 1);
+      expect(
+        tester.getTopLeft(_nestedList(1, 'b')).dx,
+        closeTo(0, 0.5),
+      );
+
+      // ...then continuing left at the last page switches to Explore.
+      await tester.drag(_nestedList(1, 'b'), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(pane.currentPage, 2);
+      expect(_list(2), findsOneWidget);
+
+      // Categories is the last main page: swiping left at its last category
+      // must not loop back to Home.
+      await tester.tap(_barIcon(Icons.category_outlined));
+      await tester.pumpAndSettle();
+      expect(_nestedList(3, 'a'), findsOneWidget);
+      await tester.drag(_nestedList(3, 'a'), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(pane.currentPage, 3);
+      expect(_nestedList(3, 'b'), findsOneWidget);
+      await tester.drag(_nestedList(3, 'b'), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      expect(
+        pane.currentPage,
+        3,
+        reason: 'Categories must not loop around to Home',
+      );
       expect(_nestedList(3, 'b'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

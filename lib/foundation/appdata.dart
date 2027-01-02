@@ -361,6 +361,14 @@ class Appdata with Init, ChangeNotifier {
         }
       }
       var loadedSettings = json['settings'] as Map<String, dynamic>;
+      // 3.5.2 and earlier wrote the experimental native shared-view backend
+      // into every saved appdata.json. Reset once so existing installs get the
+      // smoother Flutter transitions by default; the setting remains
+      // available for explicit opt-in afterwards.
+      if (!loadedSettings.containsKey('androidMotionBackendRevision')) {
+        settings['androidMotionBackend'] = 'flutter_only';
+        settings['androidMotionBackendRevision'] = 2;
+      }
       if (!loadedSettings.containsKey('imageTranslationPerformancePreset')) {
         var usedOldDefaults =
             settings['imageTranslationPreBatchPages'] == 1 &&
@@ -471,6 +479,23 @@ class Settings with ChangeNotifier {
     // the page stops tracking the system back gesture, matching devices whose
     // own system ships no predictive-back animation.
     'enablePredictiveBack': true,
+    // Android native motion layer. 'flutter_only' keeps every transition in
+    // Flutter; 'native_fallback' lets the dependency-free Android shared-view
+    // host take over when it has both rects and cached image bytes;
+    // 'vendor_shared_view' additionally asks for a vendor provider (debug
+    // builds only, still degrades to the native fallback host).
+    //
+    // 3.5.3 defaults to Flutter for the cover/flight and reader-expand
+    // transitions: the native overlay added a per-frame platform channel,
+    // a main-thread BitmapFactory decode on every flight and an asynchronous
+    // handoff that showed up as jank on 120 Hz devices. The native layer stays
+    // available by opting in through this setting.
+    'androidMotionBackend': 'flutter_only',
+    'androidMotionBackendRevision': 2,
+    // Collect frame timing / native FrameMetrics for the diagnostics export.
+    // Can be turned off again; release builds never enable vendor SDK probes.
+    'androidNativeDiagnostics': true,
+    'androidVendorSharedView': false,
     'language': 'system', // system, zh-CN, zh-TW, en-US
     'cacheSize': 2048, // in MB
     'downloadThreads': 5,

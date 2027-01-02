@@ -28,19 +28,64 @@ void main() {
     expect(MiuixSearchPullGeometry.dampedDistance(-2), 0);
   });
 
-  test('distance maps to bounded finger progress', () {
+  test('distance maps to bounded damped progress', () {
     expect(MiuixSearchPullGeometry.progressForDistance(-10), 0);
+    final short = MiuixSearchPullGeometry.progressForDistance(48);
+    final medium = MiuixSearchPullGeometry.progressForDistance(96);
+    final long = MiuixSearchPullGeometry.progressForDistance(100000);
+    expect(short, greaterThan(0));
+    expect(medium, greaterThan(short));
+    expect(long, 1);
+    expect(medium, lessThan(1));
+    // The second 48px adds less progress than the first 48px: resistance
+    // increases with pull length instead of mapping a fixed travel distance.
     expect(
-      MiuixSearchPullGeometry.progressForDistance(
-        MiuixSearchPullGeometry.triggerDistance / 2,
-      ),
-      closeTo(0.5, 0.0001),
+      MiuixSearchPullGeometry.progressForDistance(96) -
+          MiuixSearchPullGeometry.progressForDistance(48),
+      lessThan(short),
     );
+  });
+
+  test('viewport damping targets the upper-middle and is invertible', () {
+    const viewport = 844.0;
+    const topInset = 40.0;
+    final target = MiuixSearchPullGeometry.targetDropForViewport(
+      viewport,
+      topInset: topInset,
+      sourceTop: source.top,
+    );
+    expect(target, closeTo(viewport * 0.25 - topInset - source.top, 0.001));
+    expect(target, greaterThan(MiuixSearchPullGeometry.maxDrop));
+
+    final p100 = MiuixSearchPullGeometry.progressForDistance(
+      100,
+      viewportHeight: viewport,
+    );
+    final p200 = MiuixSearchPullGeometry.progressForDistance(
+      200,
+      viewportHeight: viewport,
+    );
+    expect(p200 - p100, lessThan(p100));
     expect(
-      MiuixSearchPullGeometry.progressForDistance(
-        MiuixSearchPullGeometry.triggerDistance * 4,
+      MiuixSearchPullGeometry.distanceForProgress(
+        p100,
+        viewportHeight: viewport,
       ),
-      1,
+      closeTo(100, 0.001),
+    );
+    final velocity = MiuixSearchPullGeometry.progressVelocityForDistance(
+      100,
+      1000,
+      viewportHeight: viewport,
+    );
+    expect(velocity, greaterThan(0));
+    expect(
+      MiuixSearchPullGeometry.progressVelocityForDistance(
+        200,
+        1000,
+        viewportHeight: viewport,
+      ),
+      lessThan(velocity),
     );
   });
 
@@ -75,8 +120,9 @@ void main() {
       expect(
         full.verticalDrop,
         closeTo(
-          MiuixSearchPullGeometry.dampedDistance(
-            MiuixSearchPullGeometry.triggerDistance,
+          MiuixSearchPullGeometry.targetDropForViewport(
+            MiuixSearchPullGeometry.defaultViewportHeight,
+            sourceTop: source.top,
           ),
           0.001,
         ),
@@ -101,11 +147,19 @@ void main() {
       destinationRect: destination,
     );
     expect(early.contentOpacity, 0);
-    expect(early.contentOffset, MiuixSearchPullGeometry.contentRevealShift);
+    expect(
+      early.contentOffset,
+      -MiuixSearchPullGeometry.contentRevealShift,
+      reason: 'hidden preview content starts above its resting offset',
+    );
     expect(mid.contentOpacity, greaterThan(0));
     expect(mid.contentOpacity, lessThan(1));
-    expect(mid.contentOffset, lessThan(early.contentOffset));
+    expect(mid.contentOffset, greaterThan(early.contentOffset));
+    expect(mid.contentOffset, lessThanOrEqualTo(0));
     expect(full.contentOpacity, 1);
     expect(full.contentOffset, 0);
+    // On a cancelled pull progress moves back towards zero, so opacity falls
+    // and the offset becomes more negative: the preview fades upward.
+    expect(mid.contentOffset, lessThan(0));
   });
 }

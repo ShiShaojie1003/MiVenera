@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/android_native_bridge.dart';
 import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/global_state.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
@@ -15,6 +17,7 @@ import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
+import 'package:venera/theme/miuix/miuix_page_transitions.dart';
 import 'package:venera/theme/miuix/miuix_search_pull_geometry.dart';
 import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
 import 'package:venera/utils/app_links.dart';
@@ -26,13 +29,20 @@ import 'comic_details_page/comic_page.dart';
 import 'comic_source_page.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.useSharedHero = true});
+
+  /// Whether the toolbar action and this page's field share a Hero flight.
+  ///
+  /// The global search route now uses a direct field-to-fullscreen expand
+  /// transition, so it disables the separate Hero flight to keep one motion
+  /// instead of two overlapping interactions.
+  final bool useSharedHero;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> with WidgetsBindingObserver {
   late final SearchBarController controller;
 
   late List<String> searchSources;
@@ -47,9 +57,21 @@ class _SearchPageState extends State<SearchPage> {
   var focusNode = FocusNode();
 
   Animation<double>? _routeAnimation;
+  ModalRoute<dynamic>? _route;
   int _focusGeneration = 0;
   bool _focusRequested = false;
   bool _focusReleased = false;
+
+  /// IME/back coordination. The native predictive-back overlay is enabled
+  /// while this page's field owns focus so a system back gesture can dismiss
+  /// the search route even with the IME visible. The metrics fallback still
+  /// pops the route if an OEM lets the IME consume the first back press.
+  bool _backOverlayRequested = false;
+  bool _keyboardVisible = false;
+  bool _metricsInitialized = false;
+  bool _appResumed = true;
+  bool _suppressImeBackPop = false;
+  bool _predictiveCloseHandled = false;
 
   /// Coordinator lease for the `globalSearch` transaction handed over by the
   /// pull-down preview.
@@ -218,12 +240,17 @@ class _SearchPageState extends State<SearchPage> {
     }
     controller = SearchBarController(onSearch: search);
     appdata.settings.addListener(updateSearchSourcesIfNeeded);
+    WidgetsBinding.instance.addObserver(this);
+    focusNode.addListener(_handleFocusChanged);
     super.initState();
   }
 
   @override
   void dispose() {
     _routeAnimation?.removeListener(_handleRouteAnimation);
+    _syncBackOverlay(false);
+    WidgetsBinding.instance.removeObserver(this);
+    focusNode.removeListener(_handleFocusChanged);
     _settleSearchLease(committed: false);
     focusNode.dispose();
     appdata.settings.removeListener(updateSearchSourcesIfNeeded);
@@ -233,8 +260,13 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_metricsInitialized) {
+      _metricsInitialized = true;
+      _keyboardVisible = View.of(context).viewInsets.bottom > 0;
+    }
     _attachSearchHandoff();
     final route = ModalRoute.of(context);
+    _route = route;
     final animation = route?.animation;
     if (!identical(animation, _routeAnimation)) {
       _routeAnimation?.removeListener(_handleRouteAnimation);
@@ -259,6 +291,68 @@ class _SearchPageState extends State<SearchPage> {
       _settleSearchLease(committed: false);
       _cancelFocusRequest();
     }
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _syncBackOverlay(false);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    if (!_appResumed) _syncBackOverlay(false);
+  }
+
+  @override
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final visible = View.of(context).viewInsets.bottom > 0;
+      final wasVisible = _keyboardVisible;
+      _keyboardVisible = visible;
+      if (visible) {
+        _suppressImeBackPop = false;
+        return;
+      }
+      if (!wasVisible ||
+          _suppressImeBackPop ||
+          !_appResumed ||
+          _focusReleased ||
+          !focusNode.hasFocus) {
+        return;
+      }
+      final route = ModalRoute.of(context);
+      if (route is! AppPageRoute || !route.isCurrent) return;
+      final animation = route.animation;
+      if (animation != null &&
+          (animation.status != AnimationStatus.completed ||
+              route.popGestureInProgress)) {
+        return;
+      }
+      // The IME was dismissed by the system back passthrough while the field
+      // still owned focus. Return to the previous page immediately instead of
+      // leaving SearchPage open behind a hidden keyboard.
+      _suppressImeBackPop = true;
+      route.navigator?.maybePop();
+    });
+  }
+
+  void _handleFocusChanged() {
+    if (!mounted) return;
+    final focused = focusNode.hasFocus;
+    final route = _route ?? ModalRoute.of(context);
+    final active =
+        focused &&
+        !_focusReleased &&
+        (route == null || route.isCurrent) &&
+        (route is! AppPageRoute ||
+            route.animation?.status != AnimationStatus.reverse);
+    _syncBackOverlay(active);
+  }
+
+  void _syncBackOverlay(bool active) {
+    if (_backOverlayRequested == active) return;
+    _backOverlayRequested = active;
+    unawaited(AndroidNativeBridge.setSearchBackOverlay(active));
   }
 
   void _handleRouteAnimation() {
@@ -269,6 +363,18 @@ class _SearchPageState extends State<SearchPage> {
       _settleSearchLease(committed: false);
       _cancelFocusRequest();
       return;
+    }
+    final route = _route;
+    if (route != null && route.popGestureInProgress) {
+      if (!_predictiveCloseHandled && animation.value < 0.9995) {
+        _predictiveCloseHandled = true;
+        // A predictive-back gesture starts collapsing the page before Flutter
+        // flips the route status to reverse. Drop focus so the IME slides away
+        // with the capsule instead of covering the shrinking animation.
+        _cancelFocusRequest();
+      }
+    } else {
+      _predictiveCloseHandled = false;
     }
     final lease = _searchLease;
     if (lease != null && lease.isActive) {
@@ -292,6 +398,8 @@ class _SearchPageState extends State<SearchPage> {
   /// being dismissed. Rapid open followed by back must never focus the field
   /// or show the keyboard after reverse has begun.
   void _cancelFocusRequest() {
+    _syncBackOverlay(false);
+    _suppressImeBackPop = true;
     if (_focusReleased) return;
     _focusReleased = true;
     _focusGeneration++;
@@ -316,6 +424,7 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     _focusRequested = true;
+    _focusReleased = false;
     final generation = _focusGeneration;
     miuixMotionLog('search.focus', {
       'generation': generation,
@@ -336,10 +445,12 @@ class _SearchPageState extends State<SearchPage> {
         if (!focusNode.hasFocus) {
           focusNode.requestFocus();
         }
+        _syncBackOverlay(focusNode.hasFocus);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!_isFocusRequestCurrent(generation) || !focusNode.hasFocus) {
             return;
           }
+          _syncBackOverlay(true);
           SystemChannels.textInput
               .invokeMethod<void>('TextInput.show')
               .then((_) {
@@ -414,7 +525,12 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     if (searchSources.isEmpty) {
-      return buildEmpty();
+      return Stack(
+        children: [
+          const Positioned.fill(child: _SearchPageBackdrop()),
+          Positioned.fill(child: _SearchCloseFade(child: buildEmpty())),
+        ],
+      );
     }
     final body = NotificationListener<ScrollNotification>(
       onNotification: _handleContentScroll,
@@ -427,8 +543,10 @@ class _SearchPageState extends State<SearchPage> {
     // state while it follows the finger; releasing below the threshold
     // springs it back, otherwise the route pops.
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: Stack(
         children: [
+          const Positioned.fill(child: _SearchPageBackdrop()),
           body,
           Positioned(
             left: 0,
@@ -482,7 +600,7 @@ class _SearchPageState extends State<SearchPage> {
       },
       focusNode: focusNode,
       heroTag: MiuixSharedTags.search,
-      heroEnabled: !handoff,
+      heroEnabled: widget.useSharedHero && !handoff,
       motion: _searchMotion,
       handoffSourceRect: _searchSourceRect.width > 0 ? _searchSourceRect : null,
       handoffDestinationRect: _searchDestinationRect.width > 0
@@ -503,39 +621,12 @@ class _SearchPageState extends State<SearchPage> {
       contentSlivers.add(_SearchHistory(search));
     }
     final content = MultiSliver(children: contentSlivers);
-    final routeAnimation = _routeAnimation;
-    if (routeAnimation == null) {
-      yield content;
-      return;
-    }
-    // The field above is one continuous surface; the rest of the search page
-    // reveals on the route progress (not on a paginated threshold) so no
-    // content is destroyed/recreated halfway through the push. The child
-    // slivers are built once and only the sliver wrappers update per frame.
-    yield AnimatedBuilder(
-      animation: routeAnimation,
+    yield _SearchPageContentReveal(
+      routeAnimation: _routeAnimation,
+      baseProgress: _searchHandoffProgress,
+      sourceRect: _searchSourceRect,
+      destinationRect: _searchDestinationRect,
       child: content,
-      builder: (context, child) {
-        final t = routeAnimation.value.clamp(0.0, 1.0).toDouble();
-        // A pull handoff already painted part of the search surface before
-        // this route existed. Reveal the content from that same progress so
-        // the field and the slivers below it merge continuously instead of
-        // restarting the fade when the route animation begins at zero.
-        final base = _searchHandoffProgress.clamp(0.0, 1.0).toDouble();
-        final progress = (base + (1.0 - base) * t).clamp(0.0, 1.0).toDouble();
-        final geometry = MiuixSearchPullGeometry.forContent(
-          progress: progress,
-          sourceRect: _searchSourceRect,
-          destinationRect: _searchDestinationRect,
-        );
-        return SliverOpacity(
-          opacity: geometry.contentOpacity.clamp(0.0, 1.0).toDouble(),
-          sliver: SliverPadding(
-            padding: EdgeInsets.only(top: geometry.contentOffset),
-            sliver: child!,
-          ),
-        );
-      },
     );
   }
 
@@ -548,32 +639,35 @@ class _SearchPageState extends State<SearchPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.search),
-              title: Text("Search in".tl),
-              trailing: IconButton(
-                icon: const Icon(Icons.settings),
-                onPressed: manageSearchSources,
+            // Aggregated search fans out across every configured source, so
+            // the per-source selector is only meaningful while it is off.
+            if (!aggregatedSearch) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.search),
+                title: Text("Search in".tl),
+                trailing: IconButton(
+                  icon: const Icon(Icons.settings),
+                  onPressed: manageSearchSources,
+                ),
               ),
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: sources.map((e) {
-                return OptionChip(
-                  text: e.name,
-                  isSelected: searchTarget == e.key || aggregatedSearch,
-                  onTap: () {
-                    if (aggregatedSearch) return;
-                    setState(() {
-                      searchTarget = e.key;
-                      useDefaultOptions();
-                    });
-                  },
-                );
-              }).toList(),
-            ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: sources.map((e) {
+                  return OptionChip(
+                    text: e.name,
+                    isSelected: searchTarget == e.key,
+                    onTap: () {
+                      setState(() {
+                        searchTarget = e.key;
+                        useDefaultOptions();
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text("Aggregated Search".tl),
@@ -1033,6 +1127,120 @@ class _SearchHistoryState extends State<_SearchHistory> {
             child: Text(appdata.searchHistory[index], style: ts.s14),
           ),
         ).paddingBottom(8).paddingHorizontal(4);
+      },
+    );
+  }
+}
+
+/// Fades the no-sources state during the reverse morph. It covers the
+/// NetworkError surface, which is drawn as its own opaque page.
+class _SearchCloseFade extends StatelessWidget {
+  const _SearchCloseFade({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = MiuixSearchTransitionScope.maybeOf(context);
+    if (scope == null || !scope.closeMorph) return child;
+    return IgnorePointer(
+      child: Opacity(
+        opacity: scope.progress.clamp(0.0, 1.0).toDouble(),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Full-page search surface behind the header and sliver content.
+///
+/// During the reverse morph it fades from the normal scaffold surface to
+/// transparent so the previous page is revealed while the capsule shrinks
+/// back into the toolbar search button.
+class _SearchPageBackdrop extends StatelessWidget {
+  const _SearchPageBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = MiuixSearchTransitionScope.maybeOf(context);
+    final base = Theme.of(context).scaffoldBackgroundColor;
+    final closeMorph = scope?.closeMorph ?? false;
+    final progress = closeMorph
+        ? scope!.progress.clamp(0.0, 1.0).toDouble()
+        : 1.0;
+    return IgnorePointer(
+      child: ColoredBox(
+        key: const ValueKey('miuix_search_backdrop'),
+        color: closeMorph ? base.withValues(alpha: progress) : base,
+      ),
+    );
+  }
+}
+
+/// Sliver content below the search field.
+///
+/// Opening keeps the pull-handoff reveal driven by the route animation.
+/// Closing switches to the transition-owned progress so every row fades out
+/// with the same finger-following value as the shrinking search capsule.
+class _SearchPageContentReveal extends StatelessWidget {
+  const _SearchPageContentReveal({
+    required this.routeAnimation,
+    required this.baseProgress,
+    required this.sourceRect,
+    required this.destinationRect,
+    required this.child,
+  });
+
+  final Animation<double>? routeAnimation;
+  final double baseProgress;
+  final Rect sourceRect;
+  final Rect destinationRect;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = MiuixSearchTransitionScope.maybeOf(context);
+    if (scope != null && scope.closeMorph) {
+      final opacity = scope.progress.clamp(0.0, 1.0).toDouble();
+      return SliverOpacity(
+        key: const ValueKey('miuix_search_closing_content'),
+        opacity: opacity,
+        sliver: child,
+      );
+    }
+    final animation = routeAnimation;
+    if (animation == null) return child;
+    // The field above is one continuous surface; the rest of the search page
+    // reveals on the route progress (not on a paginated threshold) so no
+    // content is destroyed/recreated halfway through the push. The child
+    // slivers are built once and only the sliver wrappers update per frame.
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final t = animation.value.clamp(0.0, 1.0).toDouble();
+        // A pull handoff already painted part of the search surface before
+        // this route existed. Reveal the content from that same progress so
+        // the field and the slivers below it merge continuously instead of
+        // restarting the fade when the route animation begins at zero.
+        final base = baseProgress.clamp(0.0, 1.0).toDouble();
+        final progress = (base + (1.0 - base) * t).clamp(0.0, 1.0).toDouble();
+        final geometry = MiuixSearchPullGeometry.forContent(
+          progress: progress,
+          sourceRect: sourceRect,
+          destinationRect: destinationRect,
+        );
+        return SliverOpacity(
+          opacity: geometry.contentOpacity.clamp(0.0, 1.0).toDouble(),
+          sliver: SliverPadding(
+            // Preview content fades upward while hidden, but a sliver padding
+            // cannot be negative; the search page content can settle in place.
+            padding: EdgeInsets.only(
+              top: geometry.contentOffset > 0 ? geometry.contentOffset : 0.0,
+            ),
+            sliver: child!,
+          ),
+        );
       },
     );
   }

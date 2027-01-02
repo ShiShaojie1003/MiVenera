@@ -95,6 +95,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('cover tile dips on press and springs back on release', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: MiuixComicCoverFlight(
+            tag: 'press-cover',
+            image: null,
+            borderRadius: 8,
+            child: SizedBox(width: 80, height: 120),
+          ),
+        ),
+      ),
+    );
+
+    final scaleFinder = find.descendant(
+      of: find.byType(MiuixComicCoverFlight),
+      matching: find.byType(AnimatedScale),
+    );
+    expect(tester.widget<AnimatedScale>(scaleFinder).scale, 1.0);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(MiuixComicCoverFlight)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<AnimatedScale>(scaleFinder).scale, lessThan(1.0));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(scaleFinder).scale, 1.0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('cover flight respects reduced motion', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

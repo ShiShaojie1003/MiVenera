@@ -15,8 +15,17 @@ class _ReaderScaffold extends StatefulWidget {
   State<_ReaderScaffold> createState() => _ReaderScaffoldState();
 }
 
-class _ReaderScaffoldState extends State<_ReaderScaffold> {
+class _ReaderScaffoldState extends State<_ReaderScaffold>
+    with SingleTickerProviderStateMixin {
   bool _isOpen = false;
+
+  /// Shared 0..1 entrance progress for the top and bottom reader chrome.
+  ///
+  /// Both bars read the same controller so they fly in/out together and a
+  /// mid-flight toggle reverses from the painted value without jumping. The
+  /// curve overshoots slightly so the top bar settles a few pixels past its
+  /// rest position while the bottom menu lifts and drops back with inertia.
+  late final AnimationController _chromeController;
 
   // The reader chrome lives in its own OverlayEntry. Keep a small revision
   // channel for controls whose state changes outside the overlay builder,
@@ -128,6 +137,11 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   @override
   void initState() {
+    _chromeController = AnimationController(
+      vsync: this,
+      value: 0.0,
+      duration: MiuixMotion.readerChromeOpen,
+    );
     sliderFocus.canRequestFocus = false;
     sliderFocus.addListener(() {
       if (sliderFocus.hasFocus) {
@@ -157,6 +171,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   @override
   void dispose() {
+    _chromeController.dispose();
     appdata.settings.removeListener(_onReaderSettingsChanged);
     _chromeRevision.dispose();
     for (final entry in _repairListeners.entries) {
@@ -178,10 +193,23 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     // Keep the platform chrome stable for the whole reading session. Changing
     // it here changes Android's viewport while an image stream may still be
     // resolving, which can strand the rebuilt page in its loading state (#210).
+    final next = !_isOpen;
     setState(() {
-      _isOpen = !_isOpen;
+      _isOpen = next;
     });
-    context.reader._onMenuToggled(_isOpen);
+    context.reader._onMenuToggled(next);
+    if (!mounted) return;
+    if (MiuixMotion.reduceMotionOf(context)) {
+      _chromeController.value = next ? 1.0 : 0.0;
+      return;
+    }
+    _chromeController.animateTo(
+      next ? 1.0 : 0.0,
+      duration: next
+          ? MiuixMotion.readerChromeOpen
+          : MiuixMotion.readerChromeClose,
+      curve: next ? MiuixMotion.readerChrome : MiuixMotion.exit,
+    );
   }
 
   /// Reader-only orientation lock: null follows the device, false locks
@@ -315,22 +343,46 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           height: isMiuixStyle
               ? _miuixTopBarHeight
               : topBarHeight + context.padding.top,
-          child: AnimatedSlide(
-            duration: _readerChromeAnimationDuration,
-            curve: Curves.easeOutCubic,
-            offset: _isOpen ? Offset.zero : const Offset(0, -1),
+          child: AnimatedBuilder(
+            animation: _chromeController,
             child: RepaintBoundary(child: buildTop()),
+            builder: (context, child) {
+              final value = _chromeController.value;
+              return IgnorePointer(
+                ignoring: !_isOpen,
+                child: ExcludeSemantics(
+                  excluding: !_isOpen,
+                  // 0 = one bar-height above the screen, 1 = rest position;
+                  // the curve lets value overshoot past 1 for the bounce.
+                  child: FractionalTranslation(
+                    translation: Offset(0, value - 1),
+                    child: child,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         Positioned(
           bottom: 0,
           left: 0,
           right: 0,
-          child: AnimatedSlide(
-            duration: _readerChromeAnimationDuration,
-            curve: Curves.easeOutCubic,
-            offset: _isOpen ? Offset.zero : const Offset(0, 1),
+          child: AnimatedBuilder(
+            animation: _chromeController,
             child: RepaintBoundary(child: buildBottom()),
+            builder: (context, child) {
+              final value = _chromeController.value;
+              return IgnorePointer(
+                ignoring: !_isOpen,
+                child: ExcludeSemantics(
+                  excluding: !_isOpen,
+                  child: FractionalTranslation(
+                    translation: Offset(0, 1 - value),
+                    child: child,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         // Topmost: an e-ink refresh must cover the bars and page info as well.
@@ -385,6 +437,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                   child: ReaderGlassSurface(
                     borderRadius: BorderRadius.circular(999),
                     blur: 20,
+                    glassRole: LiquidGlassRole.topBar,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 7,

@@ -121,11 +121,12 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 844),
     bool dark = false,
+    Widget page = const MainPage(),
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(wrapMiuix(testTheme(dark: dark), const MainPage()));
+    await tester.pumpWidget(wrapMiuix(testTheme(dark: dark), page));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
@@ -565,6 +566,81 @@ void main() {
       expect(find.text('Draw a comic'), findsOneWidget);
       expect(find.text('Tasks'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Home swipes left to Favorites from its history row', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 28).millisecondsSinceEpoch;
+    final entries = [
+      _history('history-swipe-0', 'Swipe 0', now),
+      _history('history-swipe-1', 'Swipe 1', now - 1000),
+    ];
+    for (final entry in entries) {
+      HistoryManager().addHistory(entry);
+    }
+    await cacheCovers(tester, entries);
+    await pumpMainPage(
+      tester,
+      page: const Material(type: MaterialType.transparency, child: MainPage()),
+    );
+    expect(find.byType(HomePage), findsOneWidget);
+    final row = find.descendant(
+      of: find.byKey(const Key('home-history-section')),
+      matching: find.byType(ListView),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(row));
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('Favorites'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Home horizontal history row continues into Favorites after its last thumbnail',
+    (tester) async {
+      final now = DateTime(2026, 12, 28).millisecondsSinceEpoch;
+      final entries = [
+        for (var i = 0; i < 8; i++)
+          _history('history-edge-$i', 'Edge $i', now - i * 1000),
+      ];
+      for (final entry in entries) {
+        HistoryManager().addHistory(entry);
+      }
+      await cacheCovers(tester, entries);
+      await pumpMainPage(
+        tester,
+        page: const Material(
+          type: MaterialType.transparency,
+          child: MainPage(),
+        ),
+      );
+      final row = find.descendant(
+        of: find.byKey(const Key('home-history-section')),
+        matching: find.byType(ListView),
+      );
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: row, matching: find.byType(Scrollable)),
+      );
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await tester.pump();
+
+      final gesture = await tester.startGesture(tester.getCenter(row));
+      for (var i = 0; i < 8; i++) {
+        await gesture.moveBy(const Offset(-30, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsNothing);
+      expect(find.text('Favorites'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

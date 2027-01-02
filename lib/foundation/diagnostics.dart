@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:venera/foundation/android_performance_diagnostics.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -132,20 +133,40 @@ abstract final class DiagnosticsReport {
     required int from,
     required int to,
   }) {
-    final matching = records.where((r) => ohosRecordInRun(r, from, to)).toList();
+    final matching = records
+        .where((r) => ohosRecordInRun(r, from, to))
+        .toList();
     return matching.isEmpty ? null : matching.join('\n\n');
   }
 
-  static Future<String> forCurrentRun() async => build(
-    appVersion: App.version,
-    platform: platform,
-    device: await device(),
-    run: SessionGuard.current,
-    currentSamples: SessionGuard.snapshots?.samples,
-    entries: Log.logs,
-    names: _scriptNames(),
-    secrets: _accountSecrets(),
-  );
+  static Future<String> forCurrentRun() async {
+    Map<String, Object?>? androidDiagnostics;
+    if (App.isAndroid) {
+      final diagnostics = AndroidPerformanceDiagnostics.instance;
+      if (diagnostics.isRunning) {
+        try {
+          androidDiagnostics = await diagnostics.snapshot();
+        } catch (_) {
+          // Native frame metrics are advisory; a broken channel or a slow ROM
+          // must not block the report. Fall back to the local counters.
+          androidDiagnostics = diagnostics.snapshotLocal();
+        }
+      } else {
+        androidDiagnostics = diagnostics.snapshotLocal();
+      }
+    }
+    return build(
+      appVersion: App.version,
+      platform: platform,
+      device: await device(),
+      run: SessionGuard.current,
+      currentSamples: SessionGuard.snapshots?.samples,
+      androidDiagnostics: androidDiagnostics,
+      entries: Log.logs,
+      names: _scriptNames(),
+      secrets: _accountSecrets(),
+    );
+  }
 
   static String build({
     required String appVersion,
@@ -158,6 +179,7 @@ abstract final class DiagnosticsReport {
     ExitFinding? finding,
     int? androidSdk,
     List<RunSample>? currentSamples,
+    Map<String, Object?>? androidDiagnostics,
     String? osExit,
     String? systemReport,
     Iterable<LogItem> entries = const [],
@@ -236,6 +258,10 @@ abstract final class DiagnosticsReport {
       }
     }
 
+    if (androidDiagnostics != null) {
+      _writeAndroidDiagnostics(buffer, androidDiagnostics);
+    }
+
     if (systemReport != null) {
       // The stack is at the top of a system report; what follows it are
       // registers, memory maps and log lines.
@@ -309,6 +335,111 @@ abstract final class DiagnosticsReport {
 
   static String _offset(int milliseconds) =>
       '+${(milliseconds / 1000).toStringAsFixed(3)}s';
+
+  static Map<String, Object?> _mapOf(Object? value) {
+    if (value is! Map) return const <String, Object?>{};
+    return value.map((key, value) => MapEntry('$key', value));
+  }
+
+  static String _number(Object? value, [int digits = 2]) {
+    if (value is num) return value.toStringAsFixed(digits);
+    return value == null ? 'n/a' : '$value';
+  }
+
+  static String _bytesAsMiB(Object? value) {
+    if (value is num) return (value / (1024 * 1024)).toStringAsFixed(1);
+    return 'n/a';
+  }
+
+  /// Native motion state and frame statistics for the diagnostics export.
+  ///
+  /// Values are numeric counters/ratios only; no image bytes or user data are
+  /// printed here.
+  static void _writeAndroidDiagnostics(
+    StringBuffer buffer,
+    Map<String, Object?> data,
+  ) {
+    final capabilities = _mapOf(data['capabilities']);
+    final shared = _mapOf(data['sharedView']);
+    final flutter = _mapOf(data['flutter']);
+    final imageCache = _mapOf(data['imageCache']);
+    final android = _mapOf(data['android']);
+    buffer
+      ..writeln()
+      ..writeln('== Android native motion & frame diagnostics ==')
+      ..writeln('Backend: ${data['backend'] ?? 'n/a'}')
+      ..writeln(
+        'Collection: ${data['running'] == true ? 'running' : 'stopped'} '
+        '(setting ${data['diagnosticsEnabled'] == true ? 'on' : 'off'}) '
+        'elapsed=${_number(data['elapsedSeconds'], 1)}s',
+      );
+    if (capabilities.isNotEmpty) {
+      buffer.writeln(
+        'Capabilities: sdk=${capabilities['sdkInt'] ?? 'n/a'} '
+        'refreshRate=${_number(capabilities['refreshRate'], 1)} '
+        'predictiveBack=${capabilities['predictiveBack'] == true} '
+        'nativeSharedViewFallback='
+        '${capabilities['nativeSharedViewFallback'] == true} '
+        'vendorSharedViewKit=${capabilities['vendorSharedViewKit'] == true} '
+        'frameMetrics=${capabilities['supportsFrameMetrics'] == true} '
+        'miPush=${capabilities['miPushSdkPresent'] == true}',
+      );
+    }
+    buffer.writeln(
+      'Shared view: open=${shared['openAttempts'] ?? 0} '
+      'ok=${shared['openSuccesses'] ?? 0} '
+      'fail=${shared['openFailures'] ?? 0} '
+      'progress=${shared['progressCalls'] ?? 0} '
+      'finish=${shared['finishCalls'] ?? 0} '
+      'cancel=${shared['cancelCalls'] ?? 0} '
+      'close=${shared['closeCalls'] ?? 0}',
+    );
+    buffer.writeln(
+      'Image bytes cache: hits=${imageCache['nativeBytesHits'] ?? 0} '
+      'misses=${imageCache['nativeBytesMisses'] ?? 0} '
+      'hitRate=${_number(imageCache['nativeBytesHitRate'], 2)} '
+      'entries=${imageCache['nativeBytesEntries'] ?? 0} '
+      'bytes=${imageCache['nativeBytesTotalBytes'] ?? 0}',
+    );
+    buffer.writeln(
+      'Flutter frame timing: frames=${flutter['frames'] ?? 0} '
+      'dropped=${flutter['dropped'] ?? 0} '
+      'over2x=${flutter['over2x'] ?? 0} '
+      'avgBuildMs=${_number(flutter['avgBuildMs'])} '
+      'avgRasterMs=${_number(flutter['avgRasterMs'])} '
+      'avgTotalMs=${_number(flutter['avgTotalMs'])} '
+      'maxBuildMs=${_number(flutter['maxBuildMs'])} '
+      'maxRasterMs=${_number(flutter['maxRasterMs'])} '
+      'maxTotalMs=${_number(flutter['maxTotalMs'])}',
+    );
+    if (android.isNotEmpty) {
+      buffer.writeln(
+        'Android FrameMetrics: supported=${android['supported'] == true} '
+        'enabled=${android['enabled'] == true} '
+        'rate=${_number(android['refreshRate'], 1)} '
+        'frames=${android['frameCount'] ?? 0} '
+        'janky=${android['jankyFrames'] ?? 0} '
+        'janky2x=${android['janky2xFrames'] ?? 0} '
+        'avgTotalMs=${_number(android['avgTotalDurationMs'])} '
+        'maxTotalMs=${_number(android['maxTotalDurationMs'])} '
+        'lastIntendedVsyncNs=${android['lastIntendedVsyncNs'] ?? 0} '
+        'lastVsyncNs=${android['lastVsyncNs'] ?? 0}',
+      );
+      buffer.writeln(
+        'Native memory: current=${_bytesAsMiB(android['currentMemoryBytes'])}MiB '
+        'peak=${_bytesAsMiB(android['peakMemoryBytes'])}MiB '
+        'max=${_bytesAsMiB(android['maxMemoryBytes'])}MiB',
+      );
+    } else {
+      buffer.writeln('Android FrameMetrics: unavailable');
+    }
+    buffer.writeln(
+      'Flutter image cache: live=${imageCache['liveCount'] ?? 0} '
+      'pending=${imageCache['pendingCount'] ?? 0} '
+      'entries=${imageCache['currentSize'] ?? 0} '
+      'bytes=${imageCache['currentSizeBytes'] ?? 0}',
+    );
+  }
 
   static String _format(LogItem entry, Redactor redactor, int limit) {
     var content = entry.content;

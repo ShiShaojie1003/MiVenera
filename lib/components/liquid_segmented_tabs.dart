@@ -666,6 +666,13 @@ class _AppLiquidSegmentedTabsState extends State<AppLiquidSegmentedTabs>
           final Widget trackChild = ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxContentWidth),
             child: SingleChildScrollView(
+              // Keep the horizontal track's offset isolated from any parent
+              // PageStorage slot (AppTabBar stores the selected tab index in
+              // the same page bucket).
+              key: PageStorageKey<String>(
+                'liquid-segmented-scroll:'
+                '${widget.segments.map((segment) => segment.id ?? segment.label).join('|')}',
+              ),
               controller: _scrollController,
               scrollDirection: Axis.horizontal,
               physics: const ClampingScrollPhysics(),
@@ -687,10 +694,7 @@ class _AppLiquidSegmentedTabsState extends State<AppLiquidSegmentedTabs>
                         color: scheme.outlineVariant.withValues(alpha: 0.6),
                       ),
                     ),
-                    child: Padding(
-                      padding: widget.padding,
-                      child: trackChild,
-                    ),
+                    child: Padding(padding: widget.padding, child: trackChild),
                   )
                 : GlassContainer(
                     key: const ValueKey('liquid-segmented-track'),

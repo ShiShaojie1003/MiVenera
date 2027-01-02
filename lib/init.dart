@@ -4,12 +4,16 @@ import 'package:display_mode/display_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_saf/flutter_saf.dart';
+import 'package:venera/foundation/android_motion_config.dart';
+import 'package:venera/foundation/android_native_bridge.dart';
+import 'package:venera/foundation/android_performance_diagnostics.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_shortcuts.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/eink_screen.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/image_provider/base_image_provider.dart';
 import 'package:venera/foundation/image_enhance_shader.dart';
 import 'package:venera/foundation/image_translation/pre_translation_tasks.dart';
 import 'package:venera/foundation/image_translation/translation_service.dart';
@@ -37,6 +41,8 @@ import 'package:venera/utils/sync_protocol.dart';
 import 'package:venera/utils/tags_translation.dart';
 import 'package:venera/utils/translations.dart';
 import 'foundation/appdata.dart';
+
+bool _androidMotionSettingsHooked = false;
 
 extension _FutureInit<T> on Future<T> {
   /// Prevent unhandled exception
@@ -66,6 +72,20 @@ Future<void> init({bool interactive = true}) async {
     startAppLinkCapture();
   }
   await appdata.init().wait();
+  if (App.isAndroid) {
+    AndroidMotionConfig.configureFromSettings(appdata.settings);
+    if (!_androidMotionSettingsHooked) {
+      _androidMotionSettingsHooked = true;
+      appdata.settings.addListener(() {
+        AndroidMotionConfig.configureFromSettings(appdata.settings);
+        AndroidPerformanceDiagnostics.instance.syncWithConfig();
+      });
+    }
+    // Capability and diagnostic probes run at startup and on foreground
+    // resume only, never per frame.
+    await AndroidNativeBridge.refreshCapabilities();
+    AndroidPerformanceDiagnostics.instance.syncWithConfig();
+  }
   // Load the user-selected global font before the first frame so the whole
   // app renders with it from startup. Missing/invalid files fall back safely.
   await CustomFontManager.instance.loadSavedFont().wait();
@@ -119,6 +139,10 @@ Future<void> initDeferred() async {
       );
     };
     FlutterError.onError = (details) {
+      // Image widgets disposed while their provider is still loading cancel
+      // through this exception. It is expected churn (fast scrolling, closing
+      // a page) and must not be logged to disk or counted as an app error.
+      if (details.exception is ImageLoadingStopException) return;
       SessionGuard.recordError(details.exception, framework: true);
       Log.error(
         "Unhandled Exception",

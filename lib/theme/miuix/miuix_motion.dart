@@ -22,6 +22,30 @@ abstract final class MiuixMotion {
   /// value without a perceptible velocity discontinuity.
   static const Curve interactive = Cubic(0.20, 0.76, 0.30, 1.0);
 
+  /// Cover-to-details flight: a smooth decelerating shared-element motion.
+  /// The route transition moves the whole page at the same time, so an
+  /// overshooting Hero rect reads as judder at the landing instead of bounce.
+  static const Curve coverFlight = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  /// Fast non-linear expansion used by the app-launch style reader
+  /// transition. Most of the travel happens early with a long decelerating
+  /// landing, avoiding the viscous tail of a slow spring simulation.
+  static const Curve readerExpand = Cubic(0.16, 0.86, 0.24, 1.0);
+
+  /// Elastic second beat for the reader launch. The value rises quickly to
+  /// about 1.40 around 56% of the timeline, rebounds slightly below 1.0, then
+  /// settles back to exactly 1.0. Applied to the content preview and portal
+  /// scale for a slower, deeper Q弹 pop with a visible inertial settle.
+  static const Curve readerBounce = _ReaderBounceCurve();
+
+  /// Non-linear spring-like entrance for the reader's top and bottom chrome.
+  /// It rises quickly, overshoots by a few percent, then settles to exactly
+  /// 1.0 with a continuous velocity (no second-stage kink).
+  static const Curve readerChrome = _ReaderChromeCurve();
+
+  static const Duration readerChromeOpen = Duration(milliseconds: 300);
+  static const Duration readerChromeClose = Duration(milliseconds: 240);
+
   /// Symmetric ease-in used while dismissing side sheets and overlays.
   static const Curve exit = Cubic(0.28, 0.0, 0.58, 1.0);
 
@@ -36,6 +60,16 @@ abstract final class MiuixMotion {
 
   static const Duration pagePush = Duration(milliseconds: 320);
   static const Duration pagePop = Duration(milliseconds: 260);
+
+  /// Full-screen expand/collapse used by the global SearchPage route.
+  static const Duration searchPageOpen = Duration(milliseconds: 320);
+  static const Duration searchPageClose = Duration(milliseconds: 320);
+
+  /// iOS-like app-open zoom for the immersive reader: a short press-in phase
+  /// followed by a non-linear expansion and a deeper bouncy settle. Close uses
+  /// the same geometry timeline at a slightly faster pace.
+  static const Duration readerOpen = Duration(milliseconds: 560);
+  static const Duration readerClose = Duration(milliseconds: 460);
 
   /// Settings destinations keep a slower, more deliberate cover motion.
   static const Duration settingsPush = Duration(milliseconds: 680);
@@ -89,6 +123,63 @@ abstract final class MiuixMotion {
 
 /// Direction of a [MiuixCancelableMotionController].
 enum MiuixMotionDirection { forward, reverse, idle }
+
+/// Smooth overshoot curve used when the reader's top/bottom bars fly in.
+///
+/// The polynomial `1 - (1-t)^3 + a*t*(1-t)^2` starts at 0, ends at 1 and has
+/// zero slope at the end, while the small positive lobe peaks around 4–5 %
+/// above 1. Applied to a full-height translation this becomes the 4–6 px
+/// elastic settle of the reader chrome.
+class _ReaderChromeCurve extends Curve {
+  const _ReaderChromeCurve();
+
+  static const double _overshoot = 1.2;
+
+  @override
+  double transformInternal(double t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    final u = 1 - t;
+    return 1 - u * u * u + _overshoot * t * u * u;
+  }
+}
+
+/// Three-stage damped elastic curve used by the reader launch/close
+/// transition.
+///
+/// The first stage lifts quickly to [peak] with zero slope at the crest, the
+/// second rebounds just below 1.0 so the settle reads as an inertial bounce
+/// instead of a sticky tail, and the final stage eases back to exactly 1.0.
+/// Both internal joints have zero slope, so the extra rebound never adds a
+/// velocity kink.
+class _ReaderBounceCurve extends Curve {
+  const _ReaderBounceCurve();
+
+  static const double _peakAt = 0.56;
+  static const double _peak = 1.40;
+  static const double _reboundAt = 0.82;
+  static const double _rebound = 0.985;
+
+  @override
+  double transformInternal(double t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    if (t < _peakAt) {
+      final rise = Curves.easeOutCubic.transform(t / _peakAt);
+      return _peak * rise;
+    }
+    if (t < _reboundAt) {
+      final fall = Curves.easeInOutCubic.transform(
+        (t - _peakAt) / (_reboundAt - _peakAt),
+      );
+      return _peak + (_rebound - _peak) * fall;
+    }
+    final settle = Curves.easeInOutCubic.transform(
+      (t - _reboundAt) / (1 - _reboundAt),
+    );
+    return _rebound + (1 - _rebound) * settle;
+  }
+}
 
 /// Whether a motion value is settled or moving.
 enum MiuixMotionPhase { idle, animating }

@@ -372,12 +372,33 @@ abstract mixin class _ComicPageActions {
   }
 
   void readFrom(BuildContext sourceContext, [int? ep, int? page, int? group]) {
+    readFromAppTile(sourceContext, ep: ep, page: page, group: group);
+  }
+
+  /// Opens the reader from a button or chapter tile using the iOS home-screen
+  /// app-launch transition: the tapped tile's colour and corner radius expand
+  /// with a spring into the reader window instead of a plain page push.
+  void readFromAppTile(
+    BuildContext sourceContext, {
+    int? ep,
+    int? page,
+    int? group,
+    Color? sourceColor,
+    double sourceRadius = 12,
+  }) {
     // Capture the tapped item's real bounds synchronously. Loading chapters
     // and details can take several frames; looking the widget up afterwards
     // would use a stale or moved rect.
     final triggerRect = rectForReadingSource(sourceContext);
     unawaited(
-      _openReader(ep: ep, page: page, group: group, triggerRect: triggerRect),
+      _openReader(
+        ep: ep,
+        page: page,
+        group: group,
+        triggerRect: triggerRect,
+        sourceColor: sourceColor,
+        sourceRadius: sourceRadius,
+      ),
     );
   }
 
@@ -387,6 +408,8 @@ abstract mixin class _ComicPageActions {
     int? group,
     bool resume = false,
     Rect? triggerRect,
+    Color? sourceColor,
+    double sourceRadius = 12,
   }) async {
     if (isOpeningReader) return;
     // Snapshot both possible anchors before the first await. The tapped
@@ -513,8 +536,9 @@ abstract mixin class _ComicPageActions {
       // Motion, so one transition implementation owns every entry.
       final readerTransition = MiuixReaderCoverPageTransitionsBuilder(
         sourceRect: sourceRect,
-        sourceRadius: useCoverImage ? 14.0 : 12.0,
+        sourceRadius: useCoverImage ? 14.0 : sourceRadius,
         coverImage: useCoverImage ? readerCoverImage : null,
+        sourceColor: useCoverImage ? null : sourceColor,
       );
       try {
         await App.rootContext.to(
@@ -531,6 +555,8 @@ abstract mixin class _ComicPageActions {
             tags: details.plainTags,
           ),
           transition: readerTransition,
+          transitionDuration: MiuixMotion.readerOpen,
+          reverseTransitionDuration: MiuixMotion.readerClose,
           allowSnapshotting: false,
         );
       } finally {
@@ -545,11 +571,22 @@ abstract mixin class _ComicPageActions {
     }
   }
 
-  void continueRead({BuildContext? sourceContext}) {
+  void continueRead({
+    BuildContext? sourceContext,
+    Color? sourceColor,
+    double sourceRadius = 14,
+  }) {
     final triggerRect = sourceContext == null
         ? null
         : rectForReadingSource(sourceContext);
-    unawaited(_openReader(resume: true, triggerRect: triggerRect));
+    unawaited(
+      _openReader(
+        resume: true,
+        triggerRect: triggerRect,
+        sourceColor: sourceColor,
+        sourceRadius: sourceRadius,
+      ),
+    );
   }
 
   void onReadEnd();

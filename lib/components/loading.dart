@@ -322,6 +322,12 @@ abstract class LoadingState<T extends StatefulWidget, S extends Object>
 
   Widget? buildFrame(BuildContext context, Widget child) => null;
 
+  /// Optional content that can be produced synchronously for the very first
+  /// frame. Returning a successful result skips the loading placeholder, so a
+  /// route destination (for example a shared cover image) is already laid out
+  /// at its final geometry when the transition measures it.
+  Res<S>? loadInitialData() => null;
+
   Widget buildLoading() {
     return Center(
       child: const CircularProgressIndicator(
@@ -361,24 +367,38 @@ abstract class LoadingState<T extends StatefulWidget, S extends Object>
   @override
   @mustCallSuper
   void initState() {
-    isLoading = true;
-    Future.microtask(() {
-      loadDataWithRetry().then((value) async {
+    final initial = loadInitialData();
+    final hasInitial = initial != null && initial.success;
+    if (hasInitial) {
+      data = initial.data;
+      isLoading = false;
+      error = null;
+    } else {
+      isLoading = true;
+    }
+    Future.microtask(() async {
+      if (hasInitial) {
+        // The first frame already shows real content. Finish one-time setup
+        // without bouncing back through the loading state; any visible change
+        // is delivered by update()/listeners (which defer during transitions).
+        await onDataLoaded();
+        return;
+      }
+      final value = await loadDataWithRetry();
+      if (!mounted) return;
+      if (value.success) {
+        data = value.data;
+        await onDataLoaded();
         if (!mounted) return;
-        if (value.success) {
-          data = value.data;
-          await onDataLoaded();
-          if (!mounted) return;
-          setState(() {
-            isLoading = false;
-          });
-        } else {
-          setState(() {
-            isLoading = false;
-            error = value.errorMessage!;
-          });
-        }
-      });
+        setState(() {
+          isLoading = false;
+        });
+      } else {
+        setState(() {
+          isLoading = false;
+          error = value.errorMessage!;
+        });
+      }
     });
     super.initState();
   }

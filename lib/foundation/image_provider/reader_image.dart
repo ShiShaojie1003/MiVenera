@@ -90,6 +90,9 @@ class ReaderImageProvider
   @override
   final bool enableResize;
 
+  @override
+  bool get cacheBytesForNativeSharedView => false;
+
   /// Read processed dimensions from the header when the engine supports it.
   Future<Size> readDimensions(
     void Function() checkStop, {

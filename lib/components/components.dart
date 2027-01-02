@@ -74,6 +74,7 @@ part 'mobile_menu.dart';
 part 'message.dart';
 part 'content_dialog.dart';
 part 'navigation_bar.dart';
+part 'miuix_search_pull_preview.dart';
 part 'pop_up_widget.dart';
 part 'scroll.dart';
 part 'search_field.dart';

@@ -92,7 +92,8 @@ void main() {
     }
 
     await tester.pumpWidget(buildApp(showTabBar: true));
-    bucket.writeState(tester.element(find.byKey(tabBarKey)), 1);
+    await tester.tap(find.text('Second'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(buildApp(showTabBar: false));
 
     await tester.pumpWidget(buildApp(showTabBar: true));

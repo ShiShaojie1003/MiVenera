@@ -60,7 +60,8 @@ class _CategoriesPageState extends State<CategoriesPage>
         !categories.isEqualTo(_categoryPagesSource!)) {
       _categoryPagesSource = List<String>.of(categories);
       _categoryPages = [
-        for (final category in categories) _CategoryPage(category),
+        for (final category in categories)
+          _CategoryPage(category, key: ValueKey(category)),
       ];
     }
     return _categoryPages!;
@@ -232,14 +233,12 @@ class _CategoriesPageState extends State<CategoriesPage>
     );
     final pages = MiuixFilterPager(
       child: TabBarView(
+        key: const PageStorageKey('categories_tab_pager'),
         controller: controller,
         children: _categoryPageChildren(),
       ),
     );
-    final barSurface = Material(
-      type: MaterialType.transparency,
-      child: bar,
-    );
+    final barSurface = Material(type: MaterialType.transparency, child: bar);
     if (!isMiuixStyle) {
       return Material(
         child: Column(
@@ -278,7 +277,8 @@ class _CategoriesPageState extends State<CategoriesPage>
 typedef ClickTagCallback = void Function(String, String?);
 
 class _CategoryPage extends StatelessWidget {
-  _CategoryPage(this.category) : data = getCategoryDataWithKey(category);
+  _CategoryPage(this.category, {super.key})
+    : data = getCategoryDataWithKey(category);
 
   final String category;
 
@@ -340,6 +340,7 @@ class _CategoryPage extends StatelessWidget {
     if (!isMiuixStyle) {
       return MiuixRollingHeaderScrollListener(
         child: SingleChildScrollView(
+          key: PageStorageKey('category_scroll_$category'),
           physics: const AlwaysScrollableScrollPhysics(),
           child: content,
         ),
@@ -350,6 +351,7 @@ class _CategoryPage extends StatelessWidget {
         : 0.0;
     return MiuixRollingHeaderScrollListener(
       child: SingleChildScrollView(
+        key: PageStorageKey('category_scroll_$category'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         child: MiuixHeaderPendingInset(

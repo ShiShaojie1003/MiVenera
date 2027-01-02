@@ -17,10 +17,15 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.result.ActivityResultCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
@@ -40,10 +45,20 @@ import java.util.concurrent.atomic.AtomicInteger
 class MainActivity : FlutterFragmentActivity() {
     private val rotationTransition = FlutterRotationTransition(this, { flutterEngine?.renderer })
     private val comicFiles = mutableMapOf<String, ParcelFileDescriptor>()
+    private val sharedViewRouter by lazy { AndroidSharedViewRouter(this) }
+    private val platformCapabilities by lazy { AndroidPlatformCapabilities(this) }
+    private val xiaomiCapabilities by lazy { XiaomiCapabilityAdapter(this) }
+    private val frameMetricsCollector by lazy { AndroidFrameMetricsCollector(this) }
+
+    private var backGestureOverlayCallback: Any? = null
+    private var backGestureOverlayRegistered = false
 
     override fun onDestroy() {
+        runCatching { setBackGestureOverlay(false) }
         comicFiles.values.forEach { runCatching { it.close() } }
         comicFiles.clear()
+        sharedViewRouter.closeAll()
+        frameMetricsCollector.dispose()
         rotationTransition.dispose()
         super.onDestroy()
     }
@@ -153,6 +168,104 @@ class MainActivity : FlutterFragmentActivity() {
         FollowUpdatesScheduler.registerUi(this, flutterEngine)
         GeneratedPluginRegistrant.registerWith(flutterEngine)
         ReadingWidgets.register(this, flutterEngine.dartExecutor.binaryMessenger)
+
+        // Android-only motion bridge. The Flutter implementation remains the
+        // default, while this bridge can host an interactive native shared-view
+        // overlay when a device/product flavor enables it.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "venera/android_shared_view",
+        ).setMethodCallHandler { call, res ->
+            when (call.method) {
+                "open" -> {
+                    val arguments = call.arguments as? Map<*, *>
+                    if (arguments == null) {
+                        res.error("INVALID_ARGUMENT", "shared-view arguments are required", null)
+                    } else {
+                        res.success(sharedViewRouter.open(arguments))
+                    }
+                }
+                "updateProgress" -> res.success(
+                    sharedViewRouter.updateProgress(
+                        call.argument<String>("id"),
+                        (call.argument<Number>("progress")?.toFloat() ?: 0f),
+                    ),
+                )
+                "finish" -> res.success(
+                    sharedViewRouter.finish(
+                        call.argument<String>("id"),
+                        call.argument<Number>("durationMs")?.toLong() ?: 220L,
+                    ),
+                )
+                "cancel" -> res.success(
+                    sharedViewRouter.cancel(
+                        call.argument<String>("id"),
+                        call.argument<Number>("durationMs")?.toLong() ?: 180L,
+                    ),
+                )
+                "close" -> {
+                    sharedViewRouter.close(call.argument<String>("id"))
+                    res.success(null)
+                }
+                "configure" -> {
+                    sharedViewRouter.configure(
+                        call.argument<String>("backend"),
+                        call.argument<Boolean>("enableVendorSdk") == true,
+                    )
+                    res.success(true)
+                }
+                "isAvailable" -> res.success(sharedViewRouter.isAvailable())
+                else -> res.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "venera/android_capabilities",
+        ).setMethodCallHandler { call, res ->
+            when (call.method) {
+                "get" -> {
+                    val capabilities = platformCapabilities.get().toMutableMap()
+                    capabilities["sharedViewProvider"] =
+                        sharedViewRouter.activeProviderName()
+                    capabilities["vendorSdkEnabled"] =
+                        sharedViewRouter.isVendorSdkEnabled()
+                    res.success(capabilities)
+                }
+                "requestAnimationRefreshRate" -> res.success(
+                    platformCapabilities.requestAnimationRefreshRate(
+                        call.argument<Number>("rate")?.toFloat(),
+                    ),
+                )
+                "setBackGestureOverlay" -> res.success(
+                    setBackGestureOverlay(
+                        call.argument<Boolean>("enabled") == true,
+                    ),
+                )
+                "setFrameMetricsEnabled" -> res.success(
+                    frameMetricsCollector.setEnabled(
+                        call.argument<Boolean>("enabled") == true,
+                    ),
+                )
+                "getFrameMetrics" -> res.success(
+                    frameMetricsCollector.snapshot(
+                        call.argument<Boolean>("reset") == true,
+                    ),
+                )
+                else -> res.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "venera/xiaomi_capabilities",
+        ).setMethodCallHandler { call, res ->
+            when (call.method) {
+                "get" -> res.success(xiaomiCapabilities.get())
+                else -> res.notImplemented()
+            }
+        }
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "venera/method_channel"
@@ -862,6 +975,77 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error("copy error", error.message, null)
             }
         }.start()
+    }
+
+    /**
+     * Registers a priority-overlay OnBackInvokedCallback while the search field
+     * has input focus. The callback forwards every back event to Flutter's
+     * existing back-gesture channel, so the search route still receives
+     * predictive start/update/commit events when the IME would otherwise
+     * consume the back gesture. No vendor or developer-account dependency.
+     */
+    private fun setBackGestureOverlay(enabled: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        return runCatching {
+            val dispatcher = onBackInvokedDispatcher
+            var callback = backGestureOverlayCallback
+            if (callback == null) {
+                callback = createBackGestureOverlayCallback()
+                backGestureOverlayCallback = callback
+            }
+            if (Build.VERSION.SDK_INT >= 34) {
+                val animationCallback = callback as OnBackAnimationCallback
+                if (enabled && !backGestureOverlayRegistered) {
+                    dispatcher.registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                        animationCallback,
+                    )
+                    backGestureOverlayRegistered = true
+                } else if (!enabled && backGestureOverlayRegistered) {
+                    dispatcher.unregisterOnBackInvokedCallback(animationCallback)
+                    backGestureOverlayRegistered = false
+                }
+            } else {
+                val legacyCallback = callback as OnBackInvokedCallback
+                if (enabled && !backGestureOverlayRegistered) {
+                    dispatcher.registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                        legacyCallback,
+                    )
+                    backGestureOverlayRegistered = true
+                } else if (!enabled && backGestureOverlayRegistered) {
+                    dispatcher.unregisterOnBackInvokedCallback(legacyCallback)
+                    backGestureOverlayRegistered = false
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun createBackGestureOverlayCallback(): Any {
+        if (Build.VERSION.SDK_INT >= 34) return createOverlayBackAnimationCallback()
+        return OnBackInvokedCallback { onBackPressed() }
+    }
+
+    @RequiresApi(34)
+    private fun createOverlayBackAnimationCallback(): OnBackAnimationCallback {
+        return object : OnBackAnimationCallback {
+            override fun onBackStarted(backEvent: BackEvent) {
+                flutterEngine?.backGestureChannel?.startBackGesture(backEvent)
+            }
+
+            override fun onBackProgressed(backEvent: BackEvent) {
+                flutterEngine?.backGestureChannel?.updateBackGestureProgress(backEvent)
+            }
+
+            override fun onBackCancelled() {
+                flutterEngine?.backGestureChannel?.cancelBackGesture()
+            }
+
+            override fun onBackInvoked() {
+                flutterEngine?.backGestureChannel?.commitBackGesture()
+            }
+        }
     }
 
     companion object {

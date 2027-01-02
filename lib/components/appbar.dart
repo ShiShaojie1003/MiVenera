@@ -441,17 +441,46 @@ class _AppTabBarState extends State<AppTabBar> {
 
   PageStorageBucket get bucket => PageStorage.of(context);
 
+  /// Explicit storage slot for the selected-tab index.
+  ///
+  /// Writing the index through the context-derived identifier collided with
+  /// child scrollables that share the tab bar's PageStorageKey chain (most
+  /// notably the liquid segmented track's horizontal [SingleChildScrollView]).
+  /// A [ScrollPosition] then read that `int` as `double?` and threw inside
+  /// `restoreScrollOffset`, replacing the Discover/Categories content with the
+  /// app's error widget. A plain string identifier can never equal a
+  /// [PageStorageKey] chain identifier.
+  String? get _storageIdentifier {
+    final parts = <String>[];
+    final key = widget.key;
+    if (key is PageStorageKey) {
+      parts.add('${key.value}');
+    }
+    context.visitAncestorElements((element) {
+      final ancestorKey = element.widget.key;
+      if (ancestorKey is PageStorageKey) {
+        parts.add('${ancestorKey.value}');
+      }
+      return true;
+    });
+    if (parts.isEmpty) return null;
+    return 'app_tab_bar::${parts.join('/')}::${widget.tabs.length}';
+  }
+
   @override
   void didChangeDependencies() {
     _setController(widget.controller ?? DefaultTabController.of(context));
     initPainter();
     super.didChangeDependencies();
-    var prevIndex = bucket.readState(context) as int?;
-    if (prevIndex != null &&
-        prevIndex != _controller.index &&
-        prevIndex >= 0 &&
-        prevIndex < widget.tabs.length) {
-      _controller.index = prevIndex;
+    final storageId = _storageIdentifier;
+    final stored = storageId == null
+        ? null
+        : bucket.readState(context, identifier: storageId);
+    if (stored is int &&
+        stored != _controller.index &&
+        stored >= 0 &&
+        stored < widget.tabs.length) {
+      _controller.index = stored;
     }
   }
 
@@ -712,7 +741,10 @@ class _AppTabBarState extends State<AppTabBar> {
       return;
     }
     previousIndex = i;
-    bucket.writeState(context, i);
+    final storageId = _storageIdentifier;
+    if (storageId != null) {
+      bucket.writeState(context, i, identifier: storageId);
+    }
     // AppLiquidSegmentedTabs receives a stable selectedIndex alongside the
     // TabController animation. Rebuild only when the settled index changes so
     // tab colors and semantics stay current without rebuilding the glass track
@@ -1633,31 +1665,150 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     // toolbar action, the pull preview, the flight shuttle and this persistent
     // field are the same glass pill at every stage of the morph, with the
     // same leading glyph, centred text and inline clear button.
-    final field = _SearchFieldRow(
-      controller: editingController,
-      hintText: "Search".tl,
-      height: MiuixSearchHeroSurface.heightDefault,
-      focusNode: focusNode,
-      onChanged: onChanged,
-      onSubmitted: (text) {
-        controller.onSearch?.call(text);
+    return Builder(
+      builder: (context) {
+        final transition = MiuixSearchTransitionScope.maybeOf(context);
+        if (transition == null || !transition.closeMorph) {
+          final field = _SearchFieldRow(
+            controller: editingController,
+            hintText: "Search".tl,
+            height: MiuixSearchHeroSurface.heightDefault,
+            focusNode: focusNode,
+            onChanged: onChanged,
+            onSubmitted: (text) {
+              controller.onSearch?.call(text);
+            },
+          );
+          return Container(
+            height: _kAppBarHeight + topPadding,
+            width: double.infinity,
+            padding: EdgeInsets.only(top: topPadding),
+            color: Theme.of(context).colorScheme.surface,
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                const BackButton(),
+                Expanded(child: _buildSearchSurface(context, field)),
+                if (action != null) action!,
+                const SizedBox(width: 8),
+              ],
+            ),
+          );
+        }
+        return _buildClosingMorph(context, transition);
       },
     );
-    return Container(
-      height: _kAppBarHeight + topPadding,
-      width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding),
-      color: Theme.of(context).colorScheme.surface,
-      child: Row(
-        children: [
-          const SizedBox(width: 8),
-          const BackButton(),
-          Expanded(child: _buildSearchSurface(context, field)),
-          if (action != null) action!,
-          const SizedBox(width: 8),
-        ],
-      ),
+  }
+
+  /// Reverse of the top-pull/expand morph: the back arrow fades away, the
+  /// content below the header fades in SearchPage, and the actual search
+  /// capsule continuously interpolates into the circular toolbar button.
+  Widget _buildClosingMorph(
+    BuildContext context,
+    MiuixSearchTransitionScope transition,
+  ) {
+    final p = transition.progress.clamp(0.0, 1.0).toDouble();
+    final closeT = 1.0 - p;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final top = topPadding + (_kAppBarHeight - 42.0) / 2;
+        final fieldWidth = math.max(1.0, width - 64.0);
+        final fieldRect = Rect.fromLTWH(56.0, top, fieldWidth, 42.0);
+        final fallbackTarget = Rect.fromLTWH(
+          width - 16.0 - 42.0,
+          topPadding + 7.0,
+          42.0,
+          42.0,
+        );
+        final target = _validCloseTarget(
+          transition.closeTargetRect,
+          fallbackTarget,
+          width,
+        );
+        final rect = Rect.lerp(fieldRect, target, closeT)!;
+        final leftInset = 16.0 + (10.5 - 16.0) * closeT;
+        final closingField = _SearchFieldRow(
+          controller: editingController,
+          hintText: "Search".tl,
+          height: MiuixSearchHeroSurface.heightDefault,
+          focusNode: focusNode,
+          onChanged: onChanged,
+          onSubmitted: (text) {
+            controller.onSearch?.call(text);
+          },
+          padding: EdgeInsets.only(left: leftInset, right: 16.0),
+          contentOpacity: p,
+        );
+        final capsule = MiuixSearchHeroSurface(
+          key: const ValueKey('miuix_search_closing_capsule'),
+          progress: p,
+          width: rect.width,
+          height: rect.height,
+          radius: rect.height / 2,
+          padding: EdgeInsets.zero,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: fieldRect.width,
+              maxWidth: fieldRect.width,
+              minHeight: fieldRect.height,
+              maxHeight: fieldRect.height,
+              child: IgnorePointer(child: closingField),
+            ),
+          ),
+        );
+        return Container(
+          height: _kAppBarHeight + topPadding,
+          width: double.infinity,
+          color: Colors.transparent,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 8.0,
+                top: topPadding,
+                width: 48.0,
+                height: _kAppBarHeight,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: p,
+                    child: const Center(child: BackButton()),
+                  ),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: rect,
+                child: IgnorePointer(child: capsule),
+              ),
+              if (action != null)
+                Positioned(
+                  right: 8.0,
+                  top: topPadding,
+                  height: _kAppBarHeight,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: p,
+                      child: Center(child: action!),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
+  }
+
+  static Rect _validCloseTarget(Rect? rect, Rect fallback, double width) {
+    if (rect == null ||
+        !rect.isFinite ||
+        rect.width <= 0.0 ||
+        rect.height <= 0.0 ||
+        rect.left < 0.0 ||
+        rect.left > width) {
+      return fallback;
+    }
+    return rect;
   }
 
   /// Builds the shared search surface for this field.

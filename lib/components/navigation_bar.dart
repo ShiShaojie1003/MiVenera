@@ -488,8 +488,10 @@ class _MiuixRollingHeaderScrollListenerState
       if (_topPullEligible && search.host is _PanePullSearchHost) {
         final active = (search.host as _PanePullSearchHost).activeProgress;
         if (active > 0.0 && active < 1.0) {
-          _topPullDistance =
-              active * MiuixTopPullSearchDefaults.triggerDistance;
+          _topPullDistance = MiuixSearchPullGeometry.distanceForProgress(
+            active,
+            viewportHeight: MediaQuery.sizeOf(context).height,
+          );
           _topPullVelocity = 0.0;
         }
       }
@@ -744,17 +746,29 @@ class MiuixCollapsingHeaderBar extends StatelessWidget {
   }
 }
 
-/// Marks a horizontal filter pager (Explore / Categories) so swiping between
-/// filter pages also reveals the floating bottom capsule, even while the newly
-/// selected page is still loading its first frame.
-class MiuixFilterPager extends InheritedWidget {
-  const MiuixFilterPager({super.key, required super.child});
+/// Marks a horizontal filter pager (Favorites / Explore / Categories) so
+/// swiping between filter pages reveals the floating bottom capsule and, once
+/// the pager reaches its first or last page, continuing the same drag hands
+/// off to the adjacent main page.
+class MiuixFilterPager extends StatelessWidget {
+  const MiuixFilterPager({super.key, required this.child});
+
+  final Widget child;
 
   static bool isInside(BuildContext? context) =>
-      context?.getInheritedWidgetOfExactType<MiuixFilterPager>() != null;
+      context?.getInheritedWidgetOfExactType<_MiuixFilterPagerScope>() != null;
 
   @override
-  bool updateShouldNotify(MiuixFilterPager oldWidget) => false;
+  Widget build(BuildContext context) {
+    return _MiuixFilterPagerScope(child: FilterPagerRegionMarker(child: child));
+  }
+}
+
+class _MiuixFilterPagerScope extends InheritedWidget {
+  const _MiuixFilterPagerScope({required super.child});
+
+  @override
+  bool updateShouldNotify(_MiuixFilterPagerScope oldWidget) => false;
 }
 
 /// Rebuilds when the collapsed header is ahead of the nearest vertical
@@ -870,6 +884,7 @@ class NaviPane extends StatefulWidget {
     required this.navigatorKey,
     this.miuixHeaderExtent,
     this.onTopPullSearch,
+    this.suppressSearchAction = false,
     this.motion,
     super.key,
   });
@@ -902,6 +917,12 @@ class NaviPane extends StatefulWidget {
   /// in place while the finger moves; this callback fires only on release when
   /// the gesture commits, so the pushed page owns the IME timing.
   final VoidCallback? onTopPullSearch;
+
+  /// Hides the toolbar search action while the pushed search page owns the
+  /// shared search surface. Used for both pull and tap entries so the closing
+  /// capsule can land on an empty slot and the circular button reappears only
+  /// after the route is fully dismissed.
+  final bool suppressSearchAction;
 
   /// Motion coordinator shared with the shell that pushes the search page.
   ///
@@ -1065,6 +1086,23 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
     return true;
   }
 
+  /// The dim/blur backdrop stays mounted while the handed-off SearchPage route
+  /// expands over the shell, even after the preview search surface itself is
+  /// replaced by the destination field. It unmounts as the route settles.
+  bool _backdropPaintedFor(MiuixMotionState state) {
+    if (state.transactionId == null ||
+        state.transactionId != _topPullTransactionId ||
+        state.visualProgress <= 0.001) {
+      return false;
+    }
+    return switch (state.phase) {
+      MiuixMotionLeasePhase.dragging ||
+      MiuixMotionLeasePhase.settling ||
+      MiuixMotionLeasePhase.handingOff => true,
+      _ => false,
+    };
+  }
+
   /// Whether the toolbar's own search action must stay hidden because the
   /// pull preview or the pushed search page owns the single visible surface.
   bool _sourceSuppressedFor(MiuixMotionState state) {
@@ -1101,25 +1139,30 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
   double _lastTopBarWidth = 0.0;
   bool _topPullRectMeasuredInFrame = false;
 
-  /// Anchors attached to the real top-bar / search action so the drag captures
-  /// the on-screen button bounds instead of assuming toolbar arithmetic.
-  final GlobalKey _miuixTopBarMeasureKey = GlobalKey(
-    debugLabel: 'miuix-top-bar-measure',
-  );
+  /// Anchor attached to the real search action so the drag captures its
+  /// on-screen button bounds instead of assuming toolbar arithmetic.
   final GlobalKey _miuixSearchActionMeasureKey = GlobalKey(
     debugLabel: 'miuix-search-action-measure',
   );
 
+  /// Measures the search action in pane coordinates. The pull preview is
+  /// painted by a full-pane overlay, so both the preview and the handoff token
+  /// must use the exact same coordinate space.
   void _refreshTopPullRects() {
-    final topBox = _miuixTopBarMeasureKey.currentContext?.findRenderObject();
+    final paneBox = context.findRenderObject();
     final buttonBox = _miuixSearchActionMeasureKey.currentContext
         ?.findRenderObject();
-    if (topBox is RenderBox &&
+    if (paneBox is RenderBox &&
         buttonBox is RenderBox &&
-        topBox.hasSize &&
+        paneBox.hasSize &&
         buttonBox.hasSize) {
-      final local = topBox.globalToLocal(buttonBox.localToGlobal(Offset.zero));
-      final measured = local & buttonBox.size;
+      final topLeft = paneBox.globalToLocal(
+        buttonBox.localToGlobal(Offset.zero),
+      );
+      final bottomRight = paneBox.globalToLocal(
+        buttonBox.localToGlobal(buttonBox.size.bottomRight(Offset.zero)),
+      );
+      final measured = Rect.fromPoints(topLeft, bottomRight);
       if (measured.width > 0 && measured.height > 0) {
         _searchButtonRect = measured;
       }
@@ -1134,6 +1177,84 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
       );
     }
   }
+
+  /// Updates the resting button/expanded-field rectangles in pane coordinates.
+  ///
+  /// Called from [buildMiuixTop] while laying out the toolbar. It only writes
+  /// cached geometry; it never calls setState, so the rolling header can keep
+  /// animating without rebuilding the pane.
+  void _syncTopPullPreviewMetrics({
+    required double width,
+    required EdgeInsets safe,
+    required double barHeight,
+    required List<PaneActionEntry> visible,
+    required bool showOverflow,
+  }) {
+    final searchIndex = visible.indexWhere((a) => a.icon == Icons.search);
+    if (searchIndex < 0) return;
+    final actionCount = visible.length + (showOverflow ? 1 : 0);
+    final clusterWidth = actionCount * 42.0 + (actionCount - 1) * 8.0;
+    final clusterLeft = width - (16 + safe.right) - clusterWidth;
+    final buttonLeft = clusterLeft + searchIndex * 50.0;
+    final top = safe.top + (barHeight - 42.0) / 2;
+    final expandedLeft = 16 + safe.left;
+    final expandedRight = width - 16 - safe.right;
+    if (width != _lastTopBarWidth) {
+      // Rotation/window resize invalidates the measured button anchor; the
+      // next pointer update re-measures the new layout.
+      _lastTopBarWidth = width;
+      _searchButtonRect = Rect.zero;
+      _searchExpandedRect = Rect.zero;
+    }
+    if (_searchButtonRect.width <= 0) {
+      _searchButtonRect = Rect.fromLTWH(buttonLeft, top, 42.0, 42.0);
+    }
+    _searchExpandedLeft = expandedLeft;
+    _searchExpandedRight = expandedRight;
+    _searchExpandedRect = Rect.fromLTRB(
+      expandedLeft,
+      _searchButtonRect.top,
+      expandedRight,
+      _searchButtonRect.top + _searchButtonRect.height,
+    );
+  }
+
+  MiuixSearchPullGeometry _resolveTopPullGeometry(
+    BuildContext context,
+    double progress,
+  ) {
+    return MiuixSearchPullGeometry.resolve(
+      progress: progress,
+      sourceRect: _searchButtonRect,
+      destinationRect: _searchExpandedRect,
+      viewportHeight: MediaQuery.sizeOf(context).height,
+    );
+  }
+
+  Rect? _globalizePaneRect(Rect local) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return Rect.fromPoints(
+      box.localToGlobal(local.topLeft),
+      box.localToGlobal(local.bottomRight),
+    );
+  }
+
+  /// Global bounds of the toolbar search action.
+  ///
+  /// Used by the shell when pushing SearchPage so its reveal transition can
+  /// expand from (and collapse back into) the real search button on every tab.
+  Rect? get searchButtonGlobalRect {
+    if (_searchButtonRect.width <= 0) {
+      _refreshTopPullRects();
+    }
+    if (_searchButtonRect.width <= 0) return null;
+    return _globalizePaneRect(_searchButtonRect);
+  }
+
+  /// Converts a rect in pane coordinates (for example the pull preview field
+  /// geometry) into root-screen coordinates for the route transition.
+  Rect? globalizePaneRect(Rect local) => _globalizePaneRect(local);
 
   @override
   void didChangeDependencies() {
@@ -1164,15 +1285,21 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
       });
     }
     final adapter = _ensureTopPullAdapter();
-    final target = MiuixSearchPullGeometry.progressForDistance(distance);
-    // The gesture layer reports finger speed in logical pixels per second;
-    // the shared motion channel stores progress per second. Converting here
-    // keeps the interactive velocity scale consistent with the spring settle
-    // and the handoff token.
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final target = MiuixSearchPullGeometry.progressForDistance(
+      distance,
+      viewportHeight: viewportHeight,
+    );
+    // Convert the finger velocity through the derivative of the same
+    // exponential damping. Because progress slows as the pull lengthens, the
+    // release spring inherits the exact visual velocity instead of an
+    // exaggerated constant-scale value.
     final progressVelocity =
-        (velocity / MiuixTopPullSearchDefaults.triggerDistance)
-            .clamp(-6.0, 6.0)
-            .toDouble();
+        MiuixSearchPullGeometry.progressVelocityForDistance(
+          distance,
+          velocity,
+          viewportHeight: viewportHeight,
+        ).clamp(-6.0, 6.0).toDouble();
     adapter.setInteractiveValue(target, velocity: progressVelocity);
     final lease = adapter.lease;
     if (lease != null) {
@@ -1196,16 +1323,21 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
     final lease = adapter?.lease;
     if (adapter == null || lease == null || !lease.isActive) return;
     final coordinator = _motion;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
     final distance = _topPullLastDistance;
     final velocity = _topPullLastVelocity;
-    final progress = MiuixSearchPullGeometry.progressForDistance(distance);
+    final progress = MiuixSearchPullGeometry.progressForDistance(
+      distance,
+      viewportHeight: viewportHeight,
+    );
     // A downward release carries positive progress velocity, so the spring
     // briefly continues in the drag direction before rebounding to zero.
     // An upward reversal carries negative velocity and retracts immediately.
-    final releaseVelocity =
-        (velocity / MiuixTopPullSearchDefaults.triggerDistance)
-            .clamp(-6.0, 6.0)
-            .toDouble();
+    final releaseVelocity = MiuixSearchPullGeometry.progressVelocityForDistance(
+      distance,
+      velocity,
+      viewportHeight: viewportHeight,
+    ).clamp(-6.0, 6.0).toDouble();
     final commit =
         widget.onTopPullSearch != null &&
         MiuixTopPullSearchDefaults.shouldCommit(
@@ -1221,6 +1353,7 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
         progress: progress,
         sourceRect: _searchButtonRect,
         destinationRect: _searchExpandedRect,
+        viewportHeight: viewportHeight,
       );
       final token = coordinator.handoff(
         lease,
@@ -1800,7 +1933,6 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
             MiuixRollingHeaderDefaults.titleFontSize;
 
         return SizedBox(
-          key: _miuixTopBarMeasureKey,
           height: barHeight + titleExtent,
           width: double.infinity,
           child: AnimatedBuilder(
@@ -1820,6 +1952,13 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
               final showOverflow =
                   hasOverflow ||
                   (_miuixPageActionEntries[currentPage]?.isNotEmpty ?? false);
+              _syncTopPullPreviewMetrics(
+                width: width,
+                safe: safe,
+                barHeight: barHeight,
+                visible: visible,
+                showOverflow: showOverflow,
+              );
               // A long label at a large text scale must not run underneath the
               // search/more buttons when it collapses into their row. Shrink
               // it further if the gap between the two button clusters is too
@@ -1880,13 +2019,6 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
-                  _buildTopPullPreview(
-                    width: width,
-                    safe: safe,
-                    barHeight: barHeight,
-                    visible: visible,
-                    showOverflow: showOverflow,
-                  ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -1943,88 +2075,113 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
     );
   }
 
-  /// In-place search expansion preview driven by the live top-edge pull.
+  /// Full-pane backdrop for the live top-edge pull.
   ///
-  /// Morphs the toolbar's search circle into a full-width search pill while
-  /// the finger pulls down (progress 0..1). The painted value lives in the
-  /// shared [MiuixMotionCoordinator] (`globalSearch` channel) and renders
-  /// through the same [MiuixSearchHeroSurface] as the search button and the
-  /// pushed page's field. While a committed release is handing the surface to
-  /// the route, the preview stays at the handed-off progress until the
-  /// destination takes the transaction over, so no frame snaps back.
-  Widget _buildTopPullPreview({
-    required double width,
-    required EdgeInsets safe,
-    required double barHeight,
-    required List<PaneActionEntry> visible,
-    required bool showOverflow,
-  }) {
-    final searchIndex = visible.indexWhere((a) => a.icon == Icons.search);
-    if (searchIndex < 0) return const SizedBox.shrink();
-    final actionCount = visible.length + (showOverflow ? 1 : 0);
-    final clusterWidth = actionCount * 42.0 + (actionCount - 1) * 8.0;
-    final clusterLeft = width - (16 + safe.right) - clusterWidth;
-    final buttonLeft = clusterLeft + searchIndex * 50.0;
-    final top = (barHeight - 42.0) / 2;
-    final expandedLeft = 16 + safe.left;
-    final expandedRight = width - 16 - safe.right;
-    if (width != _lastTopBarWidth) {
-      // Rotation/window resize invalidates the measured button anchor; the
-      // next pointer update re-measures the new layout.
-      _lastTopBarWidth = width;
-      _searchButtonRect = Rect.zero;
-      _searchExpandedRect = Rect.zero;
-    }
-    if (_searchButtonRect.width <= 0) {
-      _searchButtonRect = Rect.fromLTWH(buttonLeft, top, 42.0, 42.0);
-    }
-    _searchExpandedLeft = expandedLeft;
-    _searchExpandedRight = expandedRight;
-    if (_searchExpandedRect.width <= 0) {
-      _searchExpandedRect = Rect.fromLTRB(
-        expandedLeft,
-        _searchButtonRect.top,
-        expandedRight,
-        _searchButtonRect.top + _searchButtonRect.height,
-      );
-    }
+  /// This is intentionally a plain [BackdropFilter], not a glass widget: the
+  /// page beneath the preview gradually blurs while the search surface stays
+  /// the single refractive control above it. It mounts only while the preview
+  /// has painted progress, so the resting four-tab shell pays no extra blur.
+  Widget buildTopPullBackdrop() {
     final coordinator = _motion;
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: ValueListenableBuilder<MiuixMotionState>(
-          valueListenable: coordinator.listenableOf(
-            MiuixMotionChannel.globalSearch,
-          ),
-          builder: (context, state, _) {
-            if (!_previewPaintedFor(state)) {
-              return const SizedBox.shrink();
-            }
-            final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
-            final geometry = MiuixSearchPullGeometry.resolve(
-              progress: p,
-              sourceRect: _searchButtonRect,
-              destinationRect: _searchExpandedRect,
-            );
-            if (geometry.searchWidth <= 0 || geometry.searchHeight <= 0) {
-              return const SizedBox.shrink();
-            }
-            return Stack(
-              children: [
+    return IgnorePointer(
+      child: ValueListenableBuilder<MiuixMotionState>(
+        valueListenable: coordinator.listenableOf(
+          MiuixMotionChannel.globalSearch,
+        ),
+        builder: (context, state, _) {
+          if (!_backdropPaintedFor(state)) return const SizedBox.shrink();
+          final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
+          if (p <= 0.001) return const SizedBox.shrink();
+          final reduceEffects =
+              GlassAccessibilityData.of(context).reduceTransparency ||
+              MediaQuery.highContrastOf(context);
+          final blur = reduceEffects ? 0.0 : _kTopPullSearchBlurSigma * p;
+          final barrier =
+              (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.black
+                      : Colors.white)
+                  .withValues(alpha: 0.26 * p);
+          return Stack(
+            key: const ValueKey('miuix_top_pull_search_backdrop'),
+            fit: StackFit.expand,
+            children: [
+              if (blur > 0.05)
+                BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: blur,
+                    sigmaY: blur,
+                    tileMode: ui.TileMode.mirror,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              if (barrier.a > 0.001) ColoredBox(color: barrier),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Pull-to-search preview painted in pane coordinates above the dimmed
+  /// backdrop: the morphing search surface plus solid source/history content.
+  ///
+  /// The progress comes from the shared `globalSearch` coordinator, so the
+  /// same value drives the pull preview, a cancelled spring and the route
+  /// handoff. Content is passed as the cached child of the listenable builder
+  /// and only transformed/faded per frame.
+  Widget buildTopPullPreview() {
+    final coordinator = _motion;
+    return IgnorePointer(
+      child: ValueListenableBuilder<MiuixMotionState>(
+        valueListenable: coordinator.listenableOf(
+          MiuixMotionChannel.globalSearch,
+        ),
+        child: const _TopPullSearchPreviewContent(),
+        builder: (context, state, contentChild) {
+          if (!_previewPaintedFor(state)) {
+            return const SizedBox.shrink();
+          }
+          final p = state.visualProgress.clamp(0.0, 1.0).toDouble();
+          final geometry = _resolveTopPullGeometry(context, p);
+          if (geometry.searchWidth <= 0 ||
+              geometry.searchHeight <= 0 ||
+              geometry.searchTop.isNaN ||
+              geometry.searchTop.isInfinite) {
+            return const SizedBox.shrink();
+          }
+          final safe = MediaQuery.paddingOf(context);
+          final contentTop =
+              geometry.searchTop +
+              geometry.searchHeight +
+              12.0 +
+              geometry.contentOffset;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: geometry.searchLeft,
+                top: geometry.searchTop,
+                width: geometry.searchWidth,
+                height: geometry.searchHeight,
+                child: MiuixSearchHeroSurface(
+                  key: const ValueKey('miuix_top_pull_search_preview'),
+                  progress: p,
+                  pullGeometry: geometry,
+                ),
+              ),
+              if (geometry.contentOpacity > 0.001)
                 Positioned(
-                  left: geometry.searchLeft,
-                  top: geometry.searchTop,
-                  width: geometry.searchWidth,
-                  height: geometry.searchHeight,
-                  child: MiuixSearchHeroSurface(
-                    key: const ValueKey('miuix_top_pull_search_preview'),
-                    progress: p,
-                    pullGeometry: geometry,
+                  left: 16.0 + safe.left,
+                  right: 16.0 + safe.right,
+                  top: contentTop,
+                  child: Opacity(
+                    opacity: geometry.contentOpacity.clamp(0.0, 1.0),
+                    child: contentChild!,
                   ),
                 ),
-              ],
-            );
-          },
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -2059,7 +2216,7 @@ class NaviPaneState extends State<NaviPane> with TickerProviderStateMixin {
           child: searchAction,
         ),
         builder: (context, state, child) {
-          if (_sourceSuppressedFor(state)) {
+          if (widget.suppressSearchAction || _sourceSuppressedFor(state)) {
             return const SizedBox(
               key: ValueKey('miuix_top_search_button_placeholder'),
               width: MiuixSearchHeroSurface.heightDefault,
@@ -2930,6 +3087,27 @@ class _NaviMainViewState extends State<_NaviMainView>
   bool _pageSwipeBlocked = false;
   bool _pageSwipeLifted = false;
 
+  /// True while the active pointer started inside a horizontal filter pager.
+  /// Raw pointer movement must not start a main-page slide immediately: the
+  /// filter pager owns the gesture until it reaches its first/last page and
+  /// emits an edge overscroll, at which point the shell takes over.
+  bool _pageSwipeInFilterPager = false;
+  bool _pageSwipeFromFilterPager = false;
+
+  /// Set once an actual horizontal scroll notification claimed the current
+  /// pointer. Raw pointer fallback then stays off for the rest of the gesture;
+  /// non-scrollable rows (no notification) still let Home's raw swipe work.
+  bool _pageSwipeDeferredToHorizontal = false;
+
+  /// Finger travel accumulated beyond the filter pager's first/last page.
+  double _filterPagerEdgeDx = 0.0;
+
+  /// Signed travel used by [_beginDragSlideForDx]/[_updateDragSlide]. Normal
+  /// content swipes track the raw pointer dx; filter-pager edge handoffs track
+  /// only the outward overscroll distance so the main page starts from zero at
+  /// the boundary instead of jumping by the preceding filter-page travel.
+  double _pageSwipeDragDx = 0.0;
+
   /// Neighbouring page prepared by the active drag, if any. The page is
   /// mounted as soon as the gesture is recognised so its first heavy build is
   /// spread over the drag instead of landing on the release frame.
@@ -3036,13 +3214,31 @@ class _NaviMainViewState extends State<_NaviMainView>
   /// The floating capsule lifts back into view as soon as the gesture is
   /// recognised, so a page scrolled far enough to auto-hide it reveals it
   /// again while the user swipes to the neighbouring tab.
-  bool _isSwipeRegion(Offset globalPosition, int viewId) {
+  ({bool swipeRegion, bool filterPager}) _hitRegions(
+    Offset globalPosition,
+    int viewId,
+  ) {
     final result = HitTestResult();
     GestureBinding.instance.hitTestInView(result, globalPosition, viewId);
+    var swipeRegion = false;
+    var filterPager = false;
     for (final entry in result.path) {
-      if (entry.target is RenderSwipeRegionMarker) return true;
+      final target = entry.target;
+      if (target is RenderSwipeRegionMarker) swipeRegion = true;
+      if (target is RenderFilterPagerRegionMarker) filterPager = true;
     }
-    return false;
+    return (swipeRegion: swipeRegion, filterPager: filterPager);
+  }
+
+  void _resetEdgeHandoff() {
+    _pageSwipeFromFilterPager = false;
+    _filterPagerEdgeDx = 0.0;
+  }
+
+  void _resetPointerSwipeState() {
+    _resetEdgeHandoff();
+    _pageSwipeInFilterPager = false;
+    _pageSwipeDeferredToHorizontal = false;
   }
 
   void _handlePageSwipePointerDown(PointerDownEvent event) {
@@ -3053,7 +3249,13 @@ class _NaviMainViewState extends State<_NaviMainView>
     _pageSwipeVelocity = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.position);
     _pageSwipeLifted = false;
-    _pageSwipeBlocked = _isSwipeRegion(event.position, event.viewId);
+    final regions = _hitRegions(event.position, event.viewId);
+    _pageSwipeBlocked = regions.swipeRegion;
+    _pageSwipeInFilterPager = regions.filterPager;
+    _pageSwipeDeferredToHorizontal = regions.filterPager;
+    _pageSwipeFromFilterPager = false;
+    _filterPagerEdgeDx = 0.0;
+    _pageSwipeDragDx = 0.0;
   }
 
   void _handlePageSwipePointerMove(PointerMoveEvent event) {
@@ -3061,7 +3263,15 @@ class _NaviMainViewState extends State<_NaviMainView>
     _pageSwipeVelocity?.addPosition(event.timeStamp, event.position);
     _pageSwipeDx += event.delta.dx;
     _pageSwipeDy += event.delta.dy;
-    if (_pageSwipeBlocked) return;
+    // A filter pager or an already-claimed horizontal scroller owns movement
+    // until its edge overscroll notification hands the gesture to
+    // [_handleFilterPagerEdge]. A non-scrollable Home row emits no horizontal
+    // notifications, so raw pointer movement still drives the main page there.
+    if (_pageSwipeBlocked ||
+        _pageSwipeInFilterPager ||
+        _pageSwipeDeferredToHorizontal) {
+      return;
+    }
     final dx = _pageSwipeDx.abs();
     final dy = _pageSwipeDy.abs();
     if (!_pageSwipeLifted) {
@@ -3074,29 +3284,38 @@ class _NaviMainViewState extends State<_NaviMainView>
   }
 
   void _beginDragSlide() {
-    if (!mounted || state.controller.value >= 2) return;
-    if (state.currentPage != _pageIndex || _slideController.isAnimating) return;
-    if (_railSlots.length != 1 || _railSlots[_pageIndex] != 0) return;
+    _beginDragSlideForDx(_pageSwipeDx, fromFilterPager: false);
+  }
+
+  bool _beginDragSlideForDx(double dx, {required bool fromFilterPager}) {
+    if (!mounted || state.controller.value >= 2) return false;
+    if (state.currentPage != _pageIndex || _slideController.isAnimating) {
+      return false;
+    }
+    if (_railSlots.length != 1 || _railSlots[_pageIndex] != 0) return false;
     final rtlSign = Directionality.of(context) == TextDirection.rtl
         ? -1.0
         : 1.0;
-    final swipe = _pageSwipeDx * rtlSign;
-    if (swipe == 0.0) return;
+    final swipe = dx * rtlSign;
+    if (swipe == 0.0) return false;
     final count = state.widget.paneItems.length;
     final target = swipe < 0
         ? math.min(count - 1, _pageIndex + 1)
         : math.max(0, _pageIndex - 1);
-    if (target == _pageIndex) return;
+    if (target == _pageIndex) return false;
     _ensurePageWidget(target);
     final targetSlot = target > _pageIndex ? 1 : -1;
     _slideController.stop();
     _slideController.value = 0.0;
     _linearRail = true;
+    _pageSwipeFromFilterPager = fromFilterPager;
+    _pageSwipeDragDx = dx;
     _pageSwipeTarget = target;
     _railSlots[target] = targetSlot;
     _fromOffset = 0.0;
     _toOffset = targetSlot.toDouble();
     setState(() {});
+    return true;
   }
 
   void _updateDragSlide() {
@@ -3109,12 +3328,71 @@ class _NaviMainViewState extends State<_NaviMainView>
         : 1.0;
     final targetSlot = _railSlots[target];
     if (targetSlot == null) return;
-    final travel = -(_pageSwipeDx * rtlSign) * targetSlot;
+    final travel = -(_pageSwipeDragDx * rtlSign) * targetSlot;
     final progress = (travel / width).clamp(0.0, 1.0).toDouble();
     _slideController.value = progress;
   }
 
+  /// Starts/advances a main-page swipe when a horizontal filter pager is
+  /// already at its first or last page and the finger keeps moving outward.
+  void _handleFilterPagerEdge(ScrollNotification notification) {
+    if (_pageSwipePointer == null || _pageSwipeBlocked) return;
+    // Filter pagers hand off from their own pager at depth 0; Home's
+    // horizontal thumbnail rows hand off from the leading page only.
+    if (!_pageSwipeInFilterPager && _pageIndex != 0) {
+      return;
+    }
+    final DragUpdateDetails? drag;
+    if (notification is OverscrollNotification &&
+        notification.dragDetails != null) {
+      drag = notification.dragDetails;
+    } else if (notification is ScrollUpdateNotification &&
+        notification.dragDetails != null &&
+        notification.metrics.outOfRange) {
+      drag = notification.dragDetails;
+    } else {
+      return;
+    }
+    if (drag == null) return;
+    final rtlSign = Directionality.of(context) == TextDirection.rtl
+        ? -1.0
+        : 1.0;
+    final swipe = drag.delta.dx * rtlSign;
+    if (swipe == 0.0) return;
+    final count = state.widget.paneItems.length;
+    final candidate = swipe < 0
+        ? math.min(count - 1, _pageIndex + 1)
+        : math.max(0, _pageIndex - 1);
+    if (candidate == _pageIndex) {
+      if (_pageSwipeFromFilterPager) {
+        _cancelDragSlide();
+      }
+      return;
+    }
+    if (_pageSwipeFromFilterPager) {
+      final target = _pageSwipeTarget;
+      final slot = target == null ? null : _railSlots[target];
+      // Reversing direction before release no longer points at the prepared
+      // neighbour; cancel the handoff so the filter pager can settle back.
+      if (target == null || slot == null || swipe * slot > 0) {
+        _cancelDragSlide();
+        return;
+      }
+    }
+    _filterPagerEdgeDx += drag.delta.dx;
+    if (!_pageSwipeFromFilterPager) {
+      if (_filterPagerEdgeDx.abs() < 14.0) return;
+      if (!_beginDragSlideForDx(_filterPagerEdgeDx, fromFilterPager: true)) {
+        _filterPagerEdgeDx = 0.0;
+        return;
+      }
+    }
+    _pageSwipeDragDx = _filterPagerEdgeDx;
+    _updateDragSlide();
+  }
+
   void _cancelDragSlide() {
+    _resetEdgeHandoff();
     final target = _pageSwipeTarget;
     _pageSwipeTarget = null;
     if (target == null) return;
@@ -3158,11 +3436,14 @@ class _NaviMainViewState extends State<_NaviMainView>
     final target = _pageSwipeTarget;
     final velocity =
         _pageSwipeVelocity?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    final fromFilterPager = _pageSwipeFromFilterPager;
+    final dragDx = fromFilterPager ? _filterPagerEdgeDx : dx;
     _pageSwipePointer = null;
     _pageSwipeVelocity = null;
     _pageSwipeBlocked = false;
     _pageSwipeLifted = false;
-    if (blocked || !lifted) {
+    _resetPointerSwipeState();
+    if (blocked || (!lifted && !fromFilterPager)) {
       _cancelDragSlide();
       return;
     }
@@ -3182,7 +3463,7 @@ class _NaviMainViewState extends State<_NaviMainView>
         ? -1.0
         : 1.0;
     final targetSlot = _railSlots[target] ?? (target > _pageIndex ? 1 : -1);
-    final progress = (-(dx * rtlSign) * targetSlot / width)
+    final progress = (-(dragDx * rtlSign) * targetSlot / width)
         .clamp(0.0, 1.0)
         .toDouble();
     final directionalVelocity = -(velocity * rtlSign) * targetSlot;
@@ -3209,6 +3490,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     _pageSwipeVelocity = null;
     _pageSwipeBlocked = false;
     _pageSwipeLifted = false;
+    _resetPointerSwipeState();
     _cancelDragSlide();
   }
 
@@ -3216,12 +3498,51 @@ class _NaviMainViewState extends State<_NaviMainView>
   /// delegates to the bottom-capsule show/hide logic.
   bool _handleContentScroll(ScrollNotification notification) {
     final horizontal = notification.metrics.axis == Axis.horizontal;
-    if (horizontal && MiuixFilterPager.isInside(notification.context)) {
+    final inFilterPager =
+        horizontal && MiuixFilterPager.isInside(notification.context);
+    // A filter pager's own pager scroll is the only horizontal scroll at
+    // depth 0 inside [MiuixFilterPager]. Nested chip rows and swipeable rows
+    // sit one viewport deeper and keep owning their drag.
+    final primaryFilterPager = inFilterPager && notification.depth == 0;
+    final homeHorizontal =
+        horizontal &&
+        !inFilterPager &&
+        _pageIndex == 0 &&
+        _pageSwipePointer != null;
+    if (inFilterPager) {
       // Switching a filter can briefly show a loading page; lift the bottom
       // capsule immediately so the user can always switch the main tab.
       _resetBottomBar(animate: !MediaQuery.disableAnimationsOf(context));
+      if (primaryFilterPager) {
+        _handleFilterPagerEdge(notification);
+      }
+    } else if (homeHorizontal) {
+      // Home's horizontal history/local rows scroll until their trailing edge;
+      // continuing left there switches to Favorites. If this gesture had
+      // already started a tentative raw main-page slide, cancel it so only the
+      // row scrolls until the edge handoff takes over.
+      final dragged =
+          (notification is ScrollUpdateNotification &&
+              (notification.scrollDelta ?? 0.0) != 0.0) ||
+          (notification is OverscrollNotification &&
+              notification.overscroll != 0.0);
+      if ((notification is ScrollStartNotification || dragged) &&
+          !_pageSwipeFromFilterPager) {
+        if (_pageSwipeTarget != null) {
+          // Snap the tentative raw slide back immediately so the row owns the
+          // gesture and the subsequent edge handoff can start a fresh slide
+          // without waiting for a cancel animation to finish.
+          _pageSwipeTarget = null;
+          _resetEdgeHandoff();
+          _finishCancelledDrag();
+        }
+        _pageSwipeLifted = false;
+        _pageSwipeDeferredToHorizontal = true;
+      }
+      _handleFilterPagerEdge(notification);
     }
-    if (_pageSwipePointer != null) {
+    final edgeHandoff = primaryFilterPager || homeHorizontal;
+    if (_pageSwipePointer != null && !edgeHandoff) {
       final dragged =
           (notification is ScrollUpdateNotification &&
               (notification.scrollDelta ?? 0.0) != 0.0) ||
@@ -3792,8 +4113,12 @@ class _NaviMainViewState extends State<_NaviMainView>
           ),
         ),
       );
+      final pullBackdrop = Positioned.fill(child: state.buildTopPullBackdrop());
+      final pullPreview = Positioned.fill(child: state.buildTopPullPreview());
       final overlay = Positioned.fill(
-        child: Stack(children: [topLayer, bottomLayer]),
+        child: Stack(
+          children: [topLayer, bottomLayer, pullBackdrop, pullPreview],
+        ),
       );
       if (isLiquidGlassStyle) {
         // Hoist the shared Pass-1 frost/backdrop read of the floating Liquid
@@ -3809,6 +4134,8 @@ class _NaviMainViewState extends State<_NaviMainView>
           Positioned.fill(child: pageContent),
           topLayer,
           bottomLayer,
+          pullBackdrop,
+          pullPreview,
         ],
       );
     }
@@ -3832,6 +4159,9 @@ class _NaviMainViewState extends State<_NaviMainView>
 
 /// Blur radius behind the floating Miuix capsule.
 const _kMiuixCapsuleBlurSigma = 18.0;
+
+/// Maximum blur sigma of the full-pane backdrop behind the pull search.
+const _kTopPullSearchBlurSigma = 14.0;
 
 /// Corner radius of the floating Miuix capsule (half of its 64dp height).
 const _kMiuixCapsuleCornerRadius = 32.0;

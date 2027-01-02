@@ -50,6 +50,64 @@ void main() {
   });
 
   testWidgets(
+    'tab index persistence does not collide with the segmented scroll view',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bucket = PageStorageBucket();
+
+      Widget build({required bool showTabBar}) {
+        return _app(
+          home: PageStorage(
+            bucket: bucket,
+            child: KeyedSubtree(
+              key: const PageStorageKey('explore'),
+              child: showTabBar
+                  ? DefaultTabController(
+                      length: 2,
+                      child: Builder(
+                        builder: (context) {
+                          final controller = DefaultTabController.of(context);
+                          return Scaffold(
+                            body: AppTabBar(
+                              key: const PageStorageKey('tabs'),
+                              controller: controller,
+                              tabs: const [
+                                Tab(text: 'First'),
+                                Tab(text: 'Second'),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  : const SizedBox(),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(build(showTabBar: true));
+      await tester.pump();
+      await tester.tap(find.text('Second'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Recreating the page restores both the selected tab index and the
+      // segmented track's own scroll offset from the same PageStorage bucket.
+      await tester.pumpWidget(build(showTabBar: false));
+      await tester.pumpWidget(build(showTabBar: true));
+      await tester.pump();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final context = tester.element(find.byType(AppTabBar));
+      expect(DefaultTabController.of(context).index, 1);
+    },
+  );
+
+  testWidgets(
     'short Discover tab list shrinks the glass track without a tail',
     (tester) async {
       tester.view.physicalSize = const Size(390, 800);

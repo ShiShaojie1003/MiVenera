@@ -54,6 +54,22 @@ class RenderSwipeRegionMarker extends RenderProxyBox {
   bool get isActive => active?.call() ?? true;
 }
 
+/// Invisible marker wrapped around the horizontal filter pager on Favorites,
+/// Explore and Categories. The main navigation shell hit-tests for this marker
+/// so a drag that begins inside a pager is routed through that pager first;
+/// only when the pager is at its first/last page and the finger keeps moving
+/// outward does the shell take over the same pointer and slide the adjacent
+/// main page.
+class FilterPagerRegionMarker extends SingleChildRenderObjectWidget {
+  const FilterPagerRegionMarker({super.key, required Widget super.child});
+
+  @override
+  RenderFilterPagerRegionMarker createRenderObject(BuildContext context) =>
+      RenderFilterPagerRegionMarker();
+}
+
+class RenderFilterPagerRegionMarker extends RenderProxyBox {}
+
 class AppPageRoute<T> extends PageRoute<T>
     with _AppRouteTransitionMixin<T>, MiuixPredictiveBackRouteMixin<T> {
   /// Construct a MaterialPageRoute whose contents are defined by [builder].

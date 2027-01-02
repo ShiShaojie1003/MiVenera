@@ -10,6 +10,8 @@ import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/pages/tasks_page.dart';
 import 'package:venera/theme/miuix/miuix_motion.dart';
 import 'package:venera/theme/miuix/miuix_motion_coordinator.dart';
+import 'package:venera/theme/miuix/miuix_page_transitions.dart';
+import 'package:venera/theme/miuix/miuix_search_pull_geometry.dart';
 import 'package:venera/theme/miuix/miuix_shared_motion.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 import 'package:venera/utils/translations.dart';
@@ -44,6 +46,13 @@ class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
   static const _searchRouteLabel = 'SearchPage';
 
   GlobalKey<NavigatorState>? _navigatorKey;
+
+  /// Whether the global search route is currently mounted over the shell.
+  /// The toolbar search button is hidden for the whole presentation so the
+  /// closing capsule can land on its slot without showing a duplicate circle.
+  bool _searchPresented = false;
+
+  final GlobalKey<NaviPaneState> _naviPaneKey = GlobalKey<NaviPaneState>();
 
   final _homeController = HomePageController();
   final _syncController = HomeSyncController();
@@ -118,15 +127,56 @@ class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
     _pushSearch(token);
   }
 
+  Rect _fallbackSearchButtonRect() {
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    return Rect.fromLTWH(
+      size.width - 16.0 - padding.right - 42.0,
+      padding.top + 7.0,
+      42.0,
+      42.0,
+    );
+  }
+
   void _pushSearch(MotionHandoffToken? token) {
     if (!mounted) {
       token?.coordinator.abortHandoff(MiuixMotionChannel.globalSearch);
       return;
     }
+    final navState = _naviPaneKey.currentState;
+    final closeTarget =
+        navState?.searchButtonGlobalRect ?? _fallbackSearchButtonRect();
+    Rect? openOrigin;
+    final configuration = token?.configuration;
+    if (configuration is MiuixSearchPullGeometry) {
+      openOrigin = navState?.globalizePaneRect(configuration.currentFieldRect);
+    }
+    openOrigin ??= closeTarget;
+    if (!_searchPresented) {
+      setState(() => _searchPresented = true);
+    }
     _navigatorKey!.currentContext!.to(
       () => token == null
-          ? const SearchPage()
-          : MiuixSearchHandoff(token: token, child: const SearchPage()),
+          ? const SearchPage(useSharedHero: false)
+          : MiuixSearchHandoff(
+              token: token,
+              child: const SearchPage(useSharedHero: false),
+            ),
+      transition: MiuixSearchPageTransitionsBuilder(
+        originRect: openOrigin,
+        // The closing capsule always shrinks into the original circular
+        // toolbar button, regardless of whether the page opened from a pull
+        // preview or a tap.
+        closeTargetRect: closeTarget,
+        onClosed: () {
+          if (!mounted) return;
+          if (_searchPresented) {
+            setState(() => _searchPresented = false);
+          }
+        },
+      ),
+      transitionDuration: MiuixMotion.searchPageOpen,
+      reverseTransitionDuration: MiuixMotion.searchPageClose,
       label: _searchRouteLabel,
     );
   }
@@ -183,6 +233,7 @@ class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
         isMiuixStyle && miuix.MiuixTheme.maybeOf(context) != null;
     final editingHome = _homeController.isEditing;
     return NaviPane(
+      key: _naviPaneKey,
       initialPage: index,
       observer: _observer,
       navigatorKey: _navigatorKey!,
@@ -221,6 +272,7 @@ class _MainPageState extends State<MainPage> with TickerProviderStateMixin {
         _ => 48,
       },
       onTopPullSearch: _openSearchFromPull,
+      suppressSearchAction: _searchPresented,
       motion: _motion,
       paneActions: [
         if (index != 0 || isMiuixStyle)

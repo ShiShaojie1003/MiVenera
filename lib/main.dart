@@ -8,6 +8,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
+import 'package:venera/foundation/android_native_bridge.dart';
+import 'package:venera/foundation/android_performance_diagnostics.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/native_diagnostics.dart';
 import 'package:venera/foundation/session_guard.dart';
@@ -192,6 +194,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && App.isOhos) {
       unawaited(readOhosNativeDiagnostics());
+    }
+    if (state == AppLifecycleState.resumed && App.isAndroid) {
+      // Capabilities are refreshed only on startup/resume/settings change.
+      unawaited(AndroidNativeBridge.refreshCapabilities());
+      AndroidPerformanceDiagnostics.instance.syncWithConfig();
     }
     if (state == AppLifecycleState.resumed && App.isMobile) {
       DownloadKeepAlive.instance.onResume();

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:venera/foundation/download_network_guard.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/android_native_bridge.dart';
 import 'package:venera/foundation/image_translation/opencode_go.dart';
 import 'package:venera/foundation/image_translation/translation_store.dart';
 import 'package:venera/foundation/read_later.dart';
@@ -136,6 +137,10 @@ class _App {
     }
     if (isAndroid) {
       externalStoragePath = (await getExternalStorageDirectory())!.path;
+      // Keep the compositor on the panel's native refresh rate while the
+      // Flutter shared-element layer handles the actual transition. This is a
+      // best-effort hint and is ignored on unsupported ROMs.
+      await AndroidNativeBridge.requestAnimationRefreshRate();
     }
     try {
       final info = await PackageInfo.fromPlatform();

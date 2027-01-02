@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
+import 'package:venera/components/liquid_glass/liquid_glass_quality_policy.dart';
+import 'package:venera/components/liquid_glass/miuix_liquid_glass_surface.dart';
 import 'package:venera/theme/miuix/miuix_theme.dart';
 
 export 'package:venera/components/liquid_glass/liquid_glass_helpers.dart';
@@ -140,6 +142,7 @@ class ReaderGlassSurface extends StatelessWidget {
     this.shadow = true,
     this.width,
     this.height,
+    this.glassRole,
   });
 
   final Widget child;
@@ -150,6 +153,14 @@ class ReaderGlassSurface extends StatelessWidget {
   final bool shadow;
   final double? width;
   final double? height;
+
+  /// When set on Liquid Glass, this surface itself becomes the single
+  /// refractive glass layer for [glassRole]. Only use this on a container
+  /// whose interactive children are either siblings (not nested inside it) or
+  /// inherit a solid surface style; the bottom menu panel keeps the matte
+  /// branch so its glass circle buttons never nest refraction inside
+  /// refraction.
+  final LiquidGlassRole? glassRole;
 
   @override
   Widget build(BuildContext context) {
@@ -165,35 +176,53 @@ class ReaderGlassSurface extends StatelessWidget {
               scheme.surface,
             ).withValues(alpha: 0.94)
           : scheme.surface.withValues(alpha: 0.92);
+      final Widget body = Padding(padding: padding, child: child);
       final Widget box = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
           color: fill,
           border: Border.all(color: palette.border, width: 1),
         ),
-        child: Padding(padding: padding, child: child),
+        child: body,
       );
       final Widget clipped = ClipRRect(borderRadius: borderRadius, child: box);
-      if (!shadow) {
-        return SizedBox(width: width, height: height, child: clipped);
-      }
-      return SizedBox(
+      final Widget matte = !shadow
+          ? SizedBox(width: width, height: height, child: clipped)
+          : SizedBox(
+              width: width,
+              height: height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: palette.shadow,
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                      spreadRadius: -4,
+                    ),
+                  ],
+                ),
+                child: clipped,
+              ),
+            );
+      final role = glassRole;
+      if (role == null) return matte;
+      return MiuixLiquidGlassSurface(
+        role: role,
+        radius: borderRadius.topLeft.x,
         width: width,
         height: height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            boxShadow: [
-              BoxShadow(
-                color: palette.shadow,
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-                spreadRadius: -4,
-              ),
-            ],
-          ),
-          child: clipped,
-        ),
+        padding: padding,
+        blurSigma: blur.clamp(8.0, 24.0),
+        tint: selected
+            ? Color.alphaBlend(
+                palette.accent.withValues(alpha: 0.18),
+                scheme.surface,
+              )
+            : scheme.surface,
+        solidFallback: (context) => matte,
+        child: child,
       );
     }
     final gradient = LinearGradient(

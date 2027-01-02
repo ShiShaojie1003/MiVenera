@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
@@ -936,6 +939,484 @@ void main() {
       isTrue,
       reason: 'the settled search field keeps the full shared surface',
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'short pull blurs the backdrop, previews history and fades upward on cancel',
+    (tester) async {
+      appdata.searchHistory = <String>['pull preview history'];
+      addTearDown(() => appdata.searchHistory = <String>[]);
+      final commits = await pumpPullPane(tester);
+      final scroll = find.byKey(const ValueKey('pull-probe-0'));
+      final preview = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+      final content = find.byKey(
+        const ValueKey('miuix_top_pull_search_content'),
+      );
+      final backdrop = find.byKey(
+        const ValueKey('miuix_top_pull_search_backdrop'),
+      );
+      expect(content, findsNothing);
+      expect(backdrop, findsNothing);
+
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20)); // touch slop
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+
+      expect(commits.value, 0);
+      expect(preview, findsOneWidget);
+      expect(backdrop, findsOneWidget);
+      expect(content, findsOneWidget);
+      expect(find.text('Search History'), findsOneWidget);
+      expect(
+        tester.getTopLeft(preview).dy,
+        greaterThan(50),
+        reason: 'viewport damping moves the field well below the toolbar',
+      );
+      final opacityFinder = find.ancestor(
+        of: content,
+        matching: find.byType(Opacity),
+      );
+      final beforeOpacity = tester.widget<Opacity>(opacityFinder.first).opacity;
+      final beforeTop = tester.getTopLeft(content).dy;
+      expect(beforeOpacity, greaterThan(0));
+      expect(beforeOpacity, lessThan(1));
+
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(commits.value, 0);
+      expect(content, findsOneWidget);
+      final afterOpacity = tester
+          .widget<Opacity>(
+            find.ancestor(of: content, matching: find.byType(Opacity)).first,
+          )
+          .opacity;
+      final afterTop = tester.getTopLeft(content).dy;
+      expect(
+        afterOpacity,
+        lessThan(beforeOpacity),
+        reason: 'cancelled preview content fades out',
+      );
+      expect(
+        afterTop,
+        lessThan(beforeTop),
+        reason: 'cancelled preview content moves upward while fading',
+      );
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(content, findsNothing);
+      expect(backdrop, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'search page expands from the search button to full screen and collapses back',
+    (tester) async {
+      const sourceKey = 'top_pull_search_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final searchButton = find.byKey(
+        const ValueKey('miuix_top_search_button'),
+      );
+      final buttonRect = tester.getRect(searchButton);
+      await tester.tap(searchButton);
+      // First frame lays out the route offstage for Hero measurement; the
+      // second zero-duration frame shows it at animation progress zero.
+      await tester.pump();
+      await tester.pump();
+
+      final reveal = find.byKey(const ValueKey('miuix-search-page-reveal'));
+      expect(reveal, findsOneWidget);
+      Rect clipRect() {
+        final clip = tester.renderObject<RenderClipRRect>(reveal);
+        final dynamic clipper = clip.clipper;
+        return clipper.rect as Rect;
+      }
+
+      final startRect = clipRect();
+      expect(startRect.width, closeTo(buttonRect.width, 1.0));
+      expect(startRect.height, closeTo(buttonRect.height, 1.0));
+      expect(startRect.center.dx, closeTo(buttonRect.center.dx, 1.0));
+      expect(startRect.center.dy, closeTo(buttonRect.center.dy, 1.0));
+
+      await tester.pump(const Duration(milliseconds: 100));
+      final midRect = clipRect();
+      expect(midRect.width, greaterThan(buttonRect.width));
+      expect(midRect.width, lessThan(390.0));
+      expect(
+        midRect.left,
+        greaterThanOrEqualTo(0.0),
+        reason: 'search page expands in place instead of sliding from the side',
+      );
+
+      await tester.pumpAndSettle();
+      expect(reveal, findsNothing);
+      expect(find.byType(SearchPage), findsOneWidget);
+      final fieldRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(SearchPage),
+              matching: find.byType(MiuixSearchHeroSurface),
+            )
+            .first,
+      );
+      expect(fieldRect.left, closeTo(56.0, 1.0));
+      expect(fieldRect.top, closeTo(5.0, 1.0));
+      expect(fieldRect.width, closeTo(326.0, 1.0));
+      expect(fieldRect.height, closeTo(42.0, 1.0));
+
+      App.mainNavigatorKey!.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        reveal,
+        findsNothing,
+        reason: 'closing uses the page-owned capsule morph, not page scaling',
+      );
+      final closingCapsule = find.byKey(
+        const ValueKey('miuix_search_closing_capsule'),
+      );
+      expect(closingCapsule, findsOneWidget);
+      final closingRect = tester.getRect(closingCapsule);
+      expect(closingRect.width, lessThan(fieldRect.width));
+      expect(closingRect.width, greaterThan(buttonRect.width));
+      expect(closingRect.left, greaterThan(fieldRect.left));
+      expect(closingRect.left, lessThan(buttonRect.left));
+      final closingBack = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.byType(BackButton),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(closingBack.opacity, greaterThan(0.0));
+      expect(closingBack.opacity, lessThan(1.0));
+      final closingContent = tester.widget<SliverOpacity>(
+        find.byKey(const ValueKey('miuix_search_closing_content')),
+      );
+      expect(closingContent.opacity, greaterThan(0.0));
+      expect(closingContent.opacity, lessThan(1.0));
+      final backdrop = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey('miuix_search_backdrop')),
+      );
+      expect(backdrop.color.a, greaterThan(0.0));
+      expect(backdrop.color.a, lessThan(1.0));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(
+        find.byKey(const ValueKey('miuix_top_search_button')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pull search return shrinks the capsule into the toolbar button while fading chrome',
+    (tester) async {
+      const sourceKey = 'top_pull_search_return_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final buttonRect = tester.getRect(
+        find.byKey(const ValueKey('miuix_top_search_button')),
+      );
+      final scroll = find.byType(SmoothCustomScrollView).first;
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 50));
+      await gesture.moveBy(const Offset(0, 50));
+      await gesture.moveBy(const Offset(0, 50));
+      await tester.pump();
+      final previewFinder = find.byKey(
+        const ValueKey('miuix_top_pull_search_preview'),
+      );
+      expect(previewFinder, findsOneWidget);
+      final draggedField = tester.getRect(previewFinder);
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+
+      App.mainNavigatorKey!.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        find.byKey(const ValueKey('miuix-search-page-reveal')),
+        findsNothing,
+      );
+      expect(
+        previewFinder,
+        findsNothing,
+        reason: 'the frozen pull preview must not replay on return',
+      );
+      final closingCapsule = find.byKey(
+        const ValueKey('miuix_search_closing_capsule'),
+      );
+      expect(closingCapsule, findsOneWidget);
+      final closingRect = tester.getRect(closingCapsule);
+      expect(closingRect.top, lessThan(draggedField.top));
+      expect(closingRect.left, greaterThan(draggedField.left));
+      expect(closingRect.width, lessThan(draggedField.width));
+      expect(closingRect.width, greaterThan(buttonRect.width));
+      expect(
+        closingRect.left,
+        lessThan(buttonRect.left),
+        reason: 'capsule is still travelling toward the round toolbar button',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(previewFinder, findsNothing);
+      expect(
+        find.byKey(const ValueKey('miuix_top_search_button')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'predictive back drives the search close morph and cancel restores the page',
+    (tester) async {
+      const sourceKey = 'top_pull_search_predictive_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+      appdata.settings['enablePredictiveBack'] = true;
+      addTearDown(() => appdata.settings['enablePredictiveBack'] = true);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final searchButton = find.byKey(
+        const ValueKey('miuix_top_search_button'),
+      );
+      final buttonRect = tester.getRect(searchButton);
+      await tester.tap(searchButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsOneWidget);
+      final fieldRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(SearchPage),
+              matching: find.byType(MiuixSearchHeroSurface),
+            )
+            .first,
+      );
+      expect(
+        ModalRoute.of(tester.element(find.byType(SearchPage))),
+        isA<AppPageRoute>(),
+      );
+
+      Future<bool> sendBack(String method, {double progress = 0.0}) async {
+        ByteData? reply;
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(
+              method,
+              method == 'startBackGesture' ||
+                      method == 'updateBackGestureProgress'
+                  ? <String, dynamic>{
+                      'touchOffset': <double>[5.0, 300.0],
+                      'progress': progress,
+                      'swipeEdge': 0,
+                    }
+                  : null,
+            ),
+          ),
+          (ByteData? data) => reply = data,
+        );
+        if (reply == null) return false;
+        final decoded = const StandardMethodCodec().decodeEnvelope(reply!);
+        return decoded == true;
+      }
+
+      expect(await sendBack('startBackGesture', progress: 0.0), isTrue);
+      await sendBack('updateBackGestureProgress', progress: 0.5);
+      await tester.pump();
+      expect(find.byType(SearchPage), findsOneWidget);
+      final capsuleFinder = find.byKey(
+        const ValueKey('miuix_search_closing_capsule'),
+      );
+      expect(capsuleFinder, findsOneWidget);
+      final dragged = tester.getRect(capsuleFinder);
+      expect(
+        dragged.width,
+        closeTo((fieldRect.width + buttonRect.width) / 2, 4.0),
+        reason: 'predictive progress directly drives capsule width',
+      );
+      expect(
+        dragged.left,
+        closeTo((fieldRect.left + buttonRect.left) / 2, 4.0),
+      );
+      final draggedBack = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.byType(BackButton),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(draggedBack.opacity, closeTo(0.5, 0.02));
+      final draggedContent = tester.widget<SliverOpacity>(
+        find.byKey(const ValueKey('miuix_search_closing_content')),
+      );
+      expect(draggedContent.opacity, closeTo(0.5, 0.02));
+      final draggedBackdrop = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey('miuix_search_backdrop')),
+      );
+      expect(draggedBackdrop.color.a, closeTo(0.5, 0.02));
+
+      await sendBack('cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsOneWidget);
+      expect(capsuleFinder, findsNothing);
+      final restoredField = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(SearchPage),
+              matching: find.byType(MiuixSearchHeroSurface),
+            )
+            .first,
+      );
+      expect(restoredField.left, closeTo(fieldRect.left, 1.0));
+      expect(restoredField.width, closeTo(fieldRect.width, 1.0));
+
+      expect(await sendBack('startBackGesture', progress: 0.0), isTrue);
+      await sendBack('updateBackGestureProgress', progress: 0.6);
+      await tester.pump();
+      await sendBack('commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(
+        find.byKey(const ValueKey('miuix_top_search_button')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'system back hiding the IME while the field is focused pops search directly',
+    (tester) async {
+      const sourceKey = 'top_pull_search_ime_fixture';
+      ComicSourceManager().add(_fixtureSource(sourceKey));
+      addTearDown(() => ComicSourceManager().remove(sourceKey));
+      appdata.settings['searchSources'] = <String>[sourceKey];
+      appdata.settings['defaultSearchTarget'] = sourceKey;
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 480);
+      addTearDown(tester.view.reset);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(_wrapMiuix(const MainPage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey('miuix_top_search_button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isTrue);
+
+      // Keyboard appears, then the system hides it for a back press while
+      // Flutter focus remains on the field.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        ModalRoute.of(tester.element(find.byType(SearchPage)))!.isCurrent,
+        isTrue,
+      );
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(SearchPage),
+        findsNothing,
+        reason:
+            'first back must return to the previous page, not just hide IME',
+      );
+      expect(
+        find.byKey(const ValueKey('miuix_top_search_button')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('aggregated search hides sources until unchecked', (
+    tester,
+  ) async {
+    const sourceKey = 'top_pull_search_fixture';
+    ComicSourceManager().add(_fixtureSource(sourceKey));
+    addTearDown(() => ComicSourceManager().remove(sourceKey));
+    appdata.settings['searchSources'] = <String>[sourceKey];
+    appdata.settings['defaultSearchTarget'] = sourceKey;
+
+    await tester.pumpWidget(_wrapMiuix(const SearchPage()));
+    await tester.pumpAndSettle();
+
+    final source = find.text('Pull Search Source');
+    final checkbox = find.byType(Checkbox);
+    expect(source, findsOneWidget);
+    expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+    expect(
+      source,
+      findsNothing,
+      reason: 'aggregated search masks the per-source selector',
+    );
+    expect(find.text('Search in'), findsNothing);
+
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+    expect(source, findsOneWidget);
+    expect(find.text('Search in'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

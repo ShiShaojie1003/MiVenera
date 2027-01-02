@@ -10,6 +10,7 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/utils/file_type.dart';
 import 'avif_fallback.dart';
 import 'comic_image_codec.dart';
+import 'image_bytes_cache.dart';
 
 abstract class BaseImageProvider<T extends BaseImageProvider<T>>
     extends ImageProvider<T> {
@@ -72,10 +73,10 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         try {
           data = await load(chunkEvents, () {
             if (stop) {
-              throw const _ImageLoadingStopException();
+              throw const ImageLoadingStopException();
             }
           });
-        } on _ImageLoadingStopException {
+        } on ImageLoadingStopException {
           rethrow;
         } on ImageLoadingPermanentException {
           // Retrying cannot help; report it now instead of sitting out the backoff.
@@ -110,7 +111,7 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
       }
 
       if (stop) {
-        throw const _ImageLoadingStopException();
+        throw const ImageLoadingStopException();
       }
 
       if (data!.isEmpty) {
@@ -126,6 +127,13 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
           decode: decode,
           getTargetSize: enableResize ? _getTargetSize : null,
         );
+        // Keep the already-loaded encoded bytes so the optional Android
+        // shared-view overlay can decode the same image once instead of
+        // re-fetching it mid-flight. Reader pages opt out to keep the cache
+        // dedicated to covers and low memory.
+        if (cacheBytesForNativeSharedView) {
+          ImageBytesCache.put(this, data);
+        }
         // The framework can still encounter a bad frame after the codec opens.
         return _GuardedCodec(codec, _onFrameDecodeFailed);
       } catch (e) {
@@ -146,7 +154,7 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         }
         rethrow;
       }
-    } on _ImageLoadingStopException {
+    } on ImageLoadingStopException {
       rethrow;
     } catch (e, s) {
       scheduleMicrotask(() {
@@ -226,6 +234,10 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
   }
 
   bool get enableResize => false;
+
+  /// Whether the loaded encoded bytes should be kept in the small shared-view
+  /// byte cache. Covers keep them; large paged reader images opt out.
+  bool get cacheBytesForNativeSharedView => true;
 }
 
 typedef FileDecoderCallback = Future<ui.Codec> Function(Uint8List);
@@ -272,8 +284,8 @@ class _GuardedCodec implements ui.Codec {
   void dispose() => _inner.dispose();
 }
 
-class _ImageLoadingStopException implements Exception {
-  const _ImageLoadingStopException();
+class ImageLoadingStopException implements Exception {
+  const ImageLoadingStopException();
 }
 
 /// Thrown by [BaseImageProvider.load] when retrying cannot help — a broken file

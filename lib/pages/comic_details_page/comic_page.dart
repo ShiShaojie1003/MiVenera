@@ -450,6 +450,13 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   @override
   void dispose() {
+    final pendingUpdate = _pendingUpdateListener;
+    final pendingAnimation = _pendingUpdateAnimation;
+    if (pendingUpdate != null && pendingAnimation != null) {
+      pendingAnimation.removeStatusListener(pendingUpdate);
+    }
+    _pendingUpdateListener = null;
+    _pendingUpdateAnimation = null;
     scrollController.removeListener(onScroll);
     HistoryManager().removeListener(_onHistoryChanged);
     ComicCollectionStore.changes.removeListener(_onCollectionChanged);
@@ -459,9 +466,34 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     super.dispose();
   }
 
+  Animation<double>? _pendingUpdateAnimation;
+  AnimationStatusListener? _pendingUpdateListener;
+
   @override
   void update() {
     if (!mounted) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation != null && animation.status == AnimationStatus.forward) {
+      // A rebuild while the push transition/Hero flight is running re-lays
+      // out the whole details page under the moving cover. Collapse those
+      // updates into one rebuild after the route settles.
+      if (_pendingUpdateListener == null) {
+        late final AnimationStatusListener listener;
+        listener = (status) {
+          if (status.isAnimating) return;
+          animation.removeStatusListener(listener);
+          if (identical(_pendingUpdateListener, listener)) {
+            _pendingUpdateListener = null;
+            _pendingUpdateAnimation = null;
+          }
+          if (mounted) setState(() {});
+        };
+        _pendingUpdateListener = listener;
+        _pendingUpdateAnimation = animation;
+        animation.addStatusListener(listener);
+      }
+      return;
+    }
     setState(() {});
   }
 
@@ -730,7 +762,20 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   }
 
   @override
-  Future<Res<ComicDetails>> loadData() async {
+  Res<ComicDetails>? loadInitialData() {
+    final res = _loadDetailsNow();
+    if (res.success) {
+      final c = res.data;
+      isLiked = c.isLiked ?? false;
+      isFavorite = c.isFavorite ?? false;
+    }
+    return res;
+  }
+
+  @override
+  Future<Res<ComicDetails>> loadData() async => _loadDetailsNow();
+
+  Res<ComicDetails> _loadDetailsNow() {
     _hasLoadedDetails = false;
     var state = _comicStateRepository.load(widget.sourceKey, _id);
     var localComic = state.localComic;
@@ -751,7 +796,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       // download entry while a source can still fetch the rest.
       isDownloaded = localComic.chapters == null || comicSource == null;
       if (comicSource != null && comicSource.loadComicInfo != null) {
-        scheduleMicrotask(() => _refreshNetworkDetails(comicSource));
+        scheduleMicrotask(() => _refreshNetworkDetailsAfterEnter(comicSource));
       }
       _hasLoadedDetails = true;
       return Res(_localDetails(localComic, state));
@@ -770,7 +815,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       return Res(_fallbackDetails(state));
     }
     // Return local data immediately, fetch network data in background
-    scheduleMicrotask(() => _refreshNetworkDetails(comicSource));
+    scheduleMicrotask(() => _refreshNetworkDetailsAfterEnter(comicSource));
     // Cached details from an earlier visit render the chapter list (and group
     // tabs) instantly; the background fetch above refreshes them.
     final cached = ComicDetailsCache().find(widget.sourceKey, _id);
@@ -822,6 +867,38 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     var source = ComicSource.find(widget.sourceKey);
     if (source == null || source.loadComicInfo == null) return;
     unawaited(_refreshNetworkDetails(source));
+  }
+
+  Future<void> _waitForRouteSettled() async {
+    if (!mounted) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null ||
+        animation.status == AnimationStatus.completed ||
+        animation.status == AnimationStatus.dismissed) {
+      return;
+    }
+    final completer = Completer<void>();
+    void listener(AnimationStatus status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        animation.removeStatusListener(listener);
+        if (!completer.isCompleted) completer.complete();
+      }
+    }
+
+    animation.addStatusListener(listener);
+    if (animation.status == AnimationStatus.completed ||
+        animation.status == AnimationStatus.dismissed) {
+      animation.removeStatusListener(listener);
+      if (!completer.isCompleted) completer.complete();
+    }
+    await completer.future;
+  }
+
+  Future<void> _refreshNetworkDetailsAfterEnter(ComicSource source) async {
+    await _waitForRouteSettled();
+    if (!mounted) return;
+    await _refreshNetworkDetails(source);
   }
 
   Future<void> _refreshComicDetails() async {
@@ -1294,11 +1371,20 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       return SizedBox(
         height: isWide && maxHeight != null ? maxHeight : 52,
         child: Builder(
-          builder: (buttonContext) => FilledButton.icon(
-            onPressed: isOpeningReader ? null : () => readFrom(buttonContext),
-            style: filledStyle,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: Text("Read".tl),
+          builder: (buttonContext) => MiuixAppLaunchPress(
+            enabled: !isOpeningReader,
+            child: FilledButton.icon(
+              onPressed: isOpeningReader
+                  ? null
+                  : () => readFromAppTile(
+                      buttonContext,
+                      sourceColor: Theme.of(buttonContext).colorScheme.primary,
+                      sourceRadius: 14,
+                    ),
+              style: filledStyle,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: Text("Read".tl),
+            ),
           ),
         ),
       );
@@ -1307,27 +1393,43 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     // "Continue" (resume progress) below it. Continue keeps the filled/primary
     // emphasis despite being the lower button.
     final startButton = Builder(
-      builder: (buttonContext) => OutlinedButton.icon(
-        onPressed: isOpeningReader ? null : () => readFrom(buttonContext),
-        style: outlinedStyle,
-        icon: const Icon(Icons.restart_alt_rounded),
-        label: Text("Start".tl),
+      builder: (buttonContext) => MiuixAppLaunchPress(
+        enabled: !isOpeningReader,
+        child: OutlinedButton.icon(
+          onPressed: isOpeningReader
+              ? null
+              : () => readFromAppTile(
+                  buttonContext,
+                  sourceColor: Theme.of(buttonContext).colorScheme.surface,
+                  sourceRadius: 14,
+                ),
+          style: outlinedStyle,
+          icon: const Icon(Icons.restart_alt_rounded),
+          label: Text("Start".tl),
+        ),
       ),
     );
     final continueButton = Builder(
-      builder: (buttonContext) => FilledButton.icon(
-        onPressed: isOpeningReader
-            ? null
-            : () => continueRead(sourceContext: buttonContext),
-        style: filledStyle,
-        icon: isOpeningReader
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.menu_book_rounded),
-        label: Text("Continue".tl),
+      builder: (buttonContext) => MiuixAppLaunchPress(
+        enabled: !isOpeningReader,
+        child: FilledButton.icon(
+          onPressed: isOpeningReader
+              ? null
+              : () => continueRead(
+                  sourceContext: buttonContext,
+                  sourceColor: Theme.of(buttonContext).colorScheme.primary,
+                  sourceRadius: 14,
+                ),
+          style: filledStyle,
+          icon: isOpeningReader
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.menu_book_rounded),
+          label: Text("Continue".tl),
+        ),
       ),
     );
     // 宽屏且多按钮竖排：把封面高度均分给两个按钮，填满整列。
@@ -2319,7 +2421,7 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(width: _comicDetailsPageInset(context)),
-              buildImage(context, context.width >= 840 ? 162 : 112),
+              buildImage(context, _placeholderCoverWidth(context)),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -2368,6 +2470,14 @@ class _ComicPageLoadingPlaceHolder extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static double _placeholderCoverWidth(BuildContext context) {
+    final contentWidth =
+        context.width - _comicDetailsPageInset(context) * 2;
+    if (contentWidth >= _comicDetailsWideBreakpoint) return 162;
+    if (contentWidth < 400) return 96;
+    return 112;
   }
 
   Widget buildImage(BuildContext context, double width) {

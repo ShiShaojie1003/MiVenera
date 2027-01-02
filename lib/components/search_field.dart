@@ -120,6 +120,8 @@ class _SearchFieldRow extends StatelessWidget {
     this.onSubmitted,
     this.onTap,
     this.trailing,
+    this.padding = MiuixSearchHeroSurface.expandedPadding,
+    this.contentOpacity = 1.0,
   });
 
   final TextEditingController controller;
@@ -131,6 +133,14 @@ class _SearchFieldRow extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onTap;
   final Widget? trailing;
+
+  /// Horizontal inset of the row. The close morph tightens the leading inset
+  /// so the persistent search glyph ends centred inside the circular button.
+  final EdgeInsets padding;
+
+  /// Opacity of the editable text and clear action. The leading icon stays
+  /// visible while the capsule shrinks into the round search action.
+  final double contentOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -165,17 +175,14 @@ class _SearchFieldRow extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             customBorder: const StadiumBorder(),
-            child: Padding(
-              padding: MiuixSearchHeroSurface.expandedPadding,
-              child: content,
-            ),
+            child: Padding(padding: padding, child: content),
           ),
         );
       }
       return SizedBox(
         height: height,
         child: Padding(
-          padding: MiuixSearchHeroSurface.expandedPadding,
+          padding: padding,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -194,52 +201,55 @@ class _SearchFieldRow extends StatelessWidget {
       );
     }
 
+    final fieldOpacity = contentOpacity.clamp(0.0, 1.0).toDouble();
+    Widget textField = TextField(
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      textInputAction: TextInputAction.search,
+      textAlignVertical: TextAlignVertical.center,
+      maxLines: 1,
+      style: textStyle,
+      cursorColor: colors.accent,
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: hintStyle,
+        // The app's Miuix input theme fills fields by default. A
+        // search field lives inside a glass pill, so any inherited
+        // fill would paint a dark rectangle over the glass; keep the
+        // inner decoration fully transparent.
+        filled: false,
+        fillColor: Colors.transparent,
+        isCollapsed: true,
+        isDense: true,
+        contentPadding: EdgeInsets.zero,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+      ),
+    );
+    if (fieldOpacity < 0.999) {
+      textField = Opacity(opacity: fieldOpacity, child: textField);
+    }
     return SizedBox(
       height: height,
       child: Padding(
-        padding: MiuixSearchHeroSurface.expandedPadding,
+        padding: padding,
         child: Row(
           children: [
             icon,
             iconGap,
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                autofocus: autofocus,
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-                textInputAction: TextInputAction.search,
-                textAlignVertical: TextAlignVertical.center,
-                maxLines: 1,
-                style: textStyle,
-                cursorColor: colors.accent,
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  hintStyle: hintStyle,
-                  // The app's Miuix input theme fills fields by default. A
-                  // search field lives inside a glass pill, so any inherited
-                  // fill would paint a dark rectangle over the glass; keep the
-                  // inner decoration fully transparent.
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  isCollapsed: true,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                ),
-              ),
-            ),
+            Expanded(child: textField),
             ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
                 if (controller.text.isEmpty) return const SizedBox.shrink();
-                return Padding(
+                Widget clear = Padding(
                   padding: const EdgeInsetsDirectional.only(start: 4),
                   child: IconButton(
                     iconSize: 20,
@@ -256,6 +266,13 @@ class _SearchFieldRow extends StatelessWidget {
                     },
                   ),
                 );
+                if (fieldOpacity < 0.999) {
+                  clear = IgnorePointer(
+                    ignoring: fieldOpacity <= 0.001,
+                    child: Opacity(opacity: fieldOpacity, child: clear),
+                  );
+                }
+                return clear;
               },
             ),
           ],

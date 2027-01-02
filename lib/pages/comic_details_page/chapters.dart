@@ -397,38 +397,49 @@ class _NormalComicChaptersState extends State<_NormalComicChapters>
                   epKey,
                 );
                 bool isSelected = selected.contains(epKey);
+                final tileColor = isSelected
+                    ? context.colorScheme.primaryContainer
+                    : context.colorScheme.surfaceContainerLow;
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                  child: Material(
-                    color: isSelected
-                        ? context.colorScheme.primaryContainer
-                        : context.colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      onTap: () => selectMode
-                          ? toggleSelect(epKey)
-                          : state.readFrom(context, i + 1),
-                      onLongPress: selectMode
-                          ? null
-                          : () {
-                              enterSelectMode();
-                              toggleSelect(epKey);
-                            },
+                  child: MiuixAppLaunchPress(
+                    enabled: !selectMode,
+                    child: Material(
+                      color: tileColor,
                       borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Center(
-                          child: Text(
-                            value,
-                            maxLines: 1,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? context.colorScheme.onPrimaryContainer
-                                  : visited
-                                  ? context.colorScheme.outline
-                                  : null,
+                      child: Builder(
+                        builder: (tileContext) => InkWell(
+                          onTap: () => selectMode
+                              ? toggleSelect(epKey)
+                              : state.readFromAppTile(
+                                  tileContext,
+                                  ep: i + 1,
+                                  sourceColor: tileColor,
+                                  sourceRadius: 10,
+                                ),
+                          onLongPress: selectMode
+                              ? null
+                              : () {
+                                  enterSelectMode();
+                                  toggleSelect(epKey);
+                                },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Center(
+                              child: Text(
+                                value,
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isSelected
+                                      ? context.colorScheme.onPrimaryContainer
+                                      : visited
+                                      ? context.colorScheme.outline
+                                      : null,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -841,38 +852,49 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
                       _history!.readEpisode.contains(rawIndex);
                 }
                 bool isSelected = selected.contains(groupedIndex);
+                final tileColor = isSelected
+                    ? context.colorScheme.primaryContainer
+                    : context.colorScheme.surfaceContainerLow;
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                  child: Material(
-                    color: isSelected
-                        ? context.colorScheme.primaryContainer
-                        : context.colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      onTap: () => selectMode
-                          ? toggleSelect(groupedIndex)
-                          : state.readFrom(context, chapterIndex + 1),
-                      onLongPress: selectMode
-                          ? null
-                          : () {
-                              enterSelectMode();
-                              toggleSelect(groupedIndex);
-                            },
+                  child: MiuixAppLaunchPress(
+                    enabled: !selectMode,
+                    child: Material(
+                      color: tileColor,
                       borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Center(
-                          child: Text(
-                            value,
-                            maxLines: 1,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? context.colorScheme.onPrimaryContainer
-                                  : visited
-                                  ? context.colorScheme.outline
-                                  : null,
+                      child: Builder(
+                        builder: (tileContext) => InkWell(
+                          onTap: () => selectMode
+                              ? toggleSelect(groupedIndex)
+                              : state.readFromAppTile(
+                                  tileContext,
+                                  ep: chapterIndex + 1,
+                                  sourceColor: tileColor,
+                                  sourceRadius: 10,
+                                ),
+                          onLongPress: selectMode
+                              ? null
+                              : () {
+                                  enterSelectMode();
+                                  toggleSelect(groupedIndex);
+                                },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Center(
+                              child: Text(
+                                value,
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isSelected
+                                      ? context.colorScheme.onPrimaryContainer
+                                      : visited
+                                      ? context.colorScheme.outline
+                                      : null,
+                                ),
+                              ),
                             ),
                           ),
                         ),

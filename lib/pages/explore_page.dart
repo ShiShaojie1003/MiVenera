@@ -440,6 +440,7 @@ class _ExplorePageState extends State<ExplorePage>
         removeTop: !miuix,
         child: MiuixFilterPager(
           child: TabBarView(
+            key: const PageStorageKey('explore_tab_pager'),
             controller: controller,
             children: _tabPageChildren(),
           ),
@@ -686,6 +687,7 @@ class _MixedExplorePageState
   Widget buildContent(BuildContext context, List<Object> data) {
     return MiuixRollingHeaderScrollListener(
       child: SmoothCustomScrollView(
+        key: const PageStorageKey('mixed_explore_scroll'),
         controller: widget.controller,
         scrollbarTopPadding: isMiuixStyle
             ? _exploreContentTopInset(context)
